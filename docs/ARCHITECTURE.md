@@ -1,6 +1,6 @@
 # REBIRTH — how it is built
 
-Read `docs/BIBLE.md` first (what it must feel like). This file is the contract: who owns what, how parts talk, how to look at your work.
+Read `docs/BIBLE.md` first (what it must feel like) and `docs/REALMS.md` (the places). This file is the contract: who owns what, how parts talk, how to look at your work.
 
 WebGL2, three.js r188, no framework, ES modules, Vite. Deferred HDR renderer written for this piece. Working colour space: **linear Display-P3**.
 
