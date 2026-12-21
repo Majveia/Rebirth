@@ -20,7 +20,7 @@ export class World {
     this.root = new THREE.Group(); e.scene.add(this.root); this.fxRoot = new THREE.Group(); e.fx.add(this.fxRoot); this.waves.length = 0; G.uWaves.value.forEach(w => w.set(0, 0, 0, 0)); G.uLifeBase.value = G.uLifeSky.value = 0; this.story.begin(realm); this.story.sky = 0;
     e.setRealm(realm); if (realm.land) this.terrain = new Terrain(e, realm.land); this.applyLook(0);
     this.live = await realm.build({ engine: e, world: this, scene: this.root, fx: this.fxRoot, terrain: this.terrain, player: F.player, audio: F.audio, vfx: F.fx, quality: e.quality }) || {};
-    this.solids.build(); e.passes.gi?.setRealm?.(realm, this); e.passes.env.dirty = true; e.cut(); this.emit('realm', realm); return realm;
+    this.solids.build(); e.rays.setRealm(realm, this); e.passes.gi?.setRealm?.(realm, this); e.passes.env.dirty = true; e.cut(); this.emit('realm', realm); return realm;
   }
   unload() { if (!this.realm) return; this.live?.dispose?.(); const e = this.engine; for (const g of [this.root, this.fxRoot]) { g.parent?.remove(g); g.traverse(o => { o.geometry?.dispose?.(); }); } this.terrain?.dispose(); this.terrain = null; this.solids.clear(); this.movers.length = 0; e.lights.length = 0; this.realm = null; this.live = null; this.emit('unload'); }
   /** highest thing you can stand on at (x,z) that is not above y + a step. Terrain has no caves, so land always wins if higher */

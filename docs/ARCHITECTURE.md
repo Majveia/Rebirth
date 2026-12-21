@@ -45,7 +45,8 @@ GLSL everywhere (`src/glsl/common.js`): hashes (PCG, never sin-hash), `vnoise gn
 
 **Life.** `lifeAt(p)` 0 asleep → 1 reborn, `frontAt(p)*uWaveGlow` = the travelling front. *Every* surface, creature, sound and sky must have both states and a beautiful transition. In the mirror pass life is forced to 1 by itself: the reflection remembers.
 
-**Solid world.** `world.solids.add(mesh, { albedo, emissive, rough, metal, always }, { proxy, walk })` for every static thing. It becomes collision, camera avoidance, ray-traced bounce light and reflections. Give heavy meshes a lighter `proxy`. Registered before `build()` returns.
+**Solid world.** `world.solids.add(mesh, { albedo, emissive, rough, metal, always }, { proxy, walk })` for every static thing. It becomes collision, camera avoidance, ray-traced bounce light and reflections. Give heavy meshes a lighter `proxy`. Registered before `build()` returns. `land.albedo`/`land.rough` = average ground colour for bounced light.
+Rays: `RAY_GLSL` + `RAY_UNIFORMS` (`src/passes/rayscene.js`) give any shader `traceScene(ro, rd, tmax, out Hit)` and `traceAny(ro, rd, tmax)` over the real triangles and the land.
 Moving things you can stand on: `world.movers.push({ ground(x,z,y) → {y, normal, vel} | null })`.
 
 ## Realm contract (`src/realms/<id>.js`, default export object, or function(seed) → object)
@@ -64,7 +65,8 @@ Events: `world.on('bell'|'silence'|'climax'|'reborn'|'eye'|'dive'|'call'|'wave'|
 | Area | Files |
 |---|---|
 | lead | `src/main.js src/core/{engine,globals,fsq,surface}.js src/glsl/common.js src/world/{world,solids,terrain,journey}.js tools/ docs/ index.html vite.config.js package.json` |
-| light | `src/passes/{gi,ao,reflections,pathtrace,lighting,env,shadows,rayscene}.js` |
+| light | `src/passes/{gi,ao,lighting,env,shadows}.js` |
+| rays | `src/passes/{rayscene,reflections,pathtrace}.js` |
 | picture | `src/passes/{taa,lens,post}.js src/core/quality.js` |
 | sky | `src/glsl/sky.js src/passes/{clouds,volumetric,background}.js` |
 | water | `src/passes/{water,mirror}.js src/world/ripples.js` |

@@ -20,6 +20,7 @@ import { ReflectionPass } from '../passes/reflections.js';
 import { CloudPass } from '../passes/clouds.js';
 import { LensPass } from '../passes/lens.js';
 import { PathTracePass } from '../passes/pathtrace.js';
+import { RayScene } from '../passes/rayscene.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const V = new THREE.Vector3();
@@ -37,7 +38,7 @@ export class Engine {
     initNoise(r); G.tHeight.value = G.tTerrainSun.value = this.white = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); this.white.needsUpdate = true;
     this.passes = { env: new EnvPass(this), shadows: new ShadowPass(this, this.quality.shadow), mirror: new MirrorPass(this), gi: new GIPass(this), ao: new AOPass(this), reflections: new ReflectionPass(this), pathtrace: new PathTracePass(this), lighting: new LightingPass(this), background: new BackgroundPass(this), clouds: new CloudPass(this), volumetric: new VolumetricPass(this), water: new WaterPass(this), taa: new TAAPass(this), lens: new LensPass(this), post: new PostPass(this) };
     this.passes.post.u.uP3.value = this.p3 ? 1 : 0; this.lin = new Pass('lin-depth', { uniforms: { tD: { value: null } }, frag: 'uniform sampler2D tD; void main(){ float d = texelFetch(tD, ivec2(gl_FragCoord.xy), 0).x; float n = uProjInfo.z, f = uProjInfo.w; o = vec4(d >= 1. ? 1e5 : n*f/(f-d*(f-n))); }' });
-    this.governor = new Governor(this); this.hooks = { pre: [], post: [] }; this.still = 0; this.stats = {};
+    this.rays = new RayScene(this); this.governor = new Governor(this); this.hooks = { pre: [], post: [] }; this.still = 0; this.stats = {};
   }
   setTier(id, apply = true) { this.quality = F.quality = { ...(TIERS[id] || TIERS.high) }; this.scale = this.quality.scale; if (apply && this.W) { this.passes.shadows.setSize(this.quality.shadow); this.passes.mirror.scale = this.quality.mirror; this.resize(this.cssW, this.cssH, this.dpr); } }
   setScale(s) { this.scale = s; this.resizeInternal(); }
