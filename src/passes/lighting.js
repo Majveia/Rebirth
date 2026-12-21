@@ -5,6 +5,7 @@ import { Pass } from '../core/fsq.js';
 import { G, G_DECL } from '../core/globals.js';
 import { PRECISION, COMMON, SH_EVAL, FOG, BRDF, MODEL_DEFS } from '../glsl/common.js';
 import { SHADOW_GLSL } from './shadows.js';
+import { GI_GLSL, GI_UNIFORMS } from './gi.js';
 
 export const GBUF_READ = /* glsl */`
 uniform sampler2D gA, gB, gC, gD;
@@ -29,9 +30,9 @@ vec3 shadeDirect(GB g, vec3 V, vec3 L, vec3 E, float sh, float thick){
 `;
 export class LightingPass {
   constructor(engine) {
-    this.engine = engine; this.u = { gA: { value: null }, gB: { value: null }, gC: { value: null }, gD: { value: null }, tAO: { value: null }, uGI: { value: 1 } };
-    this.pass = new Pass('lighting', { uniforms: this.u, frag: `${MODEL_DEFS}${GBUF_READ}${SH_EVAL}${FOG}${BRDF}${SHADOW_GLSL}${SHADE}
-      uniform sampler2D tAO; uniform float uGI;
+    this.engine = engine; this.u = { gA: { value: null }, gB: { value: null }, gC: { value: null }, gD: { value: null }, tAO: { value: null }, tRefl: { value: null }, uRefl: { value: 0 }, uGI: { value: 1 } };
+    this.pass = new Pass('lighting', { uniforms: { ...this.u, ...GI_UNIFORMS }, frag: `${MODEL_DEFS}${GBUF_READ}${SH_EVAL}${FOG}${BRDF}${SHADOW_GLSL}${GI_GLSL}${SHADE}
+      uniform sampler2D tAO, tRefl; uniform float uGI, uRefl;
       // short screen-space ray towards the light: grounds feet, grass, pebbles
       float contact(vec3 P, vec3 N, float z, float n){ float len = clamp(z*.035, .12, 1.6); vec3 ro = P + N*(.004+z*.0009); float sh = 1.; const int S = 10;
         for (int i=0;i<S;i++){ float t = len*(float(i)+n)/float(S); vec4 q = uVPJ*vec4(ro+uSunDir*t, 1.); vec2 uv = q.xy/q.w*.5+.5; if (any(lessThan(uv, vec2(0)))||any(greaterThan(uv, vec2(1)))) break; float d = q.w - linZ(uv); if (d > .004+z*.0012 && d < .12+z*.02){ sh = smoothstep(.5, 1., t/len)*.7; break; } }
@@ -51,11 +52,11 @@ export class LightingPass {
         // sky
         vec3 kd = g.albedo*(1.-g.metal), f0 = mix(vec3(.04), g.albedo, g.metal); float nv = max(abs(dot(g.N, V)), .02); vec3 R = reflect(-V, g.N);
         if (g.model == M_CLEARCOAT) f0 = mix(f0, thinFilm(nv, 220.+520.*g.param), .85*g.param2+.15);
-        vec3 irr = shIrr(g.N)*uAmbient; if (g.model == M_FOLIAGE) irr = mix(irr, shIrr(-g.N)*uAmbient, .35*g.param);
+        vec3 irr = giIrr(P, g.N, V); if (g.model == M_FOLIAGE) irr = mix(irr, giIrr(P, -g.N, V), .35*g.param);
         c += kd*irr*aoC; c += kd*ag.rgb*uGI;
         vec2 e = envBRDF(nv, g.rough); vec3 Fe = f0*e.x+e.y; Fe *= 1.+f0*(1./max(e.x+e.y, .05)-1.); // multi-scatter energy compensation
         float so = saturate(pow(nv+vis, exp2(-16.*g.rough-1.))-1.+vis); vec3 Rr = normalize(mix(R, g.N, g.rough*g.rough*.6)); float hor = saturate(1.+dot(Rr, g.N)*1.2); hor *= hor;
-        vec3 spec = textureLod(tEnv, Rr, g.rough*5.).rgb*uAmbient; c += spec*Fe*so*hor*mix(1., .35, step(M_CLOTH, g.model)*step(g.model, M_CLOTH));
+        vec3 spec = textureLod(tEnv, Rr, g.rough*5.).rgb*uAmbient; if (uRefl > .5){ vec4 rf = textureLod(tRefl, vUV, 0.); spec = mix(spec, rf.rgb, rf.a); } c += spec*Fe*so*hor*mix(1., .35, step(M_CLOTH, g.model)*step(g.model, M_CLOTH));
         if (g.model == M_CLEARCOAT) c += textureLod(tEnv, R, .4).rgb*uAmbient*(.04+.96*pow5(1.-nv))*so;
         if (g.model == M_CLOTH) c += irr*g.param*pow5(1.-nv)*.55*vis;
         if (g.model == M_SAND){ // glints: sparse mirror grains that flash as you move
@@ -75,7 +76,7 @@ export class LightingPass {
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh);
   }
   render(t) {
-    const u = this.u, r = this.engine.renderer; [u.gA.value, u.gB.value, u.gC.value, u.gD.value] = t.gbuf.textures; u.tAO.value = this.engine.passes.ao.texture; this.pass.render(r, t.hdr);
+    const u = this.u, r = this.engine.renderer; [u.gA.value, u.gB.value, u.gC.value, u.gD.value] = t.gbuf.textures; u.tAO.value = this.engine.passes.ao.texture; const rf = this.engine.passes.reflections; u.uRefl.value = rf.enabled && rf.texture ? 1 : 0; u.tRefl.value = rf.texture; this.pass.render(r, t.hdr);
     const L = this.engine.lights, cam = this.engine.camera.position; let n = 0; const list = L.length > this.max ? [...L].sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam)).slice(0, this.max) : L;
     for (const l of list) { if (!(l.intensity > 0)) continue; const k = l.intensity; this.aPos.setXYZW(n, l.pos.x, l.pos.y, l.pos.z, l.radius); this.aCol.setXYZW(n, l.color.r * k, l.color.g * k, l.color.b * k, 0); n++; }
     this.geo.instanceCount = n; if (n) { this.aPos.needsUpdate = this.aCol.needsUpdate = true; r.setRenderTarget(t.hdr); r.render(this.scene, this.engine.camera); }
