@@ -63,7 +63,7 @@ const OUTER = /* glsl */`
   vec3 W[5]; W[0] = vec3(.34, -.62, .012); W[1] = vec3(.60, .30, .019); W[2] = vec3(.60, -.95, .010); W[3] = vec3(.90, -.34, .026); W[4] = vec3(1.24, .12, .014);
   for (int i = 0; i < 5; i++){ float d = distance(q, W[i].x*vec2(sin(W[i].y), cos(W[i].y))), z = W[i].z; t = mix(t, 0., 1.-smoothstep(z*1.9, z*1.9+a, d)); t = max(t, max(1.-smoothstep(z-a*.5, z+a*.5, d), hairline(abs(d-z*1.9), .0008, a))); }
   t *= 1.-.68*saturate((px-.0020)/.0050); float tw = sin((vF.x+vF.y)*2900.)*sin((vF.x-vF.y)*2900.*.5+1.);
-  s.albedo = vec3(.0050, .0070, .0175)*(1.+.5*tw*fine); s.rough = .66; s.model = M_CLOTH; s.param = .30; s.emissive += rimLight(vWP, s.N, V, 9., .15, .85*smoothstep(.02, .50, vF.y)); m *= mix(1., saturate(.0080/px), .6);
+  s.albedo = vec3(.0050, .0070, .0175)*(1.+.5*tw*fine); s.rough = .66; s.model = M_CLOTH; s.param = .12; s.emissive += rimLight(vWP, s.N, V, 9., .15, .85*mix(.35, 1., smoothstep(.02, .50, vF.y))); m *= mix(1., saturate(.0080/px), .6);
   gild(s, max(m, t*.80), s.N, .36+.10*sin(an*r*3000.)*fine); s.emissive += mix(FIRE, LIGHT, .4)*uGlow.x*max(m*.34, t*.10)*(1.+.8*max(uGlow.y-1., 0.));
   unfurl(vF, s);
 `;
