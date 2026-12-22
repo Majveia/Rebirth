@@ -8,7 +8,7 @@ export class Story {
   /** realm.build may set world.story.bells = [{ pos:Vector3, reach, note, wave:{max,speed}, onRing(){} }] and world.story.eye = { pos, radius, to } */
   begin(realm) { this.iris?.dispose(); this.iris = null; this.state = 'sleep'; this.bells = []; this.eye = null; this.t = 0; this.realm = realm; }
   /** after the realm is built: put the closed Eye into the ground */
-  ready() { this.iris = this.eye ? new Eye(this.world, this.eye) : null; }
+  ready() { this.iris = this.eye && !this.eye.bare ? new Eye(this.world, this.eye) : null; }
   get rung() { return this.bells.filter(b => b.rung).length; }
   hear(p) { if (this.state !== 'sleep') return; for (const b of this.bells) if (!b.rung && b.pos.distanceTo(p) < (b.reach || 26)) { this.ring(b); break; } }
   ring(b) {
