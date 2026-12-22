@@ -76,7 +76,7 @@ export class Engine {
     S('gbuffer', () => { r.setRenderTarget(t.gbuf); r.setClearColor(0, 0); r.clear(true, true, false); r.render(this.scene, this.camera); this.lin.material.uniforms.tD.value = t.depth; this.lin.render(r, t.lin); G.tDepth.value = t.lin.texture; });
     t.prevColor = p.taa.b; if (!S('pathtrace', () => p.pathtrace.render(t))) { S('ao', () => p.ao.render(t)); S('reflections', () => p.reflections.render(t)); S('lighting', () => p.lighting.render(t)); }
     S('sky', () => p.background.render(t)); S('clouds', () => p.clouds.render(t)); S('water', () => p.water.render(t)); S('volumetric', () => p.volumetric.render(t)); S('fx', () => { r.setRenderTarget(t.hdrd); r.render(this.fx, this.camera); });
-    let out = S('taa', () => p.taa.render(t)); out = S('lens', () => p.lens.render(out, t)); for (const h of this.hooks.post) h(this, out); S('post', () => p.post.render(out, this.outTarget || null)); endFrameMatrices(this.scene); F.frame++; if (this.prof) this.prof.frames = (this.prof.frames || 0) + 1;
+    let out = S('taa', () => p.taa.render(t)); out = S('lens', () => p.lens.render(out, t)); for (const h of this.hooks.post) out = h(this, out) || out; S('post', () => p.post.render(out, this.outTarget || null)); endFrameMatrices(this.scene); F.frame++; if (this.prof) this.prof.frames = (this.prof.frames || 0) + 1;
   }
   /** compile every shader that is reachable now, off the main thread where the driver allows it */
   async prewarm(extra = []) {
