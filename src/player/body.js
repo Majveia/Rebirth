@@ -49,7 +49,7 @@ const FRAG = /* glsl */`
   vec3 q1 = dFdx(vWP), q2 = dFdy(vWP), r1 = cross(q2, s.N), r2 = cross(s.N, q1); float dt = dot(q1, r1); vec3 up = (dFdx(d)*r1+dFdy(d)*r2)*sign(dt)/max(abs(dt), 1e-12);
   // black glaze over a breath of blue, with gold dust deep in it
   float n1 = vnoise(p*9.+3.), n2 = vnoise(p*36.);
-  s.albedo = mix(vec3(.0095, .0100, .0128), vec3(.010, .015, .032), smoothstep(.5, .9, n1)); s.rough = .17+.05*n2; s.model = M_CLEARCOAT; s.param = .38; s.param2 = .05+.10*smoothstep(.55, .85, n1); s.ao = vL.z;
+  s.albedo = mix(vec3(.0095, .0100, .0128), vec3(.010, .015, .032), smoothstep(.5, .9, n1)); s.rough = .15+.05*n2; s.model = M_CLEARCOAT; s.param = .20; s.param2 = -.168+.036*smoothstep(.45, .85, n1); /* −.176 = no film at all: black stays black */ s.ao = vL.z;
   float fine = saturate(1.5-px/.0007); if (fine > 0. && !wall){ vec3 c = p*640., h = hash33(c); s.albedo += vec3(.34, .22, .09)*step(.986, h.x)*(1.-smoothstep(.16, .40, length(fract(c)-.5)))*fine*(.35+.65*h.y); }
   if (wall){ s.albedo = vec3(.040, .032, .029); s.rough = .85; s.model = M_LIT; }
   s.emissive += rimLight(vWP, s.N, V, 60.);
@@ -82,9 +82,9 @@ export class Body {
     const ka = clamp(k / .34), kb = (k - .34) / .34, a = this.cur, mid = dancer.P[2];
     this.shards.forEach((s, i) => {
       const { r, c } = s, piv = dancer.at(s.bone, s.c), w = clamp(ka * 1.5 - r[2] * .5), e1 = w * w * w * (w * (w * 6 - 15) + 10), x = kb * 1.5 - s.order * .5, tt = clamp(x), e2 = tt * tt * (2.1 * tt - 1.1), open = 1 - e2;
-      const out = unit([(piv[0] - mid[0]) * 2.2 + (r[0] - .5) * .5, (c[1] - 1.05) * .30 + (r[1] - .5) * .35, (piv[2] - mid[2]) * 2.6 + (r[3] - .5) * .5]), amp = .045 + .085 * r[4], hang = [out[0] * amp, out[1] * amp + (c[1] - .95) * .085 + .010 * Math.sin(t * 1.1 + r[5] * 40), out[2] * amp];
+      const out = unit([(piv[0] - mid[0]) * 2.2 + (r[0] - .5) * .5, (c[1] - 1.05) * .30 + (r[1] - .5) * .35, (piv[2] - mid[2]) * 2.6 + (r[3] - .5) * .5]), amp = .030 + .062 * r[4], hang = [out[0] * amp, out[1] * amp + (c[1] - .95) * .070 + .010 * Math.sin(t * 1.1 + r[5] * 40), out[2] * amp];
       const g = (r[3] * 2 + (1 - e1) * .75) * Math.PI, far = 1.1 + 2.3 * r[4], from = [Math.cos(g) * far, -c[1] - .12 + r[1] * .25, Math.sin(g) * far], b = broken * (1 + .4 * broken), o = [0, 1, 2].map(q => mix(from[q], hang[q], e1) * open + out[q] * b * (.5 + 1.7 * r[4]) + (q === 1 ? broken * (.7 * r[5] - .9 * broken * broken) : 0));
-      const spin = open * ((r[5] - .5) * 1.7 + (1 - e1) * 7 * (r[0] - .5) + .10 * Math.sin(t * .7 + r[1] * 30)) + broken * 7 * (r[2] - .5), q = qaxis(s.axis, spin), j = i * 12, heat = broken > 0 ? 1.6 * (1 - ss(0, .8, broken)) : x < 1 ? e1 * (.30 + .10 * Math.sin(t * 1.9 + r[0] * 30)) + 1.3 * ss(.45, 1, tt) : 2.1 * Math.exp(-(x - 1) * 10);
+      const spin = open * ((r[5] - .5) * 1.15 + (1 - e1) * 7 * (r[0] - .5) + .10 * Math.sin(t * .7 + r[1] * 30)) + broken * 7 * (r[2] - .5), q = qaxis(s.axis, spin), j = i * 12, heat = broken > 0 ? 1.6 * (1 - ss(0, .8, broken)) : x < 1 ? e1 * (.30 + .10 * Math.sin(t * 1.9 + r[0] * 30)) + 1.3 * ss(.45, 1, tt) : 2.1 * Math.exp(-(x - 1) * 10);
       a.set(q, j); a[j + 4] = piv[0]; a[j + 5] = piv[1]; a[j + 6] = piv[2]; a[j + 7] = ss(0, .45, w) * (1 - ss(.65, 1, broken)); a[j + 8] = o[0]; a[j + 9] = o[1]; a[j + 10] = o[2]; a[j + 11] = heat;
     });
   }
