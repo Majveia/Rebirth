@@ -22,6 +22,7 @@ const clamp = (x, a, b) => min(b, max(a, x)), sat = x => clamp(x, 0, 1), mix = (
 const H = 1 / 120, V3 = () => new THREE.Vector3(), A = V3(), B = V3(), N = V3(), Q = V3(), UP = new THREE.Vector3(0, 1, 0);
 
 /** the hand feel, in metres and seconds. Live-tunable: RB.player.tune.cruise = 30 */
+const BEND = [.1, .2, .34, .52, .76, 1.05, 1.4];                                       // angles tried around an obstacle
 export const TUNE = {
   walk: 3.4, run: 9, sprint: 16, build: 4,                                          // top speeds, and seconds of steady running from run to sprint
   cruise: 28, pull: 20, down: 1.1, up: .58, rub: 3.3, ribbon: 37, grip: 29, bank: .82, slip: .3, // surfing: flat speed, slope gravity (heavy down, light up), friction at 30 m/s, flat speed on a road, edge grip, lean
@@ -41,7 +42,7 @@ export class Player {
   }
   reset(yaw) {
     Object.assign(this, { acc: 0, sYaw: yaw, sPitch: 0, sRoll: 0, leanV: 0, turn: 0, climb: 0, lift: 0, state: 'idle', stateTime: 0, grounded: true, surfing: false, deep: false, kind: 'land', speed: 0, rel: 0, flow: 0, wing: 0, tuck: 0, carve: 0, skim: 0, height: 0, stride: 0, curve: 0, charge: 0, boost: 0, perfect: 0, free: false,
-      tAir: 0, tJump: -1, tCoyote: -1, tHeavy: 9, tKick: 0, tFlap: 0, tLeap: 0, tLand: 0, tCall: 0, tWall: 0, tFloat: 0, tQuiet: 0, stroke: 0, strokeA: 0, cut: false, fresh: false, ran: 0, vault: null, wall: null, rail: null, saved: null, stuck: 0, hops: 0, tSafe: 0, tRail: 0, tSail: 0, tOpen: 0, sink: 0, next: null, wasSkim: false, plunge: false, ribbon: 0, onRoad: false, heave: 0 }); this.normal?.set(0, 1, 0); this.air?.set(0, 0, 0); this.carry?.set(0, 0, 0);
+      tAir: 0, tJump: -1, tCoyote: -1, tHeavy: 9, tKick: 0, tFlap: 0, tLeap: 0, tLand: 0, tCall: 0, tWall: 0, tFloat: 0, tQuiet: 0, stroke: 0, strokeA: 0, cut: false, fresh: false, ran: 0, vault: null, wall: null, rail: null, saved: null, stuck: 0, hops: 0, tSafe: 0, tRail: 0, tSail: 0, tOpen: 0, sink: 0, next: null, wasSkim: false, plunge: false, ribbon: 0, onRoad: false, heave: 0, hem: 0, veer: 0, veerTo: 0, side: 0, tLook: 0, tBump: 0 }); this.normal?.set(0, 1, 0); this.air?.set(0, 0, 0); this.carry?.set(0, 0, 0);
   }
   spawn(p, yaw = 0) {
     const w = this.world; this.reset(yaw); this.p.set(...p); const air = p[1] > 0 && w.realm?.spawnAir; if (!air) this.p.y = max(p[1], w.groundAt(p[0], p[2], p[1] + 3)); this.grounded = !air; if (this.p.y < -9e3) this.p.y = p[1]; this.v.set(0, 0, 0); this.safe.copy(this.p); this.exit.copy(this.p); this.out.set(0, 0, 0); this.snapshot(); this.publish(1);
@@ -93,7 +94,7 @@ export class Player {
 
   // ------------------------------------------------------------------ one step
   step(h) {
-    for (const k of ['tJump', 'tCoyote', 'tKick', 'tFlap', 'tLeap', 'tLand', 'tCall', 'tWall', 'tFloat', 'tQuiet', 'tRail', 'tSail', 'tOpen']) this[k] -= h; this.lift *= exp(-13 * h); this.perfect *= exp(-1.6 * h); if (this.tWall <= 0) this.wall = null;
+    for (const k of ['tJump', 'tCoyote', 'tKick', 'tFlap', 'tLeap', 'tLand', 'tCall', 'tWall', 'tFloat', 'tQuiet', 'tRail', 'tSail', 'tOpen', 'tBump']) this[k] -= h; this.lift *= exp(-13 * h); this.perfect *= exp(-1.6 * h); if (this.tWall <= 0) this.wall = null;
     if (this.saved) this.rise(h); else { if (this.rail) this.grind(h); else if (this.grounded) this.onGround(h); else this.inAir(h); if (!this.rail && !this.saved) { this.walls(h); this.catchRail(); } }
     this.keep(h); this.shape(h);
   }
@@ -104,7 +105,7 @@ export class Player {
 
   onGround(h) {
     const { v, I, normal: n } = this; let sp = v.length(); const hold = I.heavy, fast = sp > (this.surfing ? 15 : 18); this.surfing = hold || fast; this.tAir = 0; this.ran = 0;
-    const e = I.m > .04 ? wrap(I.yaw - (sp > .4 ? atan2(-v.x, -v.z) : this.sYaw)) : 0; sp = max(0, this.surfing ? this.surf(h, sp, e, hold) : this.run(h, sp, e)); const l = v.length(); if (l > 1e-5) v.multiplyScalar(sp / l);
+    const e = I.m > .04 ? wrap(I.yaw - (sp > .4 ? atan2(-v.x, -v.z) : this.sYaw)) : 0; sp = max(0, this.surfing ? this.surf(h, sp, e, hold) : this.run(h, sp, e)); const l = v.length(); if (l > 1e-5) v.multiplyScalar(sp / l); this.dodge(h, sp); if (this.veer) rot(v, n, this.veer * h);
     if (n.y < .64 && !hold) { const k = ramp(.64, .45, n.y) * 28 * h; v.x += n.x * n.y * k; v.y += (n.y * n.y - 1) * k; v.z += n.z * n.y * k; } // too steep to stand: slide, never stick
     if (this.tJump > 0) return this.jump(); this.follow(h);
   }
@@ -124,7 +125,7 @@ export class Player {
     if (this.fresh && hold) { this.fresh = false; if (sp < 22 && this.tKick <= 0) { this.boost += mix(9, 2.5, sat(sp / 22)); this.tKick = 1; this.say('surf'); } }                    // the first push is felt at once
     const road = this.follows(sp, h), back = m > .1 && abs(e) > 2.3; if (road !== null) e = m > .1 ? clamp(e, -1.2, 1.2) * .75 + road * .5 : road; const steer = m > .1 ? min(1, m * 1.15) : road !== null ? .8 : 0;
     this.leanTo(clamp(e * 1.9 - this.turn * .16, -1, 1) * steer * T.bank * sat(.42 + sp / 24) + this.ribbon * 1.6, 15, h);
-    const edge = tan(this.sRoll - this.ribbon * 1.6) / tan(T.bank); this.turn = T.grip * edge / max(sp, 8) + this.ribbon; rot(v, n, this.turn * h); const u = v.length(), s = -v.y / u, k = T.slip * T.pull * h; // s > 0 = downhill
+    const edge = tan(this.sRoll - this.ribbon * 1.6) / tan(T.bank); this.turn = T.grip * edge / max(sp, 8) + this.ribbon + this.hem; rot(v, n, this.turn * h); const u = v.length(), s = -v.y / u, k = T.slip * T.pull * h; // s > 0 = downhill
     v.x += (n.x * n.y - s * v.x / u) * k; v.y += (n.y * n.y - 1 - s * v.y / u) * k; v.z += (n.z * n.y - s * v.z / u) * k;                                                                    // the fall line tugs sideways a little
     let a = T.pull * s * (s > 0 ? (hold ? T.down : .85) : (hold ? T.up : .5)) - drag(sp); if (!hold) a -= .5 + .02 * sp; else { const top = this.onRoad ? T.ribbon : T.cruise; if (sp < top) a += min(15, (top - sp) * 1.4 + drag(top)) * (1 + .4 * min(0, s)); if (this.curve > 0) a += min(9, .32 * sp * sp * this.curve); } // heavy in the hollow = pump
     if (back) a -= 17; const c = abs(edge); if (c > .5 && sp > 12) this.charge = min(1, this.charge + 1.2 * c * h); else if (c < .3) { if (this.charge > .4) { this.boost += 4.6 * this.charge * sat(1.9 - sp / 34); this.say('carve', { power: this.charge }); } this.charge = 0; } // a held edge pays out as you roll off it
@@ -132,9 +133,10 @@ export class Player {
   }
   /** a ribbon of road carries you round its own curves: fills this.ribbon (turn rate) and returns the angle back to its direction, or null. Realms offer live.road = { near(x,z,y) → {s,u}, at(s,out) → {dir} } */
   follows(sp, h) {
-    const R = this.world.live?.road, { p, v, way: w } = this; this.onRoad = false; if (!R?.near || !R.at) { this.ribbon = 0; return null; } const q = R.near(p.x, p.z, p.y), s = q.s, off = abs(q.u); if (off > 13 || abs(p.y - q.y) > 2.5) { this.ribbon *= exp(-6 * h); return null; }
+    const R = this.world.live?.road, { p, v, way: w } = this; this.onRoad = false; if (!R?.near || !R.at) { this.ribbon = this.hem = 0; return null; } const q = R.near(p.x, p.z, p.y), s = q.s, off = abs(q.u); if (off > 13 || abs(p.y - q.y) > 2.5) { this.ribbon *= exp(-6 * h); this.hem = 0; return null; }
     const d = R.at(s, w).dir, dx = d.x, dz = d.z, al = v.x * dx + v.z * dz >= 0 ? 1 : -1, yaw = atan2(-dx * al, -dz * al), f = R.at(s + 9 * al, w).dir, turn = clamp(wrap(atan2(-f.x * al, -f.z * al) - yaw) / 9 * sp, -1.4, 1.4); this.ribbon += (turn - this.ribbon) * ease(9, h);
-    this.onRoad = true; const home = this.I.m > .1 ? 0 : clamp(q.u * al * .03, -.35, .35); return wrap(yaw + home - atan2(-v.x, -v.z));
+    this.onRoad = true; const lat = q.u * al + sin(wrap(yaw - atan2(-v.x, -v.z))) * sp * .38, over = abs(lat) - 9.6; this.hem += ((over > 0 ? sign(lat) * min(over * .55, 3.4) : 0) - this.hem) * ease(18, h); // the curled edge carries you along it; only a leap takes you off
+    const home = this.I.m > .1 ? 0 : clamp(q.u * al * .03, -.35, .35); return wrap(yaw + home - atan2(-v.x, -v.z));
   }
   /** move along the ground: hug it, ride up steps, or fly when it falls away faster than we do */
   follow(h) {
@@ -158,7 +160,7 @@ export class Player {
     const { p, v, I } = this, T = TUNE; this.tAir += h; if (this.tJump > 0) { if (this.tCoyote > 0) return this.jump(); if (this.wall) this.kick(); else if (v.y < -9 && this.wing < .4 && this.tOpen <= 0) { this.tJump = -1; this.tSail = .4; this.tOpen = 1.4; this.plunge = false; this.wing = max(this.wing, .5); this.say('open'); } else if (this.tAir > .05) this.flap(); }
     if (this.tSail > .4 && (I.jump || this.plunge)) this.tSail = 0; const heavy = this.plunge ? 1 : I.heavy && !I.jump ? .3 * ramp(1, -9, v.y) : 0, open = this.tSail > 0 || I.jump && !this.plunge && this.stroke <= 0 && (this.wing > .3 || v.y < 3.4 && this.tAir > .12); this.wing += ((open ? 1 : 0) - this.wing) * ease(open ? 7 : 11, h); this.tuck += (heavy - this.tuck) * ease(8, h);
     A.copy(v); this.drop(A, h); const k = ramp(0, 1, this.wing); if (k > .002) { B.copy(v); this.soar(B, h); v.lerpVectors(A, B, k); } else { v.copy(A); this.climb = 0; this.turn = 0; this.leanTo(0, 7, h); }
-    if (this.stroke > 0) { v.y += this.strokeA * h; this.stroke -= h; }
+    if (this.stroke > 0) { v.y += this.strokeA * h; this.stroke -= h; } this.dodge(h, v.length()); if (this.veer) rot(v, UP, this.veer * h);
     const U = this.world.live?.updraft?.(p), lift = mix(.4, 1, this.wing) * (1 - .75 * this.tuck), r = ease(3, h), a = this.air; a.x += ((U?.x || 0) * lift - a.x) * r; a.y += ((typeof U === 'number' ? U : U?.y || 0) * lift - a.y) * r; a.z += ((U?.z || 0) * lift - a.z) * r;
     p.x += (v.x + a.x) * h; p.y += (v.y + a.y) * h; p.z += (v.z + a.z) * h; const g = this.ground; g.sink = 0; g.at(p.x, p.z, p.y); this.kind = g.kind;
     if (p.y <= g.y + .015 && (v.y + a.y <= .5 || v.dot(g.normal) < 0) && g.kind !== 'void') this.touchdown(g); else if (p.y < this.floor()) this.fallen();
@@ -197,13 +199,26 @@ export class Player {
   // ------------------------------------------------------------------ solid things
   walls(h) {
     const S = this.world.solids, push = this.world.live?.collide; if (push) { Q.copy(this.p); push.call(this.world.live, this.p, h); if (Q.distanceToSquared(this.p) > 1e-8) { Q.sub(this.p).negate().setY(0); if (Q.lengthSq() > 1e-9) this.bump(Q.normalize()); } } if (!S.bvh) return; const { p, v, was } = this, up = this.grounded ? .55 : .15; Q.subVectors(p, was.p); const d = Q.length();
-    if (d > .2) { Q.multiplyScalar(1 / d); const hit = S.raycast(was.p.x, was.p.y + .95, was.p.z, Q.x, Q.y, Q.z, d + .35); if (hit && abs(hit.normal.y) < .55) { const t = max(0, hit.distance - .37); p.x = was.p.x + Q.x * t; p.z = was.p.z + Q.z * t; this.bump(hit.normal); } } // fast bodies cannot step over thin walls
-    Q.set(p.x, p.y + up, p.z); const n = S.pushOut(Q, .35, 1.8 - up, N); if (n) { if (n.y < -.6) { p.y = Q.y - up; v.y = min(v.y, 0); } else if (n.y < .6) { p.x = Q.x; p.z = Q.z; this.bump(n); } else if (!this.grounded) p.set(Q.x, Q.y - up, Q.z); }
+    if (d > .2) { Q.multiplyScalar(1 / d); const hit = S.raycast(was.p.x, was.p.y + .95, was.p.z, Q.x, Q.y, Q.z, d + .35); if (hit && hit.normal.y < .55) { const t = max(0, hit.distance - .37); p.x = was.p.x + Q.x * t; p.z = was.p.z + Q.z * t; this.bump(hit.normal); } } // fast bodies cannot step over thin walls
+    Q.set(p.x, p.y + up, p.z); const n = S.pushOut(Q, .35, 1.8 - up, N); if (n) { if (n.y < -.6 && (this.grounded || this.height < .5)) { const l = hypot(n.x, n.z), deep = hypot(Q.x - p.x, Q.y - p.y - up, Q.z - p.z), k = l > .08 ? 1 / l : 0, x = k ? n.x * k : -v.x / (d / H + 1e-3), z = k ? n.z * k : -v.z / (d / H + 1e-3), m = min(deep / max(l, .35), .5); p.x += x * m; p.z += z * m; this.bump(N.set(x, 0, z)); } // a ceiling too low to pass: out, not down
+      else if (n.y < -.6) { p.y = Q.y - up; v.y = min(v.y, 0); } else if (n.y < .6) { p.x = Q.x; p.z = Q.z; this.bump(n); } else if (!this.grounded) p.set(Q.x, Q.y - up, Q.z); }
     const j = this.vault; if (j && ((j.t -= h) < 0 || p.y > j.y)) { if (j.t >= 0) { v.x += j.x * j.sp; v.z += j.z * j.sp; } this.vault = null; }
   }
+  /** eyes ahead: a wall you would meet within half a second bends your path by the smallest angle that clears it, to the side you lean to */
+  dodge(h, sp) {
+    const S = this.world.solids, { p, v, I } = this; if (!S.bvh || sp < 7 || this.vault) { this.veer = this.veerTo = this.side = 0; return; }
+    if ((this.tLook -= h) <= 0) {
+      this.tLook = .03; const far = 2.5 + sp * .62, x = v.x / sp, y = v.y / sp, z = v.z / sp, y0 = p.y + .95, ray = (a, w) => { const c = cos(a), s = sin(a), dx = x * c + z * s, dz = z * c - x * s, hit = S.raycast(p.x - dz * w, y0 + (w ? 0 : .72), p.z + dx * w, dx, y, dz, far, false); return hit && hit.normal.y < .55 ? hit.distance : Infinity; }, free = a => min(ray(a, .42), ray(a, -.42), ray(a, 0)), d = free(0);
+      const top = d < far ? this.world.groundAt(p.x + x * (d + .5), p.z + z * (d + .5), p.y + .6) - p.y : 0; if (d > far || top > .3 && top < 1.35) this.veerTo = this.side = 0; // nothing there, or low enough to vault
+      else { const e = I.m > .3 ? wrap(I.yaw - atan2(-x, -z)) : 0, first = this.side || (abs(e) > .12 ? sign(e) : ray(.5, 0) >= ray(-.5, 0) ? 1 : -1); let best = first * BEND.at(-1), far_ = d; seek: for (const a of BEND) for (const s of [first, -first]) { const f = free(a * s); if (f > far_) { far_ = f; best = a * s; if (f === Infinity) break seek; } } this.side = sign(best); this.veerTo = clamp((best + .06 * this.side) / (max(d - .7, .4) / sp * .7), -7, 7); }
+    }
+    this.veer += (this.veerTo - this.veer) * ease(16, h); if (abs(this.veer) < 1e-3) this.veer = 0;
+  }
+  /** walls turn you, they never stop you: what you brought goes along them */
   bump(n) {
-    const l = hypot(n.x, n.z) || 1, x = n.x / l, z = n.z / l, { v, p, I } = this, vn = v.x * x + v.z * z; if (vn > -.05) return; const sp = hypot(v.x, v.z); v.x -= x * vn; v.z -= z * vn; const sl = hypot(v.x, v.z), graze = sl / max(sp, .1); if (graze > .8) { const k = min(1.14, sp / sl); v.x *= k; v.z *= k; } else this.flow *= .6; this.wallN.set(x, 0, z); // glancing walls guide, they do not brake
+    const l = hypot(n.x, n.z) || 1, x = n.x / l, z = n.z / l, { v, p, I } = this, vn = v.x * x + v.z * z; if (vn > -.05) return; const sp = hypot(v.x, v.z); v.x -= x * vn; v.z -= z * vn; const sl = hypot(v.x, v.z), graze = sl / max(sp, .1); this.wallN.set(x, 0, z);
     if (!this.vault && I.m > .3 && I.x * x + I.z * z < -.3) { const top = this.world.groundAt(p.x - x * .6, p.z - z * .6, p.y + .55), r = top - p.y; if (r > .3 && r < 1.35) { v.y = max(v.y, sqrt(2 * TUNE.gravity * (r + .3))); this.vault = { x: -x, z: -z, sp: max(-vn * .9, 3.5), y: top + .02, t: .45 }; if (this.grounded) { this.grounded = false; this.cut = false; this.tAir = 0; } return; } } // hands on the ledge
+    if (graze > .8) { const k = min(1.14, sp / sl); v.x *= k; v.z *= k; } else if (sp > 7) { const s = sl > 1.5 ? sign(z * -v.x + x * v.z) : this.side || sign(x * I.z - z * I.x) || 1, out = max(sl, sp * (this.tBump > 0 ? .97 : .66)); this.tBump = .2; v.x = -z * s * out; v.z = x * s * out; } else this.flow *= .6;
     if (!this.grounded && sl > 6 && I.m > .3 && this.ran < 1.6 && I.x * x + I.z * z < .35 && !I.heavy) { this.wall = this.wallN; this.tWall = .1; this.ran += H; v.x -= x * .6; v.z -= z * .6; if (v.y > 6) v.y = 6; }
   }
   kick() { const { v, wallN: n } = this, d = v.x * n.x + v.z * n.z; this.tJump = -1; v.x += n.x * (8 - d); v.z += n.z * (8 - d); v.y = 10.4; this.wall = null; this.tWall = 0; this.ran = 0; this.cut = true; this.tLeap = .34; this.say('wall'); }
@@ -221,7 +236,7 @@ export class Player {
   off() { this.rail = null; this.tRail = .35; this.surfing = true; }
 
   // ------------------------------------------------------------------ never lost, never stuck
-  floor() { const w = this.world, r = w.realm; return r?.voidY ?? (w.terrain || r?.walkWater ? -1e9 : min(this.safe.y, r?.spawn?.[1] ?? 0) - 70); }
+  floor() { const w = this.world, r = w.realm; return r?.voidY ?? (w.terrain || r?.walkWater ? -1e9 : this.safe.y - 42); }
   fallen() { this.saved = { t: 0, x: this.exit.x + this.out.x * 7, z: this.exit.z + this.out.z * 7, top: this.safe.y + 11, home: false }; this.wing = 1; this.say('updraft'); }
   /** the wind that will not let you fall: up beside the edge you left, then home over it */
   rise(h) {
