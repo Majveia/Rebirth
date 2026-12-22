@@ -18,8 +18,8 @@ float pxAt(vec3 p){ return max(distance(uCam, p), .05)*uProjInfo.y*2.*uRes.w; } 
 // gold laid over a surface by coverage g. no dithering: thin lines fade instead of breaking up
 void gild(inout Surface s, float g, vec3 N, float rough){ if (g < .004) return; if (g > .5){ s.model = M_LIT; s.N = N; } s.albedo = mix(s.albedo, GOLD, g); s.metal = g; s.rough = mix(s.rough, rough, g); }
 float hairline(float d, float hw, float a){ float w = max(hw, a*.55); return (1.-smoothstep(w-a*.45, w+a*.55, d))*min(1., hw/(a*.32)); }
-vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), e = 1.-saturate(dot(N, V)), f = pow5(e);
-  return vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + vec3(.42, .60, 1.)*pow(e, mix(5., 2.3, saturate(pxAt(P)/.008)))*saturate(.55+.45*N.y)*.36/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark, a pixel wide at any distance
+vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl, float halo, float star){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), e = 1.-saturate(dot(N, V)), f = pow5(e);
+  return halo*vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + star*vec3(.42, .60, 1.)*pow(e, mix(5., 2.3, saturate(pxAt(P)/.008)))*saturate(.55+.45*N.y)*.36/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark, a pixel wide at any distance
 `;
 const SKIN = /* glsl */`${VPARS}
 uniform highp sampler2D tBones, tShards; uniform float uApart;
@@ -48,7 +48,7 @@ const FRAG = /* glsl */`
   s.albedo = mix(vec3(.0095, .0100, .0128), vec3(.010, .015, .032), smoothstep(.5, .9, n1)); s.rough = .15+.05*n2; s.model = M_CLEARCOAT; s.param = .20; s.param2 = -.168+.036*smoothstep(.45, .85, n1); /* −.176 = no film at all: black stays black */ s.ao = vL.z;
   float fine = saturate(1.5-px/.0007); if (fine > 0. && !wall){ vec3 c = p*640., h = hash33(c); s.albedo += vec3(.34, .22, .09)*step(.986, h.x)*(1.-smoothstep(.16, .40, length(fract(c)-.5)))*fine*(.35+.65*h.y); }
   if (wall){ s.albedo = vec3(.040, .032, .029); s.rough = .85; s.model = M_LIT; }
-  s.emissive += rimLight(vWP, s.N, V, 60.);
+  s.emissive += rimLight(vWP, s.N, V, 60., 1., 1.9);
   // kintsugi: light travels out from the heart
   float pu = exp(-sq((vM.y*1.6-fract(uTime*.21)*3.6)*3.)), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995);
   gild(s, g, normalize(s.N + up*.95*saturate(d/w)*saturate(1.6-px/.0012)), .24); s.emissive += (FIRE*uGlow.x*(.34+1.7*pu+1.2*max(uGlow.y-1., 0.)) + LIGHT*front*7.)*g;
