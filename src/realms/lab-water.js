@@ -13,7 +13,7 @@ const V = {
   glass: { sun: [-.35, .42, -.84], sunColor: [.05, .06, .10], ground: [0, 0, 0], sky: NIGHT, life: 0, land: 'float landHeight(vec2 p){ return -60.; }', water: { mode: 'glass' } },
 };
 export default (seed = 'pool') => { const v = V[seed] || V.pool, night = v.sky === NIGHT; return {
-  id: 'lab-water', name: 'LAB', title: 'Water', spawn: [0, 0, 22], yaw: 0, walkWater: false, water: { y: 0, ...v.water },
+  id: 'lab-water', name: 'LAB', title: 'Water', spawn: [0, 0, seed === 'glass' ? 4 : 22], yaw: 0, walkWater: false, water: { y: 0, ...v.water },
   land: { size: 1024, res: 512, spacing: .25, glsl: v.land, surface: `float n = fbm(vWP*1.3, 4); s.albedo = vec3(${v.ground})*(.8+.5*n); s.rough = ${seed === 'rain' ? '.34' : '.85'};` },
   look: () => ({ sunDir: v.sun, sunColor: v.sunColor, ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [.0006, .02, 0, .9], fogSun: [1, .9, .8, .7], mist: [.0004, .1, 0, .4], wind: [1, .3, .4], ember: [1, .56, .2, 1.6], grade: { exposure: 1, autoMin: .8, autoMax: 1.6 } }),
   skyGLSL: `${SKY_LIB} vec3 skyColor(vec3 rd, float life, float detail){ ${v.sky} }`,

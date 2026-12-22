@@ -12,7 +12,7 @@ const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ val
 export const GLASS = { mirrorGain: .9, breath: 1, inner: 1, dust: 1, gold: 1, crest: 1, ghost: .07, soft: 1, through: 1, veil: [.0128, 0, .0003, 24], bounce: [.6, 1, 1.4] };
 
 /** living water. deep/shallow: colour of the water itself under white light; absorb: per metre, r g b + how cloudy; chop 0..1; size of the waves (m); flow (m/s); rain, foam, caustics 0..1; wet: height of the dark band (m) */
-export const POOL = { deep: [.006, .085, .10], shallow: [.02, .19, .19], absorb: [.46, .10, .08, .22], chop: .5, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .22, veil: [0, 0, 0, 24] };
+export const POOL = { deep: [.004, .050, .062], shallow: [.03, .16, .15], absorb: [.52, .11, .10, .10], chop: .5, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .22, veil: [0, 0, 0, 24] };
 
 export class WaterPass {
   constructor(engine) {
