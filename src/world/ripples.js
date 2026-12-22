@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { Pass, rt, NEAREST } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
 
-const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: .6, b: .0045, visc: .005, damp: .45 }, { dx: .4, c2: 14, b: 6, visc: .06, damp: .3 }];
-const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _t = new THREE.Vector3(), _a = new THREE.Vector3();
+const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: .22, b: .00025, visc: .0022, damp: .42 }, { dx: .4, c2: 46, b: 1.6, visc: .06, damp: .35 }];
+const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3();
 
 /** merge RIPPLE_U into any material that includes RIPPLE_GLSL */
 export const RIPPLE_U = { uRipOn: { value: new THREE.Vector3() }, tRip0: { value: null }, tRip1: { value: null }, tRipG: { value: null }, uRip: { value: new THREE.Vector4(0, 0, 1 / 18, 1 / 100) } }; // xz centre, 1/size of each field
@@ -24,7 +24,7 @@ Rip ripples(vec2 xz, float aa){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y
 vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
 // A mirror of curvature c tears the picture of things farther than 1/2c. This slope bends, but is held well short of tearing. T = optical distance:
 // for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D)
-vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+7.*a*T) + r.s.zw/(1.+7.*b*T); }
+vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+.45*a*T) + r.s.zw/(1.+.45*b*T); }
 // thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
 float crests(Rip r, float aa){ vec2 c = max(r.cv, vec2(1e-4)), w = vec2(.0045, .015), k = max(w, vec2(aa*.8)), x = min(vec2(length(r.s.xy), length(r.s.zw))/c/k, vec2(9.)); return dot(exp(-x*x)*w/k*smoothstep(vec2(.05,.008), vec2(.85,.15), c), vec2(1., .8)); }
 `;
@@ -35,9 +35,11 @@ uniform int uN; ivec2 W(ivec2 p){ return (p+uN)%uN; }
 `;
 const dcl = LV.map(l => `vec4(${l.dx}, ${l.c2}, ${l.b}, ${l.visc})`).join(','), dmp = LV.map(l => l.damp.toFixed(3)).join(',');
 
+const PULSE = [.30, .22, .14, 0, 0]; // pushes of one heartbeat, .62 s apart: rings a hand's width from each other
+
 export class Ripples {
   constructor(engine) {
-    this.engine = engine; const N = this.N = engine.quality.id === 'low' ? 192 : 256; this.auto = true; this.focus = null; this.queue = new Float32Array(QUEUE * 8); this.n = 0; this.last = -1; this.pos = new THREE.Vector3(); this.walk = 0; this.side = 1; this.beat = 0; this.air = 0; this.fall = 0; this.glide = 0; this.skating = false; this.tip = new THREE.Vector3(); this.age = new THREE.Vector3(1e3, 1e3, 1e3); this.asleep = false; // age: seconds since the fine field, the wide field and the gold were touched
+    this.engine = engine; const N = this.N = engine.quality.id === 'low' ? 192 : 256; this.auto = true; this.focus = null; this.queue = new Float32Array(QUEUE * 8); this.n = 0; this.last = -1; this.pos = new THREE.Vector3(); this.walk = 0; this.side = 1; this.beat = 0; this.air = 0; this.fall = 0; this.pulse = -1; this.age = new THREE.Vector3(1e3, 1e3, 1e3); this.asleep = false; // age: seconds since the fine field, the wide field and the gold were touched
     const st = () => rt(N, N, { count: 2, type: THREE.FloatType, ...NEAREST }); this.a = st(); this.b = st(); this.q = rt(N, N, { type: THREE.FloatType, format: THREE.RGFormat, ...NEAREST });
     this.map = rt(N, N, { count: 3, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); [RIPPLE_U.tRip0.value, RIPPLE_U.tRip1.value, RIPPLE_U.tRipG.value] = this.map.textures; this.map.textures[2].generateMipmaps = false; this.map.textures[2].minFilter = THREE.LinearFilter;
     const u = this.u = { tS0: { value: null }, tS1: { value: null }, tQ: { value: null }, uN: { value: N }, uBase: { value: new THREE.Vector4() }, uBaseP: { value: new THREE.Vector4() }, uK: { value: 0 }, uFade: { value: new THREE.Vector2() }, uDA: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }, uDB: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) } }; this.N = N;
@@ -65,18 +67,15 @@ export class Ripples {
   /** a moving touch from a to b. line: leaves a drawn stroke of gold */
   stroke(a, b, radius, push, gold = 0, line = gold > 0) { if (this.n >= QUEUE) return; const t = this.age; if (radius < 1) t.x = 0; if (radius > .4) t.y = 0; if (gold > 0) t.z = 0; const q = this.queue, i = this.n++ * 8; q[i] = a.x; q[i + 1] = a.z; q[i + 2] = b.x; q[i + 3] = b.z; q[i + 4] = radius; q[i + 5] = push; q[i + 6] = gold; q[i + 7] = line ? 1 : 0; }
   /** a foot. side: -1 left, 1 right. Animation may call this itself after setting ripples.auto = false */
-  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, 1.15 * power, Math.min(1, .8 * power)); }
+  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, .62 * power, Math.min(1, .75 * power)); }
   /** what the Pilgrim does to the water in dt seconds while moving a → b */
   touch(a, b, dt) {
     const P = F.player; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
-    if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, .9, .35 * (1 - h / 3) * Math.min(1, d / 1.8)); return; } // skimming: the air we push
-    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .3, 1.2 + 3 * k, .6 + .4 * k); this.drop(b, 1.1, 2.6 * k); } this.air = 0; this.fall = 0;
-    if (P.state === 'surf' || v > 14) { // gliding is skating: the weight sways from edge to edge, so the groove is drawn like a brush line, pressed and lifted
-      const k = Math.min(1.25, v / 24), f = (this.glide += d) * .8, sway = Math.sin(f) * .30 * k, press = .25 + .75 * Math.cos(f) ** 2; _t.set(b.x + (b.z - a.z) / d * sway, 0, b.z - (b.x - a.x) / d * sway); if (!this.skating) this.tip.copy(a);
-      this.stroke(this.tip, _t, .2, .27 * k * press * Math.min(1, d / .4), .5 + .4 * press, true); this.stroke(this.tip, _t, 1.05, 1.15 * k * press * Math.min(1, d / 2.1)); this.tip.copy(_t); this.skating = true; this.walk = 0; return; }
-    this.skating = false;
-    if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
-    else if ((this.beat += dt) > 2.6) { this.beat = 0; this.drop(b, .22, .34); } // standing still, the heart still reaches the water
+    if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, 1, .3 * (1 - h / 3) * Math.min(1, d / 2)); return; } // skimming: the air we push
+    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .22, .5 + 1.1 * k, .5 + .4 * k); this.drop(b, 1.1, 1.4 * k); } this.air = 0; this.fall = 0;
+    if (P.state === 'surf' || v > 14) { const k = Math.min(1.25, v / 24); this.stroke(a, b, 1, 1.5 * k * Math.min(1, d / 2)); this.stroke(a, b, .14, .10 * k * Math.min(1, d / .28)); this.walk = 0; } // a bow wave that opens into a V, and a fine seam that closes behind the heel
+    else if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
+    else { const n = Math.floor((this.beat += dt) / .62); if (n !== this.pulse) { this.pulse = n; const k = PULSE[n % PULSE.length]; if (k) this.drop(b, .12, k); } } // standing still, the heart still reaches the water: three rings, a rest
   }
   get awake() { return this.age.x < 14 || this.age.y < 16 || this.age.z < 9; }
   update() {
