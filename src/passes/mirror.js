@@ -18,6 +18,8 @@ export class MirrorPass {
     const env = G.tEnv.value, sh = G.tSH.value; this.env = new EnvPass(engine, 128); G.tEnv.value = env; G.tSH.value = sh; // its constructor claims the globals
     this.far = new THREE.DataTexture(new Float32Array([1e5, 0, 0, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); this.far.needsUpdate = true;
     this.lamps = { uMLp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uMLc: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) } }; this.frame = 0;
+    // engine.prewarm() reads every field of every pass before it collects materials: patch the mirror shaders at that moment, so they compile once
+    Object.defineProperty(this, 'armed', { enumerable: true, get: () => { engine.scene?.traverse(o => { const m = o.userData.surf?.mirrorMaterial; if (m) this.arm(m); }); return null; } });
   }
   /** sharp: one texel per internal pixel (black glass); otherwise the tier decides */
   setRealm(realm, { life = 1, sharp = false } = {}) {

@@ -1,4 +1,4 @@
-// Basins for looking at living water. ?realm=lab-water (sunlit pool) · lab-water:still (black forest pool) · lab-water:rain (street after midnight)
+// Basins for looking at water. ?realm=lab-water (sunlit pool) · lab-water:still (black forest pool) · lab-water:rain (street after midnight) · lab-water:glass (pale columns in black glass)
 import * as THREE from 'three';
 import { makeSurface, surfaceMesh } from '../core/surface.js';
 import { SKY_LIB } from '../glsl/sky.js';
@@ -9,7 +9,8 @@ const BASIN = 'float landHeight(vec2 p){ float r = length(p*vec2(.8,1.)); return
 const V = {
   pool: { sun: [-.42, .50, -.76], sunColor: [5.2, 4.2, 3.0], ground: [.42, .31, .20], sky: DAY, life: 1, land: BASIN, water: { mode: 'pool' } },
   still: { sun: [.3, .8, -.4], sunColor: [.10, .16, .16], ground: [.05, .06, .035], sky: NIGHT, life: 0, land: BASIN, water: { mode: 'pool', deep: [.002, .006, .005], shallow: [.01, .02, .014], absorb: [1.7, 1.2, 1.5, .5], chop: .03, foam: .15, caustics: .6, wet: .3 } },
-  rain: { sun: [.3, .7, .5], sunColor: [.03, .04, .07], ground: [.030, .031, .036], sky: NIGHT, life: 0, land: 'float landHeight(vec2 p){ return .055*pfbm(p, 4.2, 4)+.012*pfbm(p, .6, 3)+.012; }', water: { mode: 'pool', deep: [.002, .002, .003], shallow: [.004, .004, .005], absorb: [3, 3, 3, 1], chop: .02, size: .5, rain: .8, foam: 0, caustics: 0, wet: .10 } },
+  rain: { sun: [.3, .7, .5], sunColor: [.03, .04, .07], ground: [.030, .031, .036], sky: NIGHT, life: 0, land: 'float landHeight(vec2 p){ return .11*pfbm(p, 6., 4)+.010*pfbm(p, .7, 3)-.004; }', water: { mode: 'pool', deep: [.002, .002, .003], shallow: [.004, .004, .005], absorb: [3, 3, 3, 1], chop: .02, size: .5, rain: .8, foam: 0, caustics: 0, wet: .10 } },
+  glass: { sun: [-.35, .42, -.84], sunColor: [.05, .06, .10], ground: [0, 0, 0], sky: NIGHT, life: 0, land: 'float landHeight(vec2 p){ return -60.; }', water: { mode: 'glass' } },
 };
 export default (seed = 'pool') => { const v = V[seed] || V.pool, night = v.sky === NIGHT; return {
   id: 'lab-water', name: 'LAB', title: 'Water', spawn: [0, 0, 22], yaw: 0, walkWater: false, water: { y: 0, ...v.water },
@@ -18,9 +19,9 @@ export default (seed = 'pool') => { const v = V[seed] || V.pool, night = v.sky =
   skyGLSL: `${SKY_LIB} vec3 skyColor(vec3 rd, float life, float detail){ ${v.sky} }`,
   build({ engine, scene }) {
     const all = [], S = (n, b) => { const s = makeSurface({ name: 'labw-' + n, surface: b }); all.push(s); return s; }, put = (g, s, x, y, z, r = 0) => { const m = surfaceMesh(g, s); m.position.set(x, y, z); m.rotation.y = r; scene.add(m); return m; };
-    const stone = S('stone', `float n = fbm(vWP*1.1, 5); s.albedo = vec3(${night ? '.05,.05,.055' : '.50,.42,.33'})*(.8+.6*n); s.rough = .7;`), col = new THREE.CylinderGeometry(.42, .5, 6, 48, 1); for (let i = 0; i < 6; i++) put(col, stone, i % 2 ? 4.6 : -4.6, seed === 'rain' ? 3 : .8, 5 - i * 3.2);
+    const stone = S('stone', `float n = fbm(vWP*1.1, 5); s.albedo = vec3(${seed === 'glass' ? '.42,.40,.38' : night ? '.05,.05,.055' : '.50,.42,.33'})*(.8+.6*n); s.rough = .7;`), col = new THREE.CylinderGeometry(.42, .5, 6, 48, 1); for (let i = 0; i < 6; i++) put(col, stone, i % 2 ? 4.6 : -4.6, seed === 'rain' ? 3 : .8, 5 - i * 3.2);
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 5 + (i * 7 % 5) * 1.7; put(new THREE.IcosahedronGeometry(.5 + (i * 5 % 4) * .28, 4), stone, Math.sin(a) * r, seed === 'rain' ? .2 : -.55, Math.cos(a) * r); }
-    if (night) [['1.,.05,.42', -7, 0], ['.05,.6,1.', 7.4, -6], ['1.,.5,.12', 0, -14]].forEach(([c, x, z], i) => { put(new THREE.BoxGeometry(i === 2 ? 5 : .25, .22, i === 2 ? .25 : 5), S('neon' + i, `s.albedo = vec3(0.); s.emissive = vec3(${c})*9.;`), x, 3.1, z); const k = c.split(',').map(Number); engine.lights.push({ pos: new THREE.Vector3(x, 3, z), radius: 16, color: new THREE.Color(...k), intensity: 14 }); });
+    if (night && seed !== 'glass') [['1.,.05,.42', -7, 0], ['.05,.6,1.', 7.4, -6], ['1.,.5,.12', 0, -14]].forEach(([c, x, z], i) => { put(new THREE.BoxGeometry(i === 2 ? 5 : .25, .22, i === 2 ? .25 : 5), S('neon' + i, `s.albedo = vec3(0.); s.emissive = vec3(${c})*9.;`), x, 3.1, z); const k = c.split(',').map(Number); engine.lights.push({ pos: new THREE.Vector3(x, 3, z), radius: 16, color: new THREE.Color(...k), intensity: 14 }); });
     return { update() {}, dispose() { all.forEach(s => s.dispose()); engine.lights.length = 0; } };
   },
 }; };
