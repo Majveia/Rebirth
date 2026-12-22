@@ -12,6 +12,6 @@ vec3 ember(vec3 rd, vec3 dir, float s, float detail){ if (s <= 0. || dot(rd.xz, 
 vec3 skyNox(vec3 rd, float life, float detail){
   mat3 M = skBasis(vec3(-.9437,.3288,-.0374), vec3(.1338,.2756,-.9519)); vec3 q = rd*M, warm = vec3(1.,.85,.64); vec2 w = skWake(q, NOX_EMBER*M, life); vec3 c = vec3(.00020,.00028,.00055)*exp(-abs(rd.y)*5.) + ember(rd, NOX_EMBER, 1.-.8*life, detail);
   if (life < .001) return c; if (detail < .5) return c + skGalaxy(q, SkPix(vec3(0),vec3(0),vec3(0),1.,1.), warm, w, 0.);
-  SkPix k = skPix(q); vec4 f = skFields(q, k.px); float crowd = .40+.85*min(f.x, 1.2);
-  return c + skGalaxy(q, k, warm, w, 1.) + (skStars(q, k, crowd, skTwinkle(rd.y))*mix(vec3(1), exp(-f.y*vec3(.35,.55,.8)), .75) + deepField(q, k, 1.)*exp(-f.y*2.))*w.x; }
+  SkPix k = skPix(q); vec4 f = skFields(q, k.px); float crowd = .55+.55*min(f.x, 1.2);
+  return c + skGalaxy(q, k, warm, w, 1.) + (skStars(q, k, crowd, skTwinkle(rd.y))*mix(vec3(1), exp(-f.y*vec3(.8,1.05,1.4)), .93) + deepField(q, k, 1.)*exp(-f.y*2.))*w.x; }
 `;
