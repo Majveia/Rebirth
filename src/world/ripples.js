@@ -13,14 +13,19 @@ export const RIPPLE_U = { tRip0: { value: null }, tRip1: { value: null }, tRipG:
 export const RIPPLE_GLSL = /* glsl */`
 uniform sampler2D tRip0, tRip1, tRipG; uniform vec4 uRip;
 struct Rip { vec4 s; vec2 cv; float h, gold, line; }; // slope of the fine field (xy) and the wide one (zw), their crest curvature (1/m), height (m), poured gold 0..1, signed metres to the drawn stroke (9 = none)
-Rip ripples(vec2 xz){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y), a = smoothstep(.45, .33, m*uRip.z), b = smoothstep(.45, .36, m*uRip.w); Rip r = Rip(vec4(0), vec2(0), 0., 0., 9.); if (b <= 0.) return r;
-  vec4 w = texture(tRip1, xz*uRip.w)*b, f = texture(tRip0, xz*uRip.z)*a; r.s = vec4(f.xy, w.xy); r.cv = vec2(f.w, w.w); r.h = w.z+f.z; vec2 gw = textureLod(tRipG, xz*uRip.w, 0.).zw, gf = textureLod(tRipG, xz*uRip.z, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; return r; }
+// cubic B-spline in four taps: a field seen close must not show its grid
+vec4 cubic(sampler2D S, vec2 uv){ vec2 n = vec2(textureSize(S, 0)), p = uv*n-.5, f = fract(p), i = p-f, w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (4.-6.*f*f+3.*f*f*f)/6., w3 = f*f*f/6., g0 = w0+w1, g1 = 1.-g0, a = (i-.5+w1/g0)/n, b = (i+1.5+w3/g1)/n;
+  return (textureLod(S, a, 0.)*g0.x+textureLod(S, vec2(b.x,a.y), 0.)*g1.x)*g0.y + (textureLod(S, vec2(a.x,b.y), 0.)*g0.x+textureLod(S, b, 0.)*g1.x)*g1.y; }
+// the water at xz, for a pixel that covers aa metres of it
+Rip ripples(vec2 xz, float aa){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y), a = smoothstep(.45, .33, m*uRip.z), b = smoothstep(.45, .36, m*uRip.w); Rip r = Rip(vec4(0), vec2(0), 0., 0., 9.); if (b <= 0.) return r;
+  vec2 pw = xz*uRip.w, pf = xz*uRip.z; vec4 w = (aa < .3 ? cubic(tRip1, pw) : textureLod(tRip1, pw, log2(aa*2.5)))*b, f = a <= 0. ? vec4(0) : (aa < .06 ? cubic(tRip0, pf) : textureLod(tRip0, pf, log2(aa*14.)))*a; r.s = vec4(f.xy, w.xy); r.cv = vec2(f.w, w.w); r.h = w.z+f.z;
+  vec2 gw = textureLod(tRipG, pw, 0.).zw, gf = textureLod(tRipG, pf, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; return r; }
 vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
 // A mirror of curvature c tears the picture of things farther than 1/2c. This slope bends, but is held well short of tearing. T = optical distance:
 // for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D)
-vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+5.*a*T) + r.s.zw/(1.+4.*b*T); }
+vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+7.*a*T) + r.s.zw/(1.+7.*b*T); }
 // thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
-float crests(Rip r, float aa){ vec2 c = max(r.cv, 1e-4), d = vec2(length(r.s.xy), length(r.s.zw))/c, w = max(vec2(.004+.010*min(c.x*.4, 1.), .012+.05*min(c.y*4., 1.)), aa*.8); return dot(exp(-d*d/(w*w))*vec2(.009, .035)/w*smoothstep(vec2(.02,.006), vec2(.45,.09), c), vec2(1., .8)); }
+float crests(Rip r, float aa){ vec2 c = max(r.cv, 1e-4), d = vec2(length(r.s.xy), length(r.s.zw))/c, w = max(vec2(.004+.010*min(c.x*.4, 1.), .012+.05*min(c.y*4., 1.)), aa*.8); return dot(exp(-d*d/(w*w))*vec2(.009, .035)/w*smoothstep(vec2(.01,.002), vec2(.6,.11), c), vec2(1., .8)); }
 `;
 
 const LAP = /* glsl */`
@@ -76,6 +81,6 @@ export class Ripples {
   }
   advance() {
     const u = this.u, r = this.engine.renderer, N = this.N, B = u.uBase.value; u.uBaseP.value.copy(B); B.set(Math.floor(this.pos.x / LV[0].dx) - N / 2, Math.floor(this.pos.z / LV[0].dx) - N / 2, Math.floor(this.pos.x / LV[1].dx) - N / 2, Math.floor(this.pos.z / LV[1].dx) - N / 2); const k = Math.min(MAX, this.n), q = this.queue; for (let i = 0; i < k; i++) { u.uDA.value[i].fromArray(q, i * 8); u.uDB.value[i].fromArray(q, i * 8 + 4); } if (k) { q.copyWithin(0, k * 8, this.n * 8); this.n -= k; }
-    u.uFade.value.set(Math.exp(-1 / HZ / 2.2), .05 / HZ); for (let s = 0; s < 2; s++) { u.uK.value = s ? 0 : k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B); }
+    u.uFade.value.set(Math.exp(-1 / HZ / 3.6), .03 / HZ); for (let s = 0; s < 2; s++) { u.uK.value = s ? 0 : k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B); }
   }
 }
