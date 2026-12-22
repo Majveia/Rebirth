@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeFX } from '../core/surface.js';
 export const WORLD_IDS = ['aurum', 'sylva', 'caelum', 'vesper', 'omega'];
 
-const SKINS = /* glsl */`
+export const SKINS = /* glsl */`
 float ridge(vec3 p, int o){ return 1.-abs(fbm(p, o))*2.; }
 // colour of ground by daylight in rgb, light it makes by itself in glow
 vec3 skin(int id, vec3 n, float t, out vec3 glow, out vec3 air){

@@ -27,7 +27,8 @@ async function boot() {
   const s = save.load(), asked = q.get('realm'); await journey.enter(asked || (s.seen ? s.realm : 'nox')); if (test) return;
   let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden) return; const dt = Math.min(.05, ms / 1000); step(dt); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
   if (q.has('skip')) { addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
-  await ui.gate(); audio.unlock(); if (!asked && !s.seen) { await director.play('prologue'); save.data.seen = true; save.store(); }
+  const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock();
+  if (first) { await director.play('prologue'); save.data.seen = true; save.store(); } else await director.play('arrive');
 }
 const ready = boot();
 

@@ -5,18 +5,20 @@ import { LINES } from './lines.js';
 import { Veil } from './veil.js';
 import { sat, smoother, hit } from './tracks.js';
 import { gate, prologue, arrive } from './prologue.js';
+import { dive, reveal, Wipe } from './dive.js';
+import { finale } from './finale.js';
 
-const FILMS = { gate, prologue, arrive };
+const FILMS = { gate, prologue, arrive, dive, reveal, finale };
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _f = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export class Director {
   constructor(ctx) {
-    this.ctx = ctx; F.director = this; this.veil = new Veil(); this.active = null; this.line = null; this.voice = 0;
+    this.ctx = ctx; F.director = this; this.veil = new Veil(); this.wipe = new Wipe(ctx.engine); this.active = null; this.line = null; this.voice = 0;
     this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), fov: 50, roll: 0 }; this.rigPose = { pos: new THREE.Vector3(), target: new THREE.Vector3(), quat: null, fov: 60 };
   }
   /** ids: 'gate', 'prologue', 'arrive', 'dive', 'finale'. resolves when control returns to the player */
   async play(id, opts = {}) {
     const make = FILMS[id]; if (!make) return; const film = await make(this.ctx, this, opts); if (this.active) this.end(film); const { rig, input, player } = this.ctx;
-    rig.free = true; input.locked = true; player.frozen = true; if (film.bars !== undefined) this.veil.bars(film.bars);
+    rig.free = true; if (!film.soft) { input.locked = true; player.frozen = true; } if (film.bars !== undefined) this.veil.bars(film.bars);
     return new Promise(resolve => { this.active = { id, film, t: 0, cue: 0, resolve, last: performance.now(), held: 0 }; (film.cues ||= []).sort((a, b) => a[0] - b[0]); film.update(0, 0, this.cam); });
   }
   /** speak a line: sound, subtitle, and the tremor it leaves in things (this.voice) */
@@ -34,6 +36,7 @@ export class Director {
     const cam = this.ctx.engine.camera; cam.position.copy(c.pos); _m.lookAt(c.pos, c.look, c.up); cam.quaternion.setFromRotationMatrix(_m); if (c.roll) cam.rotateZ(c.roll); let fov = c.fov;
     const h = a.film.handover; if (h && a.t > h[0]) { const k = smoother(h[0], h[1], a.t), r = this.rigCamera(); cam.position.lerp(r.pos, k); if (r.quat) _q.copy(r.quat); else { _m.lookAt(r.pos, r.target, UP); _q.setFromRotationMatrix(_m); } cam.quaternion.slerp(_q, k); fov += (r.fov - fov) * k; }
     cam.fov = fov; if (a.film.skippable) { const held = this.ctx.input.holding || 0; a.held = held > .25 ? Math.min(1, a.held + real / .9) : Math.max(0, a.held - real * 3); this.veil.hold(a.held); if (a.held >= 1) return this.skip(); }
+    if (a.film.soft && !a.free && a.t > .6) { const i = this.ctx.input; if (Math.abs(i.move.x) + Math.abs(i.move.y) > .15 || Math.abs(i.look.x) + Math.abs(i.look.y) > .004 || i.jump || i.surge) { a.free = true; a.film.handover = [a.t, a.t + 1.5]; a.film.dur = a.t + 1.5; this.veil.bars(false); } }
     if (a.t >= a.film.dur) this.end();
   }
 }
