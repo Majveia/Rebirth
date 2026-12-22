@@ -21,7 +21,7 @@ float ism(vec3 p, int oct, float ridge){ float a = .55, s = 0., w = 1.; for (int
 
 // the birthplaces that matter: lon, lat, radius, blue? — shared by the painter (their gas) and the catalogue (their newborn stars)
 export const NURSERIES = /* glsl */`
-const vec4 PLACED[11] = vec4[11](vec4(-.115,.044,.046,0.), vec4(-.265,-.052,.034,0.), vec4(-.215,.185,.075,1.), vec4(-.405,.052,.017,0.), vec4(-.52,-.066,.052,0.), vec4(-.66,.030,.014,0.), vec4(-.86,.050,.080,0.), vec4(-1.08,-.07,.030,1.), vec4(-1.32,.03,.026,0.), vec4(.17,-.055,.040,0.), vec4(-.37,-.15,.026,1.));
+const vec4 PLACED[11] = vec4[11](vec4(-.115,.044,.046,0.), vec4(-.265,-.052,.034,0.), vec4(-.215,.185,.060,1.), vec4(-.405,.052,.017,0.), vec4(-.52,-.066,.052,0.), vec4(-.66,.030,.014,0.), vec4(-.86,.050,.080,0.), vec4(-1.08,-.07,.030,1.), vec4(-1.32,.03,.026,0.), vec4(.17,-.055,.040,0.), vec4(-.37,-.15,.026,1.));
 vec3 lonlat(float lon, float lat){ return normalize(vec3(sin(lon), lat, cos(lon))); }
 `;
 
@@ -42,8 +42,8 @@ vec4 skyPaint(vec3 q){
   float l = atan(q.x, q.z), b = q.y, al = abs(l); vec3 w0 = vn3(q*2.3+9.);
   // starlight: the bar and its burning heart, thin disc, arm tangents, star clouds, a wide breath of halo
   float mid = b+.018*sin(l*1.7+1.)+.034*w0.x*smoothstep(.1, .9, al), rb = length(vec2(l*.80, b*1.25)); vec3 cw = q*vec3(5.,8.,5.)+w0*.7; cw += .5*vn3(cw*1.4); float cl = ism(cw, 6, .30), cf = gn(q*31.+cl)*.6+gn(q*67.)*.4;
-  float hb = mix(.050, .105, exp(-al*al*1.4)), disc = exp(-abs(mid)/hb)*(.04+.23*exp(-al)+.10*exp(-sq((l-1.15)/.22))+.17*exp(-sq((l+.92)/.24))+.10*exp(-sq((l+2.05)/.26))+.05*exp(-sq((l-2.2)/.3)));
-  float S = (disc+.050*exp(-length(vec2(b*1.9, l*.55))/.30))*exp2(cl*2.7+cf*1.7) + (.80*exp(-pow(rb/.17, 1.2))+1.9*exp(-rb*rb/.0045))*exp2(cl*1.1+cf*.6); S = S*S/(S+.03);   // the toe keeps space black
+  float hb = mix(.046, .088, exp(-al*al*1.4)), disc = exp(-abs(mid)/hb)*(.04+.23*exp(-al)+.10*exp(-sq((l-1.15)/.22))+.17*exp(-sq((l+.92)/.24))+.10*exp(-sq((l+2.05)/.26))+.05*exp(-sq((l-2.2)/.3)));
+  float S = (disc+.050*exp(-length(vec2(b*1.9, l*.55))/.30))*exp2(cl*2.7+cf*1.7) + (.78*exp(-pow(rb/.125, 1.15))+1.9*exp(-rb*rb/.0045))*exp2(cl*1.4+cf*.8); S = S*S/(S+.03);   // the toe keeps space black
   // dust, five shells deep: the near ones are great ragged clouds, the far ones a fine black thread
   float tau = 0., near = 0.; const float FR[5] = float[5](2.1, 4.6, 9.5, 19., 38.), HB[5] = float[5](.30, .150, .072, .034, .017), AM[5] = float[5](1.2, 2.4, 4.2, 5.5, 5.5), CU[5] = float[5](-.17, -.06, .03, .10, .13); const int OC[5] = int[5](8, 7, 7, 6, 5);
   for (int i=0;i<5;i++){ float fi = float(i), e = b + HB[i]*(.42*sin(l*(1.3+fi*.9)+fi*2.4)+.50*w0.y+.22*w0.z) - .006; float pr = exp(-sq(e/HB[i])); if (pr < .015) continue;
@@ -53,8 +53,8 @@ vec4 skyPaint(vec3 q){
   // nurseries: hydrogen rose, starlight on dust in blue; small, bitten by dust, strung along the lanes
   float ha = 0., bl = 0.;
   for (int j=0;j<40;j++){ vec3 h = h3(ivec3(j, 41, 7)), g = h3(ivec3(j, 3, 19)); bool blue = g.x > .10; float lon = sign(h.x)*pow(abs(h.x), 1.35)*2.8, lat = h.y*abs(h.y)*(blue ? .20 : .075), R = mix(.004, .016, pow(g.y*.5+.5, 2.)); if (j < 11){ vec4 a = PLACED[j]; lon = a.x; lat = a.y; R = a.z; blue = a.w > .5; }
-    vec3 c = lonlat(lon, lat), v = (q-c)/R; if (dot(v, v) > 7.) continue; vec3 s = v*1.5+h*20.; v += .55*vn3(v*.8+h*9.); float r2 = dot(v, v); s += .8*vn3(s*1.1); s += .35*vn3(s*3.1); float n = ism(s, 8, .80), m = ism(s*1.5+4., 7, .92), cut = exp(-2.2*exp2(4.2*(m-.06)));
-    float k = j < 11 ? 1. : .4+.6*abs(h.z); if (blue) bl += k*(.05*exp(-r2*1.6+n*1.4)+.42*exp(-r2*3.+n*2.8)*cut); else { ha += k*(.07*exp(-r2*1.3+n*1.5)+1.05*exp(-r2*1.7+n*3.)*cut); bl += k*.45*exp(-r2*3.6+m*1.8)*cut; } tau = tau*(1.-.25*exp(-r2*1.4)) + 1.1*exp2(5.*(m-.34))*exp(-r2*.5); }
+    vec3 c = lonlat(lon, lat), v = (q-c)/R; if (dot(v, v) > 7.) continue; vec3 s = v*1.5+h*20.; v += .55*vn3(v*.8+h*9.); float r2 = dot(v, v); s += .8*vn3(s*1.1); s += .35*vn3(s*3.1); float n = ism(s, 8, .42), m = ism(s*1.3+4., 8, .55), cut = exp(-2.2*exp2(4.6*(m-.04)));
+    float k = j < 11 ? 1. : .4+.6*abs(h.z); if (blue) bl += k*.42*exp(-r2*3.+n*3.2)*(.15+cut); else { ha += k*(.07*exp(-r2*1.3+n*1.5)+1.05*exp(-r2*1.7+n*3.)*cut); bl += k*.45*exp(-r2*3.6+m*1.8)*cut; } tau = tau*(1.-.25*exp(-r2*1.4)) + 1.1*exp2(5.*(m-.34))*exp(-r2*.5); }
   return vec4(S, tau, ha*exp(-near*.12), bl*exp(-near*.12)); }`;
 /** √-encoding ranges shared by the painter and the shader that reads it */
 export const FIELD_MAX = 'vec4(4.,6.,2.,1.5)';

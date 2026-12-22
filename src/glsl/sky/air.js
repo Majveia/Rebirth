@@ -1,0 +1,42 @@
+// Air. A physically based atmosphere (Rayleigh, dust, ozone, a second bounce) marched into a small table whenever the sun or the air changes,
+// then read with two taps. Two halves: what the clear air scatters, and what the dust scatters (its sharp sun-ward glow is added per pixel).
+export const AIR_W = 192, AIR_H = 96;
+const blend = (asleep, alive) => l => Object.fromEntries(Object.keys(alive).map(k => [k, alive[k].map((v, i) => asleep[k][i] + (v - asleep[k][i]) * l)]));
+/**
+ * The air of each finished sky, as life → { ray, mie, abs, ozo, gnd, sun }. Scattering and absorption per km.
+ * ray/mie: rgb + scale height km · gnd: rgb of the land + altitude of the eye km · sun: how low the light really comes in (degrees), second bounce, dust forwardness, strength
+ */
+export const AIRS = {
+  skyAurum: blend(
+    { ray: [.0046, .0118, .0262, 8], mie: [.030, .021, .0125, 2.4], abs: [.0008, .0050, .0125], ozo: [.0010, .0026, .0002], gnd: [.20, .12, .06, .9], sun: [3.2, .9, .80, 5.5] },
+    { ray: [.0058, .0135, .0331, 8], mie: [.0105, .0075, .0052, 1.6], abs: [.0004, .0022, .0046], ozo: [.0015, .0042, .0003], gnd: [.42, .25, .12, .9], sun: [5, 1.1, .82, 22] }),
+};
+
+export const AIR_BAKE = /* glsl */`
+uniform vec4 uRay, uMie, uAbs, uOzo, uGnd, uSunA, uAirK;   // uSunA: where the light comes from, w = second bounce. uAirK: sine of the visible sun's height, strength
+const float RG = 6360., RT = 6440.;
+vec2 sph(vec3 p, vec3 d, float r){ float b = dot(p,d), h = b*b-dot(p,p)+r*r; return h < 0. ? vec2(-1) : vec2(-b-sqrt(h), -b+sqrt(h)); }
+vec3 air(float h){ h = max(h, 0.); return vec3(exp(-h/uRay.w), exp(-h/uMie.w), max(0., 1.-abs(h-24.)/14.)); }
+vec3 ext(vec3 a){ return uRay.rgb*a.x+(uMie.rgb+uAbs.rgb)*a.y+uOzo.rgb*a.z; }
+vec3 depthTo(vec3 p, vec3 s){ float T = sph(p, s, RT).y; vec3 d = vec3(0); for (int i=0;i<8;i++){ float x = (float(i)+.5)/8.; d += ext(air(length(p+s*(T*x*x))-RG))*(2.*x*T/8.); } return d; }
+float ground(vec3 p, vec3 s){ float b = dot(p, s); return b > 0. ? 1. : smoothstep(RG-14., RG+10., sqrt(max(dot(p,p)-b*b, 0.))); }
+void main(){ ivec2 px = ivec2(gl_FragCoord.xy); bool M = px.y >= ${AIR_H}; vec2 u = vec2(px.x, px.y%${AIR_H})/vec2(${AIR_W - 1}, ${AIR_H - 1}); float az = u.x*u.x*PI, v = u.y*2.-1., e = sign(v)*v*v*PI*.5;
+  vec3 p0 = vec3(0., RG+uGnd.w, 0.), s = uSunA.xyz; if (px == ivec2(0)){ o = vec4(exp(-depthTo(p0, s)), 1.); return; }   // straight down nobody looks: keep the colour of the sun there
+  vec3 rd = vec3(cos(e)*cos(az), sin(e), cos(e)*sin(az)), eye = vec3(sqrt(1.-sq(uAirK.x)), uAirK.x, 0.); float mu = dot(rd, eye), pr = .0596831*(1.+mu*mu), g = sph(p0, rd, RG).x, T = g > 0. ? g : sph(p0, rd, RT).y;
+  vec3 R = vec3(0), D = vec3(0), tr = vec3(1);
+  for (int i=0;i<32;i++){ float x = (float(i)+.5)/32., t = T*x*x, dt = T*x/16.; vec3 p = p0+rd*t, a = air(length(p)-RG), k = ext(a), od = depthTo(p, s), q = exp(-k*dt), w = tr*(1.-q)/max(k, vec3(1e-7)); float sh = ground(p, s); vec3 sr = uRay.rgb*a.x, sm = uMie.rgb*a.y;
+    R += w*(sr*exp(-od)*sh*pr + (sr+sm)*exp(-od*.32)*mix(.25, 1., sh)*.0796*uSunA.w); D += w*sm*exp(-od)*sh; tr *= q; }
+  if (g > 0.) R += tr*uGnd.rgb*exp(-depthTo(p0+rd*g, s))*max(s.y, .02)*.6;
+  o = M ? vec4(D*uAirK.y, tr.b) : vec4(R*uAirK.y, tr.r); }`;
+
+export const SKY_AIR = /* glsl */`
+vec3 skAirT = vec3(1);   // after skAir: what the air leaves of anything behind it in that direction
+vec3 skAir(vec3 rd){ vec2 h = rd.xz/max(length(rd.xz), 1e-5), s = uSunDir.xz/max(length(uSunDir.xz), 1e-5); float az = acos(clamp(dot(h, s), -1., 1.))/PI, e = asin(clamp(rd.y, -1., 1.))*.63662; const vec2 N = vec2(${AIR_W}., ${AIR_H}.);
+  vec2 u = (vec2(sqrt(az), .5+.5*sign(e)*sqrt(abs(e)))*(N-1.)+.5)/N; u.y *= .5; vec4 R = textureLod(tAir, u, 0.), D = textureLod(tAir, u+vec2(0., .5), 0.); skAirT = vec3(R.a, sqrt(R.a*D.a), D.a);
+  float mu = dot(rd, uSunDir); return R.rgb + D.rgb*(.80*skHG(mu, uAir.x)+.20*skHG(mu, uAir.x*.35)); }
+vec3 skSunT(){ return texelFetch(tAir, ivec2(0), 0).rgb; }   // colour of the sun seen through the air
+// sheets of fine dust or ice combed out by the wind, very high. 0..1
+float skSheet(vec3 rd, float px){ float h = max(rd.y, 0.)+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, vec2(-w.y, w.x))); float l = log2(max(px*64./(h*h), 1e-4));
+  vec2 b = textureLod(tNoise3, vec3(q*vec2(.030, .045), .31), 0.).wy-.5; float a0 = textureLod(tNoise3, vec3(q*vec2(.022, .16)+b*.22, .17), max(0., l-2.6)).w, a1 = textureLod(tNoise3, vec3(q*vec2(.07, .62)+b*.7, .53), max(0., l-.7)).w, a2 = textureLod(tNoise3, vec3(q*vec2(.21, 2.1)+b*1.9, .77), max(0., l+1.)).w;
+  return smoothstep(.50, .76, a0*.80+a1*.28+a2*.14-.11)*smoothstep(.0, .12, rd.y); }
+`;

@@ -1,0 +1,25 @@
+// Things that hang in the sky. All return light to be added behind the air; a = how much of what is behind them they hide.
+export const SKY_BODIES = /* glsl */`
+// d = where, R = angular radius, s = sun, px = radians per pixel
+vec4 skMoon(vec3 rd, vec3 d, float R, vec3 s, float seed, float px){ float c = dot(rd, d); vec3 v = (rd-d*c)/R; float r = length(v), w = px/R; if (c < 0. || r > 1.+w*2.) return vec4(0);
+  float z = sqrt(max(1.-r*r, 0.)); vec3 n = normalize(v-d*z), q = n*2.1+seed; float m = fbm(q+.6*fbm(q*1.7, 3), 5), k = fbm(q*4.3+m, 4); vec3 cr = worley(n.xy*5.+n.z*3.+seed); float pit = smoothstep(.34, .26, cr.x)*step(.45, cr.z);
+  float l = dot(n, s), g = l+(k*.16+pit*(cr.x*3.-.8)*.30)*(1.-l*l); return vec4(vec3(.98,.95,.90)*(mix(.30, .62, smoothstep(-.22, .28, m))+.14*k+.10*pit)*smoothstep(0., .10, g)*1.5*max(g, 0.)/(max(g, 0.)+z*.8+.12), 1.)*smoothstep(1.+w, 1.-w, r); }
+
+// ring opacity at r planet radii
+float skRing(float r, float w){ float x = (r-1.26)/1.02; if (x < 0. || x > 1.) return 0.; float f = saturate(.02/w); float a = smoothstep(0., .04, x)*smoothstep(1., .975, x)*mix(.16, .92, smoothstep(.10, .30, x))*(.62+.60*gnoise(vec2(r*19., 3.5))*f)*(.85+.5*gnoise(vec2(r*83., 9.5))*f*f);
+  return saturate(a*(1.-.95*smoothstep(.020+w, .011, abs(x-.665)))*(1.-.6*smoothstep(.007+w, .003, abs(x-.88)))); }
+// a ringed giant. ax = its axis
+vec4 skGiant(vec3 rd, vec3 d, float R, vec3 ax, vec3 s, float px){ float D = 1./sin(R), b = dot(rd, d)*D, h2 = D*D-b*b, w = px*D; if (b < 0. || h2 > 5.4) return vec4(0); vec3 C = d*D; float h = sqrt(h2), t0 = 1e9; vec4 P = vec4(0), O = vec4(0);
+  if (h < 1.+w*2.){ t0 = b-sqrt(max(1.-h2, 0.)); vec3 n = normalize(rd*t0-C), e = normalize(cross(ax, vec3(.31,.12,.94))), f = cross(ax, e); float y = dot(n, ax), sp = uTime*.006; vec2 eq = vec2(dot(n, e), dot(n, f))*rot2(sp);
+    float t = fbm(vec3(eq*1.7, y*8.), 5), t2 = fbm(vec3(eq*5.+t*1.5, y*30.), 4), a = y*10.5+t*1.35; vec3 c = mix(vec3(.66,.42,.24), vec3(.98,.86,.68), .5+.5*sin(a+.6*sin(y*31.)+t2*.7)); c = mix(c, vec3(.44,.19,.11), .65*smoothstep(.30, 1., sin(a*1.73+1.1+t2))); c = mix(c, vec3(.55,.60,.66), smoothstep(.62, .95, abs(y))*.7);
+    float l = dot(n, s), u = -y/dot(s, ax), sh = u > 0. ? 1.-.86*skRing(length(n+s*u), w) : 1.; c *= mix(vec3(1.,.34,.14), vec3(1), smoothstep(.0, .34, l))*pow(saturate((l+.05)/1.05), .75)*sh; c += vec3(1.,.62,.36)*.20*pow(1.-saturate(-dot(n, rd)), 3.)*smoothstep(-.25, .5, l); P = vec4(c, 1.)*smoothstep(1.+w, 1.-w, h); }
+  float k = dot(rd, ax); if (abs(k) > 1e-4){ float t = dot(C, ax)/k; vec3 p = rd*t-C; float a = t > 0. ? skRing(length(p), w/max(abs(k), .06)) : 0.; if (a > 0.){ float g = max(-dot(p, s), 0.), sh = g > 0. ? smoothstep(.97, 1.04, length(p+s*g)) : 1.; O = vec4(vec3(.98,.84,.64)*(.70+.55*gnoise(vec2(length(p)*7., 1.5)))*mix(.05, 1., sh), 1.)*a; if (t > t0) O *= 1.-P.a; else P *= 1.-a; } }
+  return P+O; }
+
+// The sun, and the moon that may stand before it. R = its radius, T = colour the air leaves it, m = centre of the moon, k = radius of the moon in solar radii (0: none)
+vec3 skSun(vec3 rd, vec3 s, float R, vec3 T, vec3 m, float k, float px){ float mu = dot(rd, s); if (mu < .7) return vec3(0); vec3 v = rd-s*mu; float r = length(v)/R, w = px/R, q = length(rd-m*dot(rd, m))/R, limb = sqrt(max(1.-r*r, 0.));
+  float gone = k > 0. ? 1.-smoothstep(k-1., k+.6, length(s-m)/R) : 0., open = k > 0. ? smoothstep(k-w, k+w, q) : 1.; vec3 c = T*vec3(1., mix(.70, 1., limb), mix(.40, 1., limb))*90.*smoothstep(1.+w, 1.-w, r);
+  if (gone > .001 && r > .9){ float a = atan(dot(v, normalize(vec3(-s.z, 0., s.x))), v.y), lr = log(max(r, 1.)); vec3 u = vec3(cos(a), sin(a), 0.); float n = fbm(vec3(u.xy*1.9, lr*.7+uTime*.01), 5), st = fbm(vec3(u.xy*13., lr*1.1-uTime*.012), 4);   // streamers drawn out by the field: long at the equator, brushes at the poles
+    float reach = 1.5+1.3*sq(sin(a+.5))+2.6*max(n, 0.); c += gone*(vec3(1.,.90,.80)*(1.5*exp(-(r-1.)*7.)+.42*exp(-(r-1.)*2.6/reach)*(.65+1.1*n+.9*st)+.050/(r*r)) + vec3(1.,.16,.20)*3.*exp(-sq((r-1.02)/.022))*smoothstep(-.12, .5, st)); }
+  return c*open; }
+`;

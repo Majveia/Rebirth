@@ -8,6 +8,7 @@ const glass = { y: 0, amp: .006, freq: .35, speed: .4, mirrorLife: 1, deep: [0, 
 const night = { sunDir: [-.35, .42, -.84], sunColor: [.02, .02, .03], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [.00002, .02, 0, .9], fogSun: [1, 1, 1, .7], mist: [0, .16, 0, .8], shaft: [1, 1, 1, 160], wind: [1, .2, .35], ember: [1, .56, .2, 2.4], grade: { exposure: 1.1, autoMin: 1, autoMax: 1.5, bloom: .07, halation: .3, vignette: .2 } };
 export const PRESETS = {
   nox: { title: 'Asleep: one coal. Reborn: the galaxy', sky: 'skyNox', water: glass, look: () => night },
+  aurum: { title: 'Asleep: a bronze eclipse. Reborn: burning rose', sky: 'skyAurum', look: l => ({ ...night, sunDir: [-.62, .20 + .1 * l, -.58], sunColor: [2.9 + l * 2.4, 1.75 + l * 1.75, .85 + l * 1.15] }) },
 };
 export default function labSky(seed = '') {
   const id = PRESETS[seed] ? seed : new URLSearchParams(location.search).get('preset') in PRESETS ? new URLSearchParams(location.search).get('preset') : 'nox', p = PRESETS[id];

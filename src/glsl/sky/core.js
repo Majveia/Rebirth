@@ -72,6 +72,6 @@ float sunDisc(vec3 rd, vec3 d, float cosR){ return smoothstep(cosR, cosR+(1.-cos
 vec3 skGrain(vec3 q, SkPix k){ float px = 2.*uProjInfo.y*uRes.w, lv = log2(PI*.5/(2.2*px)), L = floor(lv), fr = lv-L; vec3 F = skFace(q), s = vec3(0);
   for (int o_=0;o_<2;o_++){ float N = exp2(L-float(o_)), w = o_==0 ? fr : 1.-fr; vec2 u = F.xy*N, g = floor(u-.5); float gain = w*sq(PI*.5/N)/k.sr*.70;
     for (int i=0;i<4;i++){ vec2 c = g+vec2(i&1,i>>1); vec3 h = vec3(pcg3(uvec3(ivec3(c, int(F.z)*31+int(N)))))*U2F; if (any(lessThan(c, vec2(0)))||any(greaterThanEqual(c, vec2(N)))) continue;
-      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.33*pow(max(h.z, .03), -.8)*exp(-dot(p,p)*2.2)*mix(vec3(1.22,.97,.70), vec3(.80,1.,1.22), fract(h.z*57.)); } }
+      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.392*pow(h.z+.03, -.8)*exp(-dot(p,p)*2.2)*mix(vec3(1.22,.97,.70), vec3(.80,1.,1.22), fract(h.z*57.)); } }
   return s; }
 `;

@@ -19,14 +19,14 @@ vec3 skGalaxy(vec3 q, SkPix k, vec3 warm, vec2 wake, float detail){
   vec3 m = q+.0030*sin(q.yzx*5.+vec3(.0,2.1,4.2)+uTime*vec3(.050,.041,.033)); 
   vec3 z = m*6.5+vec3(uTime*.0009, 0., uTime*.0006); float fine = saturate(1.6-k.px*500.); vec4 nz = textureLod(tNoise3, z*3.7+.3, 0.); vec2 n = vec2(textureLod(tNoise3, z, 0.).w, nz.w)-.5;
   vec4 f = skFields(m+fine*.0036*(nz.xzw-.5), k.px); float tau = max(0., f.y+min(f.y, 1.4)*fine*(n.x*1.1+n.y*1.5));   // the painter's texels never show: dust is carved again at pixel scale
-  vec3 ext = exp(-tau*vec3(.80,1.,1.28)); float S = f.x, V = S*ext.y, lit = V*wake.x, con = .40*sqrt(ext.y)/(1.+6.*V)*smoothstep(.0006, .005, lit);   // the heart is too crowded to resolve, the rim dissolves into stars
+  vec3 ext = exp(-tau*vec3(.80,1.,1.28)); float S = f.x, V = S*ext.y, lit = V*wake.x, con = .36*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0006, .005, lit);   // the heart is too crowded to resolve, the rim dissolves into stars
   vec3 grain = con > .001 ? skGrain(q, k) : vec3(1), c = S*star*ext*mix(vec3(1), grain, con);
   float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(1.,.13,.20), vec3(1.,.64,.56), smoothstep(.06, .8, h)) + u*mix(vec3(.20,.44,1.), vec3(.80,.94,1.04), smoothstep(.02, .35, u)))*exp(-tau*.30);   // colour lives at the rims, hearts burn pale
   c *= wake.x;
   if (wake.y < .002) return c;
   // kintsugi: when the sky wakes, a hairline of gold runs along the rims of the lanes ahead of the light
-  float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.13))*smoothstep(.02, .2, S);   // width follows the slope of the dust: razor where it is steep
-  return c + (vec3(1.,.55,.16)*line*2.4 + vec3(1.,.62,.30)*S*ext*(1.4+1.6*grain))*wake.y; }
+  float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.24))*smoothstep(.02, .2, S);   // width follows the slope of the dust: razor where it is steep
+  return c + (vec3(1.,.55,.16)*line*1.5 + vec3(1.,.62,.30)*S*ext*(1.4+1.6*grain))*wake.y; }
 /** milky-way band. axis = galaxy pole, core = colour of the old stars */
 vec3 galaxy(vec3 rd, vec3 axis, vec3 core, float detail){ vec3 q = rd*skFrame(axis); return skGalaxy(q, skPix(q), core, vec2(1., 0.), detail); }
 
