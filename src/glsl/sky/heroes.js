@@ -23,6 +23,15 @@ vec3 skyAurum(vec3 rd, float life, float detail){ vec3 c = skAir(rd), T = skAirT
   m = skMoon(rd, vec3(.0524,.3894,-.9196), .0098, s, 8.7, px); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);
   if (life < .95) b += stars(rd, .9)*(1.-hide)*(1.-life);
   c += b*T*up;
-  float d = skSheet(rd, px); vec3 lit = mix(skSunT(), vec3(1.,.62,.40), .45)*uAir.y*(skHG(mu, .62)*.30+.026); c = c*(1.-d*.35)+lit*d*sqrt(T)*up;   // high dust catches the last light
+  float d = skSheet(rd, px); vec3 lit = uSunColor*(skHG(mu, .62)*.80+.075); c = c*(1.-d*.35)+lit*d*sqrt(T)*up;   // high dust catches the last light
   return c+skSun(rd, s, .0190, skSunT(), m1, 1.055, px)*up*(1.-d*.4); }
+
+// CAELUM. Asleep: iron and indigo, no sun, light only far away under the storm. Reborn: coral dawn over a sea of pearl.
+vec3 skyCaelum(vec3 rd, float life, float detail){ vec3 c = skAir(normalize(vec3(rd.x, max(rd.y, .002), rd.z))), T = skAirT, s = uSunDir; float px = 2.*uProjInfo.y*uRes.w;
+  if (detail < .5) return rd.y > 0. ? c : mix(c, c*.45+uSunColor*(.10+.55*max(s.y, 0.)), smoothstep(0., -.35, rd.y));   // to light probes the cloud sea is a wide soft reflector
+  if (rd.y < -.03) return c; float up = smoothstep(-.012, .004, rd.y), d = skSheet(rd, px), roof = (1.-life)*smoothstep(.02, .22, rd.y);
+  if (roof > .01){ vec2 p = rd.xz/(rd.y+.10); float n = textureLod(tNoise3, vec3(p*.16+uTime*.0016, .2), 0.).x*.6+textureLod(tNoise3, vec3(p*.47-uTime*.0021, .7), 0.).x*.4; c *= mix(1., .35+1.35*smoothstep(.25, .85, n), roof); }
+  else c += stars(rd, .5)*T*smoothstep(.45, .95, rd.y)*.5;
+  vec3 lit = uSunColor*(skHG(dot(rd, s), .62)*1.1+.13); c = c*(1.-d*.30)+lit*d*sqrt(T)*up;
+  return life > .01 ? c+skSun(rd, s, .0165, skSunT(), s, 0., px)*up*life*(1.-d*.4) : c; }
 `;

@@ -18,7 +18,8 @@ vec4 skGiant(vec3 rd, vec3 d, float R, vec3 ax, vec3 s, float px){ float D = 1./
 
 // The sun, and the moon that may stand before it. R = its radius, T = colour the air leaves it, m = centre of the moon, k = radius of the moon in solar radii (0: none)
 vec3 skSun(vec3 rd, vec3 s, float R, vec3 T, vec3 m, float k, float px){ float mu = dot(rd, s); if (mu < .7) return vec3(0); vec3 v = rd-s*mu; float r = length(v)/R, w = px/R, q = length(rd-m*dot(rd, m))/R, limb = sqrt(max(1.-r*r, 0.));
-  float gone = k > 0. ? 1.-smoothstep(k-1., k+.6, length(s-m)/R) : 0., open = k > 0. ? smoothstep(k-w, k+w, q) : 1.; vec3 c = T*vec3(1., mix(.70, 1., limb), mix(.40, 1., limb))*90.*smoothstep(1.+w, 1.-w, r);
+  float gone = k > 0. ? 1.-smoothstep(k-1., k+.6, length(s-m)/R) : 0., open = k > 0. ? smoothstep(k-w, k+w, q) : 1.; vec3 c = sqrt(T)*vec3(1., mix(.70, 1., limb), mix(.45, 1., limb))*260.*smoothstep(1.+w, 1.-w, r);
+  c += (1.-gone)*uSunColor*(.60*exp(-max(r-1., 0.)*1.5)+.24*exp(-max(r-1., 0.)*.32)+.045*exp(-r*.085));   // forward scatter: too bright to look at
   if (gone > .001 && r > .9){ float a = atan(dot(v, normalize(vec3(-s.z, 0., s.x))), v.y), lr = log(max(r, 1.)); vec3 u = vec3(cos(a), sin(a), 0.); float n = fbm(vec3(u.xy*1.9, lr*.7+uTime*.01), 5), st = fbm(vec3(u.xy*13., lr*1.1-uTime*.012), 4);   // streamers drawn out by the field: long at the equator, brushes at the poles
     float reach = 1.5+1.3*sq(sin(a+.5))+2.6*max(n, 0.); c += gone*(vec3(1.,.90,.80)*(1.5*exp(-(r-1.)*7.)+.42*exp(-(r-1.)*2.6/reach)*(.65+1.1*n+.9*st)+.050/(r*r)) + vec3(1.,.16,.20)*3.*exp(-sq((r-1.02)/.022))*smoothstep(-.12, .5, st)); }
   return c*open; }
