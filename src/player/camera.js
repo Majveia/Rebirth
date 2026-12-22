@@ -21,7 +21,7 @@ export class CameraRig {
     Object.assign(this, { engine, player, input, yaw: 0, pitch: REST, dist: 6, free: false, calm: false, photo: null, blend: null, wasFree: false }); player.rig = this;
     for (const k of ['focus', 'focusV', 'gaze', 'gazeV', 'trust', 'lead', 'last', 'P', 'aim']) this[k] = V3(); this.Q = new THREE.Quaternion(); this.fov = 50; this.rest();
   }
-  rest() { Object.assign(this, { quiet: 9, swing: 0, auto: 0, zoom: .85, zoomV: 0, wide: 0, wideV: 0, raise: 0, arm: 1, blocked: 0, hold: 0, bank: 0, trauma: 0, dip: 0, dipV: 0, t: 0, idle: 0, vista: 0 }); }
+  rest() { Object.assign(this, { quiet: 9, swing: 0, auto: 0, zoom: .85, zoomV: 0, wide: 0, wideV: 0, raise: 0, raiseV: 0, shake: 0, fly: 0, arm: 1, blocked: 0, hold: 0, bank: 0, trauma: 0, dip: 0, dipV: 0, t: 0, idle: 0, vista: 0 }); }
   /** how far the player has lifted (+) or lowered (-) the gaze from rest: gliding steers by it */
   get lookPitch() { return this.pitch - REST; }
   kick(k) { this.trauma = min(1, this.trauma + k * (this.calm ? .15 : 1)); }
@@ -41,7 +41,7 @@ export class CameraRig {
     const p = this.player, i = this.input, w = p.world, own = !this.free && !i.locked, mouse = i.device === 'mouse', n = max(1, Math.ceil(dt * 120 - .01)), h = dt / n; this.t += dt;
     if (own) { const lx = i.look.x, ly = i.look.y; this.yaw -= lx; this.pitch = clamp(this.pitch - ly, -1.32, 1.2); if (i.wheel) this.dist = clamp(this.dist * exp(i.wheel), 3.2, 15); this.quiet = i.looking || abs(lx) + abs(ly) > 1e-5 ? 0 : this.quiet + dt; } else this.quiet += dt;
     if (this.last.distanceToSquared(p.pos) > 900) { A.subVectors(p.pos, this.last); this.focus.add(A); this.gaze.add(A); this.last.copy(p.pos); } // teleported: come along
-    const s = p.state, sp = p.speed, V = hypot(sp, p.vel.y), surf = s === 'surf', fly = max(p.wing || 0, p.tuck || 0) * (p.grounded ? 0 : 1), fast = sat((V - 9) / 41), still = s === 'idle' || s === 'call' || s === 'swim' && sp < 1, delay = mouse ? 1.5 : .4, hd = sp > 1.5 ? atan2(-p.vel.x, -p.vel.z) : this.yaw;
+    const s = p.state, sp = p.speed, V = hypot(sp, p.vel.y), surf = s === 'surf', fly = this.fly += (max(p.wing || 0, p.tuck || 0) * (p.grounded ? 0 : 1) - this.fly) * ease(4.5, dt), fast = sat((V - 9) / 41), still = s === 'idle' || s === 'call' || s === 'swim' && sp < 1, delay = mouse ? 1.5 : .4, hd = sp > 1.5 ? atan2(-p.vel.x, -p.vel.z) : this.yaw;
     this.idle = still ? this.idle + dt : 0; if (still && this.idle > 2 && !this._probe--) { this._probe = 30; let drop = 0; for (const d of [50, 110, 200]) drop += p.pos.y - max(p.pos.y - 60, w.groundAt(p.pos.x - sin(this.yaw) * d, p.pos.z - cos(this.yaw) * d, p.pos.y + 40)); this.see = ramp(12, 36, drop / 3); } else if (!still) { this._probe = 0; this.see = 0; }
     this.vista += ((this.see || 0) * (still ? ramp(2, 6, this.idle) : 0) - this.vista) * ease(.7, dt); // standing before something enormous: step back and let it in
     const zoom = (still ? .78 : mix(1, 1.14, sat(sp / 16))) + .52 * fast ** .8 + .3 * fly + .75 * this.vista, wide = this.calm ? fast * 4 : 14 * fast ** 1.15 + 3 * fly + 5 * this.vista, slope = p.grounded ? (sp > 4 ? clamp(atan2(p.vel.y, sp), -.6, .6) * (surf ? .5 : .3) : 0) : fly > .3 ? clamp(atan2(p.vel.y, max(sp, 4)), -1, 1) * .34 : clamp(p.vel.y * .01, -.26, .08), lean = still ? .055 * (1 - this.vista) : 0;
@@ -52,16 +52,17 @@ export class CameraRig {
       this.chase(this.focus, this.focusV, 10, wy, h); this.chase(this.gaze, this.gazeV, 17, 13 + 8 * sat(ey - .4), h);
       this.swing += (swing - this.swing) * ease(5, h); this.yaw += this.swing * h; this.pitch += (REST - this.pitch) * ease(level, h); this.auto += (slope + lean - this.auto) * ease(2.6, h);
       this.zoomV += ((zoom - this.zoom) * 6.8 - 2 * 2.6 * this.zoomV) * h; this.zoom += this.zoomV * h; this.wideV += ((wide - this.wide) * 6.8 - 2 * 2.6 * this.wideV) * h; this.wide += this.wideV * h;
-      this.bank += ((this.calm ? 0 : (p.roll || 0) * (fly > .4 ? .085 : .07)) - this.bank) * ease(5, h); this.dipV += (-this.dip * 170 - 15 * this.dipV) * h; this.dip += this.dipV * h; this.trauma = max(0, this.trauma - 1.25 * h);
+      this.bank += ((this.calm ? 0 : (p.roll || 0) * (fly > .4 ? .085 : .07)) - this.bank) * ease(5, h); this.dipV += (-this.dip * 170 - 15 * this.dipV) * h; this.dip += this.dipV * h; this.trauma = max(0, this.trauma - 1.25 * h); this.shake += (this.trauma * this.trauma - this.shake) * ease(28, h);
     }
     const lead = this.calm ? 0 : min(.085, 3 / max(sp, 1)); A.set(p.vel.x * lead, clamp(p.vel.y * .03, -1.2, .6) * (p.grounded ? 0 : 1), p.vel.z * lead); this.lead.lerp(A, ease(2.6, dt)); this.last.copy(p.pos);
     // the arm
     const a = this.engine.camera.aspect || 1.78, tall = a < 1.2 ? (1.2 / a) ** .55 : 1, th = clamp(this.pitch + this.auto, -1.45, 1.3), L0 = this.dist * this.zoom * (a < 1 ? 1.12 : 1), cp = cos(th); D.set(sin(this.yaw) * cp, -sin(th), cos(this.yaw) * cp); this.fov = min(100, 2 * atan(tan((50 + this.wide) * PI / 360) * tall) * 180 / PI);
     const C = this.P, F = B.copy(this.focus); F.y += CHEST; C.copy(F).addScaledVector(D, L0);
-    let need = 0; for (const k of [.4, .7, 1]) for (const t of k === 1 ? [0, .22] : [0]) { const x = F.x + D.x * L0 * k + p.vel.x * t, z = F.z + D.z * L0 * k + p.vel.z * t, y = F.y + D.y * L0 * k + p.vel.y * t; need = max(need, (w.groundAt(x, z, y) + .4 + .3 * k - y) / k); } this.raise += (need - this.raise) * ease(need > this.raise ? 9 : 2.4, dt); C.y += this.raise; // rise over a crest instead of ducking through it
-    this.reach(F, C, w, dt); C.y = max(C.y + this.dip, w.groundAt(C.x, C.z, C.y) + .26);
+    let need = 0; for (const k of ARM) for (const t of k === 1 ? AHEAD : NOW) { const x = F.x + D.x * L0 * k + p.vel.x * t, z = F.z + D.z * L0 * k + p.vel.z * t, y = F.y + D.y * L0 * k + p.vel.y * t; need = max(need, (w.groundAt(x, z, y) + .45 + .35 * k - y) / k * (1 - t)); }
+    need = min(need, L0 * .9); const wr = need > this.raise ? 9.5 : 3; for (let j = 0; j < n; j++) { this.raiseV += ((need - this.raise) * wr * wr - 2 * wr * this.raiseV) * h; this.raise += this.raiseV * h; } C.y += this.raise; // rise over a crest instead of ducking through it
+    this.reach(F, C, w, dt); C.y += this.dip; const low_ = w.groundAt(C.x, C.z, C.y) + .3 - C.y; if (low_ > 0) { C.y += low_; this.raise += low_; this.raiseV = max(this.raiseV, 0); }
     // the gaze
-    const aim = this.aim.copy(this.gaze).add(this.lead); aim.y += CHEST + this.dip * .5; A.subVectors(aim, C); const g = max(hypot(A.x, A.z), .01), gl = A.length(), low = (a < 1 ? .24 : mix(.36, .24, max(fly, this.vista * .4))) * (1 - ramp(.75, 1.2, abs(th))) * sat(gl / 3), up = atan(low * tan(this.fov * PI / 360)), q = this.trauma * this.trauma, buzz = this.calm ? 0 : .0011 * fast * fast;
+    const aim = this.aim.copy(this.gaze).add(this.lead); aim.y += CHEST + this.dip * .5; A.subVectors(aim, C); const g = max(hypot(A.x, A.z), .01), gl = A.length(), low = (a < 1 ? .24 : mix(.36, .24, max(fly, this.vista * .4))) * (1 - ramp(.75, 1.2, abs(th))) * sat(gl / 3), up = atan(low * tan(this.fov * PI / 360)), q = this.shake, buzz = this.calm ? 0 : .0011 * fast * fast;
     E.set(atan2(A.y, g) + up + (q * .016 + buzz) * noise(this.t * 11, 1), atan2(-A.x, -A.z) + (q * .016 + buzz) * noise(this.t * 11, 2), this.bank + (q * .02 + buzz) * noise(this.t * 9, 3)); this.Q.setFromEuler(E);
   }
   /** critically damped pursuit that also trusts the hero's (smoothed) velocity: no lag at a steady speed, a soft pull when it changes */
@@ -79,4 +80,4 @@ export class CameraRig {
     A.set((c * m.x - s * cp * m.y) * v, (sin(f.pitch) * m.y + (i.lift || 0)) * v, (-s * m.x - c * cp * m.y) * v); f.v.lerp(A, k); f.pos.addScaledVector(f.v, dt); f.pos.y = max(f.pos.y, this.player.world.groundAt(f.pos.x, f.pos.z, f.pos.y) + .12); E.set(f.pitch, f.yaw, f.roll || 0); this.expose(f.pos, R4.setFromEuler(E), f.fov);
   }
 }
-const R4 = new THREE.Quaternion(), WHISKERS = [[.3, 0], [-.3, 0], [.14, .16], [-.14, .16]];
+const R4 = new THREE.Quaternion(), ARM = [.4, .7, 1], NOW = [0], AHEAD = [0, .2, .42], WHISKERS = [[.3, 0], [-.3, 0], [.14, .16], [-.14, .16]];
