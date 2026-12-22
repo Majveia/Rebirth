@@ -14,16 +14,19 @@ vec2 skWake(vec3 q, vec3 o_, float life){ if (life >= .999) return vec2(1., 0.);
 // Light the painted matter. q in the galactic frame. warm = tint of old starlight. wake from skWake
 vec3 skGalaxy(vec3 q, SkPix k, vec3 warm, vec2 wake, float detail){
   float old = exp(-3.2*(1.-q.z)); vec3 star = mix(vec3(.62,.77,1.10), warm, saturate(old*1.25));
-  if (detail < .5){ vec4 f = textureLod(tSkyLow, q, 2.); f *= f*${FIELD_MAX}; return (f.x*star*exp(-f.y*vec3(.5,.8,1.2)) + f.z*vec3(1.,.24,.34) + f.w*vec3(.22,.55,1.))*wake.x; }
+  if (detail < .5){ vec4 f = textureLod(tSkyLow, q, 2.); f *= f*${FIELD_MAX}; return (f.x*star*exp(-f.y*vec3(.8,1.,1.3)) + f.z*vec3(1.,.30,.32) + f.w*vec3(.34,.60,1.))*wake.x; }
   // everything drifts, dust against stars, slower than the eye can catch
-  vec3 m = q+.0030*sin(q.yzx*5.+vec3(.0,2.1,4.2)+uTime*vec3(.050,.041,.033)); vec4 f = skFields(m, k.px);
-  vec3 z = m*6.5+vec3(uTime*.0009, 0., uTime*.0006); float fine = saturate(1.6-k.px*500.); vec2 n = vec2(textureLod(tNoise3, z, 0.).w, textureLod(tNoise3, z*3.7+.3, 0.).y)-.5; float tau = f.y*(1.+fine*(n.x*.9+n.y*1.1));  // the painter's texels never show: dust is carved again at pixel scale
-  vec3 ext = exp(-tau*vec3(.70,.96,1.34)); float S = f.x, lit = S*wake.x, grain = lit > .003 ? mix(1., skGrain(q, k), smoothstep(.003, .02, lit)) : 1.; vec3 c = S*star*(ext*mix(1., grain, .42)+.022*grain);   // .035: stars in front of the lanes
-  float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(1.,.09,.24), vec3(1.,.66,.62), smoothstep(.12, 1.1, h))*1.5 + u*mix(vec3(.06,.36,1.), vec3(.62,.90,1.), smoothstep(.08, .8, u))*1.2)*exp(-tau*.30);   // colour lives at the rims, hearts burn pale
+  vec3 m = q+.0030*sin(q.yzx*5.+vec3(.0,2.1,4.2)+uTime*vec3(.050,.041,.033)); 
+  vec3 z = m*6.5+vec3(uTime*.0009, 0., uTime*.0006); float fine = saturate(1.6-k.px*500.); vec4 nz = textureLod(tNoise3, z*3.7+.3, 0.); vec2 n = vec2(textureLod(tNoise3, z, 0.).w, nz.w)-.5;
+  vec4 f = skFields(m+fine*.0036*(nz.xzw-.5), k.px); float tau = max(0., f.y+min(f.y, 1.4)*fine*(n.x*1.1+n.y*1.5));   // the painter's texels never show: dust is carved again at pixel scale
+  vec3 ext = exp(-tau*vec3(.80,1.,1.28)); float S = f.x, V = S*ext.y, lit = V*wake.x, con = .40*sqrt(ext.y)/(1.+6.*V)*smoothstep(.0006, .005, lit);   // the heart is too crowded to resolve, the rim dissolves into stars
+  vec3 grain = con > .001 ? skGrain(q, k) : vec3(1), c = S*star*ext*mix(vec3(1), grain, con);
+  float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(1.,.13,.20), vec3(1.,.64,.56), smoothstep(.06, .8, h)) + u*mix(vec3(.20,.44,1.), vec3(.80,.94,1.04), smoothstep(.02, .35, u)))*exp(-tau*.30);   // colour lives at the rims, hearts burn pale
   c *= wake.x;
-  // kintsugi: where the lanes are deepest their rims carry a hairline of gold; it runs ahead of the light when the sky wakes
-  float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.13))*smoothstep(.05, .5, S), seam = smoothstep(.54, .78, textureLod(tNoise3, q*1.9+.4, 0.).w);   // width follows the slope of the dust: razor where it is steep
-  return c + vec3(1.,.55,.16)*line*(seam*.55*wake.x+wake.y*3.) + vec3(1.,.62,.30)*wake.y*S*ext*(.5+1.2*grain); }
+  if (wake.y < .002) return c;
+  // kintsugi: when the sky wakes, a hairline of gold runs along the rims of the lanes ahead of the light
+  float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.13))*smoothstep(.02, .2, S);   // width follows the slope of the dust: razor where it is steep
+  return c + (vec3(1.,.55,.16)*line*2.4 + vec3(1.,.62,.30)*S*ext*(1.4+1.6*grain))*wake.y; }
 /** milky-way band. axis = galaxy pole, core = colour of the old stars */
 vec3 galaxy(vec3 rd, vec3 axis, vec3 core, float detail){ vec3 q = rd*skFrame(axis); return skGalaxy(q, skPix(q), core, vec2(1., 0.), detail); }
 
