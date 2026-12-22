@@ -56,9 +56,9 @@ vec2 uvPrev(vec3 d){ vec4 c = uPrevVP*vec4(uPrevCam+d*1e4, 1.); return c.xy/c.w*
 export const GLASS_FS = (sky, extra) => /* glsl */`${HEAD(sky, extra)}
 uniform vec4 uGlass, uGlass2;   // breath, inner world, dust, gold · ghost, softness of the far glass, light through, light on crests
 
-// long slow swell, xy = slope. A swell a pixel can no longer hold is dropped and returned as spread (z)
-vec3 breath(vec2 p, float time, float foot, float amp){ vec3 r = vec3(0); float L = 122., a = .0056*amp; mat2 m = rot2(1.13);
-  for (int i=0;i<3;i++){ vec3 n = gnoised(p/L+vec2(.013,-.009)*time*(1.+float(i)*.8)+float(i)*7.3); float w = exp(-sq(foot/L*1.5)); r.xy += n.yz*a*w; r.z += a*a*(1.-w*w); p = m*p; L *= .41; a *= .7; } return r; }
+// long slow swell, xy = slope, seen from height h at distance t (held short of tearing, like bend). What a pixel can no longer hold is returned as spread (z)
+vec3 breath(vec2 p, float time, float h, float t, float foot, float amp){ vec3 r = vec3(0); float L = 122., a = .0062*amp; mat2 m = rot2(1.13);
+  for (int i=0;i<3;i++){ vec3 n = gnoised(p/L+vec2(.013,-.009)*time*(1.+float(i)*.8)+float(i)*7.3); float w = exp(-sq(foot/L*1.5)), b = min(a, .034*h*L/(t*t)); r.xy += n.yz*b*w; r.z += b*b*(1.-w*w); p = m*p; L *= .41; a *= .7; } return r; }
 
 // light that drifts at real depths under the glass: parallax tells the eye there is no floor
 vec3 innerWorld(vec3 P, vec3 rd, float t, float px){ const float D[6] = float[6](.55, 1.7, 5., 14., 38., 95.); vec3 c = vec3(0); float inv = 1./max(-rd.y, .02);
@@ -82,21 +82,21 @@ float eyeRadius(){ float k = saturate(uEye.w); return uEye.z*k*k*(3.-2.*k); }
 vec2 eyeSlope(vec2 q, float r, float s, float foot){ float R = max(uEye.z, .01); return lip(q, r, s, .085*R*sqrt(saturate(uEye.w)))*saturate(uEye.w*3.) + (s > 0. ? q/max(r, 1e-3)*sin(s/R*34.+uTime*2.2)*exp(-s/R*3.4)*.05*saturate(uEye.w*2.)*exp(-sq(foot*34./R*.4)) : vec2(0)); }
 // looking through: a cut edge of glass engraved like a watch, then the galaxy itself, nearer than any reflection
 vec3 eyeView(vec3 P, vec3 rd, vec2 uv, float R, float px, float t){
-  vec2 q = P.xz-uEye.xy; float A = max(dot(rd.xz, rd.xz), 1e-6), B = dot(q, rd.xz), u = (-B+sqrt(max(B*B-A*(dot(q,q)-R*R), 0.)))/A, dn = -rd.y*u, H = .42*uEye.z; vec3 gold = vec3(1.,.58,.23);
+  vec2 q = P.xz-uEye.xy; float A = max(dot(rd.xz, rd.xz), 1e-6), B = dot(q, rd.xz), u = (-B+sqrt(max(B*B-A*(dot(q,q)-R*R), 0.)))/A, dn = -rd.y*u, H = .17*uEye.z; vec3 gold = vec3(1.,.58,.23);
   vec2 lens = q/max(R, .01); float l2 = dot(lens, lens); vec3 d = normalize(vec3(rd.x, -rd.y, rd.z)+vec3(lens.x, 0., lens.y)*l2*l2*.35); vec3 c = skyR(d, 1.)*1.9 + memory(d, 2.5)*.35;
   if (uPortal.w > .5) c = textureLod(tPortal, clamp(uv+(uVP*vec4(lens.x, 0., lens.y, 0.)).xy*l2*l2*.02, .001, .999), 0.).rgb; else c += uPortal.rgb;
   if (dn < H){ float aa = (t+u)*px, h = dn/H; vec3 W = P+rd*u; float an = atan(W.z-uEye.y, W.x-uEye.x);
-    float cut = thin(abs(fract(h*7.)-.5)*H/7., .008*R, aa)+.6*thin(abs(fract(an/TAU*72.)-.5)*TAU*R/72., .004*R, aa)*step(fract(h*3.5), .5), sp = pow(1.-h, 3.); c = c*.12 + gold*(cut*(.35+2.*sp)+sp*.7+.02)*(1.+.25*sin(an*3.+uTime*.7)); }
+    float cut = thin(abs(fract(h*4.)-.5)*H/4., .004*R, aa)+.6*thin(abs(fract(an/TAU*72.)-.5)*TAU*R/72., .004*R, aa)*step(fract(h*3.5), .5), sp = pow(1.-h, 3.); c = c*.12 + gold*(cut*(.35+2.*sp)+sp*.7+.02)*(1.+.25*sin(an*3.+uTime*.7)); }
   return c; }
 
 // ---- under the glass the reflection is a place: below us the living sky, above us a round window with the old world in it, and mirror all around the window
 void beneath(vec2 uv, vec3 rd, float z, float fwd, float px){
   float t = rd.y > 1e-5 ? (uWaterY-uCam.y)/rd.y : 1e9, zz = z; vec3 c;
-  if (t*fwd < z){ vec3 P = uCam+rd*t; float foot = t*px/max(rd.y, 2e-4); vec2 g = breath(P.xz, uTime, foot, uGlass.x*2.).xy + ripples(P.xz).g + rings(P, foot, foot).xy; vec3 N = normalize(vec3(g.x, -1., g.y)), T = refract(rd, N, 1.333), R = reflect(rd, N); float nv = saturate(dot(-rd, N)), fr = dot(T, T) < .5 ? 1. : .02+.98*pow5(1.-saturate(-dot(T, N)));
+  if (t*fwd < z){ vec3 P = uCam+rd*t; float foot = t*px/max(rd.y, 2e-4); vec2 g = breath(P.xz, uTime, uWaterY-uCam.y, t, foot, uGlass.x).xy + bend(ripples(P.xz), t);  vec3 N = normalize(vec3(g.x, -1., g.y)), T = refract(rd, N, 1.333), R = reflect(rd, N); float nv = saturate(dot(-rd, N)), fr = dot(T, T) < .5 ? 1. : .02+.98*pow5(1.-saturate(-dot(T, N)));
     c = mix(textureLod(tScene, clamp(uv+g*.25, .002, .998), 0.).rgb, skyR(normalize(vec3(R.x, abs(R.y)+1e-4, R.z)), 1.5)*.85, fr) + uEmber.rgb*exp(-sq((nv-.661)*30.))*.35; zz = t*fwd; }
-  else if (z < 9e4) c = textureLod(tScene, uv, 0.).rgb;
+  else if (z < 60.) c = textureLod(tScene, uv, 0.).rgb;
   else { vec4 m = solidAt((uv-.5)*uGuard+.5); c = skyR(vec3(rd.x, abs(rd.y), rd.z), 1.)*(1.-m.a)+m.rgb + innerWorld(uCam, vec3(rd.x, -abs(rd.y), rd.z), 0., px)*uGlass.y*2.; }
-  put(c, .1, uv-uJitter-uvPrev(rd), zz); }
+  put(mix(c, veilColor(rd), exp(-abs(rd.y)*38.)), .1, uv-uJitter-uvPrev(rd), zz); }
 
 void main(){
   vec2 uv = gl_FragCoord.xy*uRes.zw; vec3 rd = viewRay(uv); float z = linZ(uv), fwd = max(dot(rd, uCamFwd), 1e-3), h = uCam.y-uWaterY, px = 2.*uProjInfo.y*uRes.w; if (h < 0.){ beneath(uv, rd, z, fwd, px); return; }
@@ -108,26 +108,28 @@ void main(){
   vec2 eq = P.xz-uEye.xy; float er = length(eq), eR = eyeRadius(), es = uEye.w > .001 ? er-eR : 1e4;
 
   // the surface: perfectly still where we stand, a long shallow swell far out, and whatever touched it
-  float amp = uGlass.x*(.08+.92*smoothstep(8., 130., t))*(1.-.6*op); vec3 sw = breath(P.xz, uTime, foot, amp); Rip rp = ripples(P.xz); vec3 rg = rings(P, foot, aa);
-  vec2 g = rp.g + rg.xy; if (es < 1e3) g += eyeSlope(eq, er, es, foot); if (abs(is) < iw*4.) g += lip(P.xz-uPlayer.xz, ir, is, iw)*iG*.5; float bent = dot(g, g); vec2 gt = g+sw.xy;
-  vec3 N = normalize(vec3(-gt.x, 1., -gt.y)); float nv = max(dot(N, -rd), .001), fr = .02+.98*pow5(1.-nv), F = mix(mix(fr, 1., uGain), 1.6, op);
+  float amp = uGlass.x*(.10+.90*smoothstep(6., 70., t))*(1.-.6*op); vec3 sw = breath(P.xz, uTime, h, t, foot, amp); Rip rp = ripples(P.xz); vec3 rg = rings(P, foot, aa);
+  vec2 rb = rg.xy/(1.+14.*length(rg.xy)*t), g = bend(rp, t) + rb; if (es < 1e3) g += eyeSlope(eq, er, es, foot); if (abs(is) < iw*4.) g += lip(P.xz-uPlayer.xz, ir, is, iw*1.6)*iG*.28/(1.+t*.05); vec2 gs = slope(rp)+rg.xy; float bent = dot(g, g); vec2 gt = g+sw.xy;
+  vec3 N = normalize(vec3(-gt.x, 1., -gt.y)); float nv = max(dot(N, -rd), .001), fr = .02+.98*pow5(1.-nv), F = mix(mix(fr, 1., uGain), 1.7, op);
 
   // the reflection. k = how many pixels' worth of sky this pixel gathers: curved or distant water gathers more, so its stars dim and melt instead of sparkling
   vec3 R = reflect(rd, N); R = normalize(vec3(R.x, abs(R.y)+1e-5, R.z)); vec3 dx = dFdx(R), dy = dFdy(R); float kf = sqrt(1.+(sq(t*2.7e-5*uGlass2.y)+4.*sw.z)/(px*px)), k = clamp(max(sqrt(max(dot(dx,dx), dot(dy,dy)))/px, kf), 1., 90.);
-  vec3 sky = mix(skyR(R, k), memory(R, 1.4), 1.-exp(-sq(t/460.)*uGlass2.y)); vec4 cb = uVPJ*vec4(uCam+vec3(R.x, -R.y, R.z)*1e4, 1.); vec4 bl = cb.w > 0. ? textureLod(tBelow, clamp(cb.xy/cb.w*.5+.5, .001, .999), 0.) : vec4(0); sky = sky*(1.-saturate(bl.a))+bl.rgb;
+  float seen = sq(smoothstep(0., .062, -rd.y))*exp(-sq(t/520.)); vec3 sky = mix(memory(R, 1.4), skyR(R, k), mix(1., seen, uGlass2.y)); // towards the horizon points melt into light
+  if (op > .01) sky += op*(skyR(normalize(R*700.+vec3(P.x, 0., P.z)).zxy, max(k, 1.15))*.55 + memory(R, 1.)*.35); // opened: a nearer field of stars that slides against the far one
+  vec4 cb = uVPJ*vec4(uCam+vec3(R.x, -R.y, R.z)*1e4, 1.); vec4 bl = cb.w > 0. ? textureLod(tBelow, clamp(cb.xy/cb.w*.5+.5, .001, .999), 0.) : vec4(0); sky = sky*(1.-saturate(bl.a))+bl.rgb;
   vec4 mv, mu; vec2 q; vec4 m = solids(P, R, t, uv, dot(gt, gt) > 1e-9, mv, q); if (kf > 1.5 && m.a > .003){ vec2 dv = vec2(0., uRes.w*uGuard*min(kf, 12.)*.55); m = (m*2.+solidAt(q+dv)+solidAt(q-dv))*.25; } vec3 refl = m.rgb+sky*(1.-m.a);
   if (uGlass2.x > 0. && t < 60.){ vec2 q2; vec4 gh = solids(P-vec3(0,.16,0), R, t, uv, true, mu, q2); refl = refl*(1.-uGlass2.x*.3) + gh.rgb*uGlass2.x*exp(-t*.04)*(1.-op); } // second face of the slab
   // where this same point of light stood a frame ago: its ray is followed back through the glass as it was
-  vec3 Pp = uPrevCam+rd*max(uPrevCam.y-uWaterY, 0.)/-rd.y; vec2 gp = breath(Pp.xz, uTime-uDt, foot, amp).xy + (bent > 1e-7 ? ripples(Pp.xz).g+g-rp.g : g); vec2 flat_ = uvPrev(rd), inf = uvPrev(reflect(R, normalize(vec3(-gp.x, 1., -gp.y)))), here = uv-uJitter, vel = m.a > .5 && mv.w > 0. ? mv.xy+flat_-inf : here-inf;
+  vec3 Pp = uPrevCam+rd*max(uPrevCam.y-uWaterY, 0.)/-rd.y; vec2 gp = breath(Pp.xz, uTime-uDt, h, t, foot, amp).xy + g + (bent > 1e-8 ? bend(ripples(Pp.xz), t)-bend(rp, t) : vec2(0)); vec2 flat_ = uvPrev(rd), inf = uvPrev(reflect(R, normalize(vec3(-gp.x, 1., -gp.y)))), here = uv-uJitter, vel = m.a > .5 && mv.w > 0. ? mv.xy+flat_-inf : here-inf;
 
   // below: only light passes through black glass
   float dep = max(z-fz, 0.)/fz*t*-rd.y, look = 1.-fr; vec4 sc = textureLod(tScene, clamp(uv-N.xz*.04/(1.+fz*.05), .001, .999), 0.); vec3 c = refl*F + uDeep + innerWorld(P, rd, t, px)*uGlass.y*look*look*(1.+1.6*op);
   if (z < 9e4 && sc.a > .5){ vec3 b = sc.rgb*exp(-dep*uAbsorb.rgb*uAbsorb.w*.05); c = c*(1.-.55*saturate(lum(b)*2.)*look)+b*uGlass2.z*look; }
 
   // light on the liquid: the ember we carry on every slope near us, and thin lines exactly on the crests (distance to a crest = slope / curvature)
-  vec3 Le = uPlayer+vec3(0,1.25,0)-P; float d2 = dot(Le,Le); vec3 ember = uEmber.rgb*uEmber.w/(1.+d2*.35), heaven = memory(vec3(0,1,0), 5.); float act = saturate(bent*900.); vec3 H = normalize(Le*inversesqrt(d2)-rd);
-  if (act > .01) c += ember*min(D_GGX(saturate(dot(N,H)), sqrt(.0009+.02*saturate(k*.02))), 60.)*(fr+.06)*.35*act;
-  float cv = max(rp.curv, 0.); if (cv > .03) c += thin(length(rp.g)/cv, .005+.012*saturate(cv*.25), aa)*smoothstep(.03, .7, cv)*(heaven*2.6+ember*.55+uEmber.rgb*.05)*uGlass2.w;
+  vec3 Le = uPlayer+vec3(0,1.25,0)-P; float d2 = dot(Le,Le); vec3 ember = uEmber.rgb*uEmber.w/(1.+d2*.35), heaven = memory(vec3(0,1,0), 5.); float act = saturate(dot(gs, gs)*400.); vec3 H = normalize(Le*inversesqrt(d2)-rd), Ns = normalize(vec3(-gs.x, 1., -gs.y));
+  if (act > .01) c += ember*min(D_GGX(saturate(dot(Ns,H)), sqrt(.0012+.03*saturate(aa*4.))), 50.)*(fr+.06)*.3*act;
+  c += crests(rp, aa)*(heaven*3.+ember*.9+uEmber.rgb*.10)*uGlass2.w;
   c += uEmber.rgb*rg.z*(.3+.7*uGlass.w);
   // gold: a drawn stroke that comes apart into threads as it cools; footprints that crack into seams and heal
   float E = rp.gold; if (E > .012){ float a = 1.-E, ln; if (rp.line < 8.){ vec2 w = vec2(gnoise(P.xz*.85), gnoise(P.zx*.6+5.))*a; ln = thin(rp.line-w.x*.13, .0015+.006*E*E, aa)*(1.+4.5*E*E) + (thin(rp.line-w.y*.26, .0018, aa)+thin(rp.line+w.x*.33+w.y*.12, .0014, aa)*.8)*a*E*4. + exp(-abs(rp.line)*11.)*E*E*.10; } else ln = seams(P.xz, E, aa)*(.3+3.2*E*E)+E*E*E*.045;
@@ -148,7 +150,7 @@ export const LIGHT_FS = /* glsl */`${SH_EVAL}${RIPPLE_GLSL}${WAVES_GLSL}
 uniform sampler2D gA, gB; uniform samplerCube tEnvM; uniform vec3 uBounce; // sky from below, caustics, rings
 void main(){ float z = linZ(vUV); if (z > 1500.) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.03 || uCam.y < uWaterY) discard; ivec2 ip = ivec2(gl_FragCoord.xy); vec3 a = texelFetch(gA, ip, 0).rgb, N = octD(texelFetch(gB, ip, 0).xy); a = a*a+.02;
   vec3 L = shIrr(vec3(N.x, -N.y, N.z))*(.5-.5*N.y)*uBounce.x;
-  if (h < 8. && z < 140.){ vec2 q = P.xz+N.xz*h*.8; Rip r = ripples(q); float fo = 1./max(abs(1.+1.8*h*r.curv), .15)-1., fade = exp(-h*.45); vec3 rg = rings(vec3(q.x, uWaterY, q.y), .02, .05+h*.1);
+  if (h < 8. && z < 140.){ vec2 q = P.xz+N.xz*h*.8; Rip r = ripples(q); float fo = 1./max(abs(1.+1.8*h*dot(r.cv, vec2(1))), .15)-1., fade = exp(-h*.45); vec3 rg = rings(vec3(q.x, uWaterY, q.y), .02, .05+h*.1);
     L += textureLod(tEnvM, normalize(vec3(N.x, 1., N.z)), 4.).rgb*max(fo, -.6)*fade*uBounce.y + uEmber.rgb*rg.z*fade*uBounce.z; }
   o = vec4(max(a*L, vec3(0)), 0.); }`;
 

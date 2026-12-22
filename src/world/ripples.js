@@ -12,9 +12,14 @@ const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new 
 export const RIPPLE_U = { tRip0: { value: null }, tRip1: { value: null }, tRipG: { value: null }, uRip: { value: new THREE.Vector4(0, 0, 1 / 18, 1 / 100) } }; // xz centre, 1/size of each field
 export const RIPPLE_GLSL = /* glsl */`
 uniform sampler2D tRip0, tRip1, tRipG; uniform vec4 uRip;
-struct Rip { vec2 g; float h; float curv; float gold; float line; }; // slope, height (m), crest curvature (1/m), poured gold 0..1, signed metres to the drawn stroke (9 = none)
-Rip ripples(vec2 xz){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y), a = smoothstep(.49, .33, m*uRip.z), b = smoothstep(.49, .38, m*uRip.w); Rip r = Rip(vec2(0), 0., 0., 0., 9.); if (b <= 0.) return r;
-  vec4 w = texture(tRip1, xz*uRip.w)*b, f = texture(tRip0, xz*uRip.z)*a; r.g = w.xy+f.xy; r.h = w.z+f.z; r.curv = w.w+f.w; vec2 gw = textureLod(tRipG, xz*uRip.w, 0.).zw, gf = textureLod(tRipG, xz*uRip.z, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; return r; }
+struct Rip { vec4 s; vec2 cv; float h, gold, line; }; // slope of the fine field (xy) and the wide one (zw), their crest curvature (1/m), height (m), poured gold 0..1, signed metres to the drawn stroke (9 = none)
+Rip ripples(vec2 xz){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y), a = smoothstep(.45, .33, m*uRip.z), b = smoothstep(.45, .36, m*uRip.w); Rip r = Rip(vec4(0), vec2(0), 0., 0., 9.); if (b <= 0.) return r;
+  vec4 w = texture(tRip1, xz*uRip.w)*b, f = texture(tRip0, xz*uRip.z)*a; r.s = vec4(f.xy, w.xy); r.cv = vec2(f.w, w.w); r.h = w.z+f.z; vec2 gw = textureLod(tRipG, xz*uRip.w, 0.).zw, gf = textureLod(tRipG, xz*uRip.z, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; return r; }
+vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
+// A mirror of curvature c tears every picture farther away than 1/2c. This slope bends, but is held just short of tearing: at distance t stars shiver and stay whole
+vec2 bend(Rip r, float t){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+2.2*a*t) + r.s.zw/(1.+1.5*b*t); }
+// thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
+float crests(Rip r, float aa){ vec2 c = max(r.cv, 1e-4), d = vec2(length(r.s.xy), length(r.s.zw))/c, w = max(vec2(.004+.010*min(c.x*.4, 1.), .012+.05*min(c.y*4., 1.)), aa*.8); return dot(exp(-d*d/(w*w))*vec2(.009, .035)/w*smoothstep(vec2(.02,.006), vec2(.45,.09), c), vec2(1., .8)); }
 `;
 
 const LAP = /* glsl */`
@@ -34,10 +39,10 @@ export class Ripples {
       layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; uniform sampler2D tS0, tS1, tQ; uniform vec4 uBase, uBaseP, uDA[${MAX}], uDB[${MAX}]; uniform int uK; uniform vec2 uFade; const vec4 D[2] = vec4[2](${dcl}); const float DAMP[2] = float[2](${dmp});
       // s: height, velocity, gold, stroke. Drops are capsules A→B: uDA = ax,az,bx,bz · uDB = radius, push (m/s), gold, 1 draws a stroke
       vec4 cell(vec4 s, float lapH, float bi, float lapV, int L, vec2 base, vec2 baseP){ vec2 ij = floor(gl_FragCoord.xy); float n = float(uN), dx = D[L].x; vec2 c = base+mod(ij-base, n); if (any(notEqual(c, baseP+mod(ij-baseP, n)))) s = vec4(0,0,0,9);
-        vec2 p = (c+.5)*dx, e = abs(c+.5-base-n*.5)/(n*.5); float rim = smoothstep(.8, 1., max(e.x, e.y)); const float dt = 1./${HZ}.;
+        vec2 p = (c+.5)*dx, e = abs(c+.5-base-n*.5)/(n*.5); float rim = smoothstep(.72, .95, max(e.x, e.y)); const float dt = 1./${HZ}.;
         for (int i=0;i<${MAX};i++){ if (i >= uK) break; vec4 A = uDA[i], B = uDB[i]; vec2 ab = A.zw-A.xy, ap = p-A.xy; float l2 = dot(ab,ab), k = l2 > 1e-8 ? clamp(dot(ap,ab)/l2, 0., 1.) : 0.; float d = length(ap-ab*k), big = smoothstep(.4, 1., B.x), w = L == 0 ? 1.-big : big; float r = max(B.x, dx*1.7), x = d/r; s.y -= B.y*w*(1.-x*x)*exp(-x*x);
           if (B.z > 0.){ float R = B.w > .5 ? max(.5, dx*3.) : max(B.x*3.2, dx*1.3); float g = B.z*smoothstep(R, R*.15, d); if (B.w > .5){ if (d < R && g >= s.z*.6) s.w = l2 > 1e-8 ? (ab.x*ap.y-ab.y*ap.x)/sqrt(l2) : 9.; } else if (g > s.z) s.w = 9.; s.z = max(s.z, g); } }
-        s.y += dt*(D[L].y*lapH - D[L].z*bi + D[L].w*lapV); s.y *= exp(-dt*(DAMP[L]+rim*22.)); s.x = (s.x+dt*s.y)*(1.-rim*.12); s.z *= uFade.x; s.z = max(0., s.z-uFade.y); if (s.z <= 0.) s.w = 9.; return s; }
+        s.y += dt*(D[L].y*lapH - D[L].z*bi + D[L].w*lapV); s.y *= exp(-dt*(DAMP[L]+rim*22.)); s.x = (s.x+dt*s.y)*(1.-rim*.12); s.z *= uFade.x; s.z = max(0., s.z-uFade.y); if (s.z <= 0.) s.w = 9.; vec2 k = c-base; return min(min(k.x, k.y), n-1.-max(k.x, k.y)) < 10. ? vec4(0,0,0,9) : s; } // a still margin: what the moving window uncovers next is always clean
       void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec2 q = texelFetch(tQ, p, 0).xy; const vec2 i2 = vec2(${LV.map(l => (1 / l.dx / l.dx).toFixed(4)).join(',')});
         o0 = cell(texelFetch(tS0,p,0), q.x, LAP9(tQ,p,x)*i2.x, LAP9(tS0,p,y)*i2.x, 0, uBase.xy, uBaseP.xy); o1 = cell(texelFetch(tS1,p,0), q.y, LAP9(tQ,p,y)*i2.y, LAP9(tS1,p,y)*i2.y, 1, uBase.zw, uBaseP.zw); }` });
     this.bake = new Pass('ripple-map', { uniforms: u, out: false, frag: /* glsl */`${LAP}
@@ -52,15 +57,15 @@ export class Ripples {
   /** a moving touch from a to b. line: leaves a drawn stroke of gold */
   stroke(a, b, radius, push, gold = 0, line = gold > 0) { if (this.n >= QUEUE) return; const q = this.queue, i = this.n++ * 8; q[i] = a.x; q[i + 1] = a.z; q[i + 2] = b.x; q[i + 3] = b.z; q[i + 4] = radius; q[i + 5] = push; q[i + 6] = gold; q[i + 7] = line ? 1 : 0; }
   /** a foot. side: -1 left, 1 right. Animation may call this itself after setting ripples.auto = false */
-  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, .42 * power, Math.min(1, .75 * power)); }
+  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, 1.15 * power, Math.min(1, .8 * power)); }
   /** what the Pilgrim does to the water in dt seconds while moving a → b */
   touch(a, b, dt) {
     const P = F.player; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
     if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, .9, .35 * (1 - h / 3) * Math.min(1, d / 1.8)); return; } // skimming: the air we push
-    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .3, .5 + 1.6 * k, .5 + .5 * k); this.drop(b, 1.1, 1.8 * k); } this.air = 0; this.fall = 0;
-    if (P.state === 'surf' || v > 14) { const k = Math.min(1.25, v / 24); this.stroke(a, b, .24, 1.1 * k * Math.min(1, d / .48), .9, true); this.stroke(a, b, 1.05, 1.4 * k * Math.min(1, d / 2.1)); this.walk = 0; }
+    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .3, 1.2 + 3 * k, .6 + .4 * k); this.drop(b, 1.1, 2.6 * k); } this.air = 0; this.fall = 0;
+    if (P.state === 'surf' || v > 14) { const k = Math.min(1.25, v / 24); this.stroke(a, b, .24, .5 * k * Math.min(1, d / .48), .9, true); this.stroke(a, b, 1.05, 1.4 * k * Math.min(1, d / 2.1)); this.walk = 0; }
     else if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
-    else if ((this.beat += dt) > 2.6) { this.beat = 0; this.drop(b, .22, .11); } // standing still, the heart still reaches the water
+    else if ((this.beat += dt) > 2.6) { this.beat = 0; this.drop(b, .22, .34); } // standing still, the heart still reaches the water
   }
   update() {
     const p = this.focus || F.player?.pos; if (!p) return; const dt = this.last < 0 ? 0 : F.time - this.last; this.last = F.time; if (dt < 0 || this.pos.distanceTo(p) > 60) this.pos.copy(p);
