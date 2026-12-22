@@ -5,7 +5,7 @@ import { makeSurface, surfaceMesh } from '../core/surface.js';
 import { Cosmos } from '../cine/cosmos.js';
 import { Bell } from './parts/bell.js';
 import { Choir } from './nox/choir.js';
-import { BellTree } from './nox/tree.js';
+import { BellTree } from './nox/belltree.js';
 import { FrozenWaves } from './nox/waves.js';
 const v = (x, y, z) => new THREE.Vector3(x, y, z), CHOIR = v(-330, 0, -330), TREE = v(300, 0, -250), RING = v(0, 0, -620);
 // the first wave stands in front of you; the others lie across every way you might take, about four seconds apart at speed
