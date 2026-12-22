@@ -81,7 +81,7 @@ export class CameraRig {
     const S = w.solids; D.subVectors(C, F); const L = D.length(); if (!S?.bvh || L < .1) { this.arm += (1 - this.arm) * ease(3, dt); return; } D.multiplyScalar(1 / L); const cast = (x, y, z) => { const l = hypot(x, y, z), hit = S.raycast(F.x, F.y, F.z, x / l, y / l, z / l, L + .35, false); return hit ? hit.distance : Infinity; };
     let clear = cast(D.x, D.y, D.z) - .32; const mid = clear < L; R.set(D.z, 0, -D.x).normalize(); for (const [r, u] of WHISKERS) { const d = cast(D.x + R.x * r, D.y + u, D.z + R.z * r); if (d < L) clear = min(clear, mix(L, d, .55)); } const to = sat(max(.55, clear) / L);
     if (to < this.arm - 1e-3) { this.blocked = min(.3, this.blocked + dt); this.hold = .3; this.arm += (to - this.arm) * ease(mid ? mix(4, 24, sat(this.blocked / .2)) : 5, dt); } else { this.blocked = max(0, this.blocked - dt); if ((this.hold -= dt) < 0) this.arm += (to - this.arm) * ease(2.4, dt); }
-    C.copy(F).addScaledVector(D, L * this.arm); A.set(C.x, C.y - .3, C.z); const hit = S.pushOut(A, .3, .6, R), k = ease(hit ? 22 : 7, dt), t = this.nudge; t.x += ((hit ? A.x - C.x : 0) - t.x) * k; t.y += ((hit ? A.y + .3 - C.y : 0) - t.y) * k; t.z += ((hit ? A.z - C.z : 0) - t.z) * k; C.add(t); // eased off a surface, not snapped
+    C.copy(F).addScaledVector(D, L * this.arm); A.set(C.x, C.y - .3, C.z); const hit = S.pushOut(A, .3, .6, R), k = ease(hit ? 22 : 7, dt), t = this.nudge; t.x += ((hit ? A.x - C.x : 0) - t.x) * k; t.y += ((hit ? A.y + .3 - C.y : 0) - t.y) * k; t.z += ((hit ? A.z - C.z : 0) - t.z) * k; C.add(t); A.set(C.x, C.y - .2, C.z); if (S.pushOut(A, .17, .4, R)) C.set(A.x, A.y + .2, A.z); // eased off a surface, and never through it
   }
   /** photo mode: a camera in the hand */
   shoot(dt) {
