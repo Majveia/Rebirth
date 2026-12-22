@@ -26,6 +26,7 @@ export class Whispers {
     if (!this.now) { if ((this.rest -= dt) > 0 || this.ui.line) return; const k = this.need(); if (!k || k !== 'call' && k !== 'move' && ((this.seen[k] || 0) > 2 || this.clock - (this.last[k] ?? -99) < 22)) return; this.show(k); }
     const k = this.now; this.t += dt; if (k === 'free' ? this.t > 6 : k === 'call' ? !this.bell() : k !== 'move' && (this.t > 8 || k === 'glide' && p.grounded)) return this.hide();
     if (this.drawn !== k + i.device) { this.drawn = k + i.device; this.el.innerHTML = `${sign(i.device, k)}<b>${WORD[k]}</b>`; this.el.classList.remove('done'); void this.el.offsetWidth; this.el.classList.add('on'); if (i.device === 'touch') i.touch.hint(GLASS[k] || null); }
-    const W = innerWidth, H = innerHeight; V.copy(p.pos); V.y -= .35; V.project(engine.camera); const x = clamp((V.x * .5 + .5) * W, 80, W - 80), y = clamp((.5 - V.y * .5) * H + 26, H * .3, H * (W < H ? .70 : .76)), s = this.snap ? 1 : 1 - Math.exp(-7 * dt); this.snap = false; this.x += (x - this.x) * s; this.y += (y - this.y) * s; this.el.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
+    // at the hero's shoulder, however far away the lens is
+    const W = innerWidth, H = innerHeight, c = engine.camera; V.copy(p.pos); V.y += .95; const tall = clamp(H * .9 / (Math.max(c.position.distanceTo(V), 1) * Math.tan(c.fov * Math.PI / 360)), 30, H * .5); V.project(c); const x = clamp((V.x * .5 + .5) * W + tall * .27 + 16, 24, W - 132), y = clamp((.5 - V.y * .5) * H, H * .25, H * .78), s = this.snap ? 1 : 1 - Math.exp(-7 * dt); this.snap = false; this.x += (x - this.x) * s; this.y += (y - this.y) * s; this.el.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px) translateY(-50%)`;
   }
 }
