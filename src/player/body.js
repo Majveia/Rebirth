@@ -15,16 +15,11 @@ export const HERO = /* glsl */`
 uniform vec4 uHalo, uGlow;
 const vec3 GOLD = vec3(1., .70, .31), FIRE = vec3(1., .53, .16), LIGHT = vec3(1., .80, .50);
 float pxAt(vec3 p){ return max(distance(uCam, p), .05)*uProjInfo.y*2.*uRes.w; } // one pixel in metres
-bool cover(float g){ // part-covered pixels: dithered, resolved over time
-#ifdef GBUFFER_PASS
-  return g > blueT(ivec2(gl_FragCoord.xy)).x*.98+.01;
-#else
-  return g > .5;
-#endif
-}
+// gold laid over a surface by coverage g. no dithering: thin lines fade instead of breaking up
+void gild(inout Surface s, float g, vec3 N, float rough){ if (g < .004) return; if (g > .5){ s.model = M_LIT; s.N = N; } s.albedo = mix(s.albedo, GOLD, g); s.metal = g; s.rough = mix(s.rough, rough, g); }
 float hairline(float d, float hw, float a){ float w = max(hw, a*.55); return (1.-smoothstep(w-a*.45, w+a*.55, d))*min(1., hw/(a*.32)); }
 vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), f = pow5(1.-saturate(dot(N, V)));
-  return vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + vec3(.10, .17, .34)*f*.075; }
+  return vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + vec3(.42, .60, 1.)*f*.16/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark
 `;
 const SKIN = /* glsl */`${VPARS}
 uniform highp sampler2D tBones, tShards; uniform float uApart;
@@ -55,7 +50,7 @@ const FRAG = /* glsl */`
   s.emissive += rimLight(vWP, s.N, V, 60.);
   // kintsugi: light travels out from the heart
   float pu = exp(-sq((vM.y*1.6-fract(uTime*.21)*3.6)*3.)), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995);
-  if (cover(g)){ s.N = normalize(s.N + up*.95*saturate(d/w)*saturate(1.6-px/.0012)); s.albedo = GOLD; s.metal = 1.; s.rough = .24; s.model = M_LIT; s.emissive += FIRE*uGlow.x*(.34+1.7*pu+1.2*max(uGlow.y-1., 0.)) + LIGHT*front*7.; }
+  gild(s, g, normalize(s.N + up*.95*saturate(d/w)*saturate(1.6-px/.0012)), .24); s.emissive += (FIRE*uGlow.x*(.34+1.7*pu+1.2*max(uGlow.y-1., 0.)) + LIGHT*front*7.)*g;
   // the mask has no eyes, only a door
   float ys = (p.y-1.7262)/.0660, op = uGlow.y, on = step(p.z, -.035)*step(abs(ys), 1.)*step(.001, op), sw = (.00065+.00085*op)*sqrt(max(1.-ys*ys, 0.))*min(op*3., 1.), sl = on*(1.-smoothstep(sw-px*.3, max(sw, px*.5*min(op, 1.))+px*.5, abs(p.x)));
   s.emissive += LIGHT*op*(sl*7. + on*exp(-abs(p.x)/(.0030+.003*op))*.20*saturate(1.-ys*ys)); if (sl > .5) s.model = M_UNLIT;
@@ -84,7 +79,7 @@ export class Body {
       const { r, c } = s, piv = dancer.at(s.bone, s.c), w = clamp(ka * 1.5 - r[2] * .5), e1 = w * w * w * (w * (w * 6 - 15) + 10), x = kb * 1.5 - s.order * .5, tt = clamp(x), e2 = tt * tt * (2.1 * tt - 1.1), open = 1 - e2;
       const out = unit([(piv[0] - mid[0]) * 2.2 + (r[0] - .5) * .5, (c[1] - 1.05) * .30 + (r[1] - .5) * .35, (piv[2] - mid[2]) * 2.6 + (r[3] - .5) * .5]), amp = .030 + .062 * r[4], hang = [out[0] * amp, out[1] * amp + (c[1] - .95) * .070 + .010 * Math.sin(t * 1.1 + r[5] * 40), out[2] * amp];
       const g = (r[3] * 2 + (1 - e1) * .75) * Math.PI, far = 1.1 + 2.3 * r[4], from = [Math.cos(g) * far, -c[1] - .12 + r[1] * .25, Math.sin(g) * far], b = broken * (1 + .4 * broken), o = [0, 1, 2].map(q => mix(from[q], hang[q], e1) * open + out[q] * b * (.5 + 1.7 * r[4]) + (q === 1 ? broken * (.7 * r[5] - .9 * broken * broken) : 0));
-      const spin = open * ((r[5] - .5) * 1.15 + (1 - e1) * 7 * (r[0] - .5) + .10 * Math.sin(t * .7 + r[1] * 30)) + broken * 7 * (r[2] - .5), q = qaxis(s.axis, spin), j = i * 12, heat = broken > 0 ? 1.6 * (1 - ss(0, .8, broken)) : x < 1 ? e1 * (.30 + .10 * Math.sin(t * 1.9 + r[0] * 30)) + 1.3 * ss(.45, 1, tt) : 2.1 * Math.exp(-(x - 1) * 10);
+      const spin = open * ((r[5] - .5) * 1.15 + (1 - e1) * 7 * (r[0] - .5) + .10 * Math.sin(t * .7 + r[1] * 30)) + broken * 7 * (r[2] - .5), q = qaxis(s.axis, spin), j = i * 12, heat = broken > 0 ? 1.6 * (1 - ss(0, .8, broken)) : x < 1 ? e1 * (.15 + .07 * Math.sin(t * 1.9 + r[0] * 30)) + 1.3 * ss(.45, 1, tt) : 2.1 * Math.exp(-(x - 1) * 10);
       a.set(q, j); a[j + 4] = piv[0]; a[j + 5] = piv[1]; a[j + 6] = piv[2]; a[j + 7] = ss(0, .45, w) * (1 - ss(.65, 1, broken)); a[j + 8] = o[0]; a[j + 9] = o[1]; a[j + 10] = o[2]; a[j + 11] = heat;
     });
   }
