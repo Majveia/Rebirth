@@ -101,6 +101,8 @@ First time in a worktree: `ln -s /home/user/Rebirth/node_modules node_modules`
 node tools/shot.mjs --realm lab --view "0,3,11,0,1,-2,50" --frames 12 --out shots/a.png        # fixed camera: pos, target, fov
 node tools/shot.mjs --realm aurum --play --keys "KeyW:0-3,Space:1-1.3" --time 2.5 --out shots/b.png  # playing, third person
    --life 0..1   --eval "js"  --after "js"  --seq 6 --every .3 (motion: b_0…b_5.png)  --q low|medium|high|ultra  --w 1920 --h 1080  --prof  --track t.json
+node tools/shot.mjs --realm nox --frames 10 --out shots/s.png --views "wide|0,3,12,0,2,0,50|0| ;; alive|0,3,12,0,2,0,50|1| ;; later|||await RB.run(120,1/60,false)"
+   # ↑ many pictures from ONE page load, plus one labelled contact sheet (shots/s.png). name|camera|life|js, any field may be empty. Use this by default.
 node tools/ab.mjs before.png after.png --out shots/ab.png     # blind side-by-side for a judge
 ```
 Software GL, 4 shared cores, a lock lets 3 renders run at once. 960×540 at 10–14 frames is the working size (~10 s); 1920×1080 only for final checks. Never run more than one yourself at a time in parallel, always pass a `timeout`, never leave processes running, never kill processes you did not start.
