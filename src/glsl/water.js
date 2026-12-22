@@ -65,14 +65,12 @@ vec3 breath(vec2 p, float time, float h, float t, float foot, float amp){ vec3 r
   for (int i=0;i<3;i++){ vec3 n = gnoised(p/L+vec2(.013,-.009)*time*(1.+float(i)*.8)+float(i)*7.3); float w = exp(-sq(foot/L*1.5)), b = min(a, .034*h*L/(t*t)); r.xy += n.yz*b*w; r.z += b*b*(1.-w*w); p = m*p; L *= .41; a *= .7; } return r; }
 
 // light that drifts at real depths under the glass: parallax tells the eye there is no floor
-#ifdef LOW
-#define DEEP 3
-#else
-#define DEEP 6
+#ifndef DEEP
+#define DEEP 4
 #endif
-vec3 innerWorld(vec3 P, vec3 rd, float t, float px){ const float D[6] = float[6](1.7, 14., .55, 5., 38., 95.); vec3 c = vec3(0); float inv = 1./max(-rd.y, .02);
-  for (int i=0;i<DEEP;i++){ float d = D[i], L = (t+d*inv), cell = .55*d+.12; vec2 q = (P.xz+rd.xz*inv*d)/cell + vec2(.011,.007)*uTime/(1.+d*.1)*float(1+(i&1)) + float(i)*17.3; vec2 id = floor(q); vec3 h = hash32(id+float(i)*131.); if (h.z > .42) continue; vec2 f = q-id-.22-h.xy*.56; vec3 k = hash32(id+float(i)*131.+57.);
-    float r = .0035+.011*pow(k.x, 6.), aa = max(L*px*.8/cell, r), e = exp(-dot(f,f)/(aa*aa))*sq(r/aa) + .00016*k.x*k.x/(dot(f,f)+.0022)*smoothstep(.2, .05, length(f)); c += e*mix(vec3(1.,.62,.28), vec3(.55,.75,1.), smoothstep(.35,.65,k.y))*(.55+.45*sin(uTime*(.4+k.z*1.3)+k.y*TAU))*exp(-d*inv*.006); }
+vec3 innerWorld(vec3 P, vec3 rd, float t, float px, float calm){ const float D[6] = float[6](1.7, 14., .55, 5., 38., 95.); vec3 c = vec3(0); float inv = 1./max(-rd.y, .02);
+  for (int i=0;i<DEEP;i++){ float d = D[i], near = d < 6. ? calm : 1.; if (near < .03) continue; float L = (t+d*inv), cell = .55*d+.12; vec2 q = (P.xz+rd.xz*inv*d)/cell + vec2(.011,.007)*uTime/(1.+d*.1)*float(1+(i&1)) + float(i)*17.3; vec2 id = floor(q); vec3 h = hash32(id+float(i)*131.); if (h.z > .42) continue; vec2 f = q-id-.22-h.xy*.56; vec3 k = hash32(id+float(i)*131.+57.);
+    float r = .0035+.011*pow(k.x, 6.), aa = max(L*px*.8/cell, r), e = exp(-dot(f,f)/(aa*aa))*sq(r/aa) + .00016*k.x*k.x/(dot(f,f)+.0022)*smoothstep(.2, .05, length(f)); c += e*mix(vec3(1.,.62,.28), vec3(.55,.75,1.), smoothstep(.35,.65,k.y))*(.55+.45*sin(uTime*(.4+k.z*1.3)+k.y*TAU))*exp(-d*inv*.006)*near; }
   vec3 far = memory(normalize(vec3(rd.x, .6+abs(rd.y), rd.z)), 2.2); float v = 0.; // veils: thin smoke of the same light
   for (int i=0;i<DEEP/2;i++){ float d = 3.+float(i)*float(i)*11.; vec3 q = vec3(P.xz+rd.xz*inv*d, d*2.7).xzy*(.085/(1.+float(i)*1.1)); vec4 n = textureLod(tNoise3, q+vec3(.0021,.0008,-.0013)*uTime, 0.); v += pow(saturate(1.-abs(n.w-.5)*5.5), 5.)*(.35+n.x)*exp(-d*inv*.012); }
   return c*4.2 + far*v*.42; }
@@ -81,7 +79,7 @@ vec3 innerWorld(vec3 P, vec3 rd, float t, float px){ const float D[6] = float[6]
 float dust(vec2 p, float aa){ float s = 0.; vec2 q = p*rot2(.6); for (int i=0;i<2;i++){ float cell = i == 0 ? .06 : .17; vec2 id = floor(q/cell); vec3 h = hash32(id+float(i)*51.); if (h.z < .5){ float r = mix(.0007, .0021, pow(h.z*2., 5.))*(1.+float(i)), a = max(aa*.7, r); vec2 f = q-(id+.2+h.xy*.6)*cell; s += exp(-dot(f,f)/(a*a))*sq(r/a); } q = q*rot2(1.1)+3.7; } return s; }
 
 // kintsugi: hairline seams that light where gold was poured, and close again from the outside in
-float seams(vec2 p, float e, float aa){ vec2 w = gnoised(p*1.7).yz*.11; float sc = 3.4; vec2 v = voroEdge((p+w)*sc), v2 = voroEdge((p-w*.7)*sc*2.6+9.); float d = v.x/sc, d2 = v2.x/(sc*2.6); float a = smoothstep(.10+.42*v.y, .28+.55*v.y, e), b = smoothstep(.5+.3*v2.y, .8+.2*v2.y, e); return thin(d, .0075*(.4+e), aa)*a + thin(d2, .0035, aa)*b*.5; }
+float seams(vec2 p, float e, float aa){ vec2 w = gnoised(p*1.7).yz*.11; float sc = 5.6; vec2 v = voroEdge((p+w)*sc), v2 = voroEdge((p-w*.7)*sc*2.6+9.); float d = v.x/sc, d2 = v2.x/(sc*2.6); float a = smoothstep(.10+.42*v.y, .28+.55*v.y, e), b = smoothstep(.5+.3*v2.y, .8+.2*v2.y, e); return thin(d, .0055*(.4+e), aa)*a + thin(d2, .0035, aa)*b*.5; }
 
 // a lip of liquid at distance s from an edge, w wide: it drags the picture into arcs
 vec2 lip(vec2 q, float r, float s, float w){ return q/max(r, 1e-3)*(-1.5*s/w*exp(-sq(s/w))); }
@@ -104,7 +102,7 @@ void beneath(vec2 uv, vec3 rd, float z, float fwd, float px){
   if (t*fwd < z){ vec3 P = uCam+rd*t; float foot = t*px/max(rd.y, 2e-4); vec2 g = breath(P.xz, uTime, uWaterY-uCam.y, t, foot, uGlass.x).xy + bend(ripples(P.xz, .1), t*t/(uWaterY-uCam.y)); vec3 N = normalize(vec3(g.x, -1., g.y)), T = refract(rd, N, 1.333), R = reflect(rd, N); float nv = saturate(dot(-rd, N)), fr = dot(T, T) < .5 ? 1. : .02+.98*pow5(1.-saturate(-dot(T, N)));
     c = mix(textureLod(tScene, clamp(uv+g*.25, .002, .998), 0.).rgb, skyR(normalize(vec3(R.x, abs(R.y)+1e-4, R.z)), 1.5)*.85, fr) + uEmber.rgb*exp(-sq((nv-.661)*30.))*.35; zz = t*fwd; }
   else if (z < 60.) c = textureLod(tScene, uv, 0.).rgb;
-  else { vec4 m = solidAt((uv-.5)*uGuard+.5); c = skyR(vec3(rd.x, abs(rd.y), rd.z), 1.)*(1.-m.a)+m.rgb + innerWorld(uCam, vec3(rd.x, -abs(rd.y), rd.z), 0., px)*uGlass.y*2.; }
+  else { vec4 m = solidAt((uv-.5)*uGuard+.5); c = skyR(vec3(rd.x, abs(rd.y), rd.z), 1.)*(1.-m.a)+m.rgb + innerWorld(uCam, vec3(rd.x, -abs(rd.y), rd.z), 0., px, 1.)*uGlass.y*2.; }
   put(mix(c, veilColor(rd), exp(-abs(rd.y)*38.)), .1, uv-uJitter-uvPrev(rd), zz); }
 
 void main(){
@@ -135,20 +133,21 @@ void main(){
   vec3 Pp = uPrevCam+rd*max(uPrevCam.y-uWaterY, 0.)/-rd.y; vec2 gp = sw.xy + g + (bent > 1e-9 ? bend(ripples(Pp.xz, aa), T)-bend(rp, T) : vec2(0)); vec2 flat_ = uvPrev(rd), inf = uvPrev(reflect(R, normalize(vec3(-gp.x, 1., -gp.y)))), here = uv-uJitter, vel = m.a > .5 && mv.w > 0. ? mv.xy+flat_-inf : here-inf;
 
   // below: only light passes through black glass
-  float dep = max(z-fz, 0.)/fz*t*-rd.y, look = 1.-fr; vec4 sc = textureLod(tScene, clamp(uv-N.xz*.04/(1.+fz*.05), .001, .999), 0.); vec3 c = refl*F + uDeep + innerWorld(P, rd, t, px)*uGlass.y*look*look*(1.+1.6*op);
+  float dep = max(z-fz, 0.)/fz*t*-rd.y, look = 1.-fr; vec4 sc = textureLod(tScene, clamp(uv-N.xz*.04/(1.+fz*.05), .001, .999), 0.); vec3 dc = uCam-uPrevCam; float calm = exp(-dot(dc, dc)/max(uDt*uDt, 1e-6)*.012); // near specks would streak past a surfer: only stars may shine then
+  vec3 c = refl*F + uDeep; if (look > .15) c += innerWorld(P, rd, t, px, calm)*uGlass.y*look*look*(1.+1.6*op);
   if (z < 9e4 && sc.a > .5){ vec3 b = sc.rgb*exp(-dep*uAbsorb.rgb*uAbsorb.w*.05); c = c*(1.-.55*saturate(lum(b)*2.)*look)+b*uGlass2.z*look; }
 
   // light on the liquid: the ember we carry on every slope near us, and thin lines exactly on the crests (distance to a crest = slope / curvature)
   vec3 Le = uPlayer+vec3(0,1.25,0)-P; float d2 = dot(Le,Le); vec3 ember = uEmber.rgb*uEmber.w/(1.+d2*.35), heaven = memory(vec3(0,1,0), 5.); float act = saturate(dot(gs, gs)*400.); vec3 H = normalize(Le*inversesqrt(d2)-rd), Ns = normalize(vec3(-gs.x, 1., -gs.y));
-  if (act > .01) c += ember*min(D_GGX(saturate(dot(Ns,H)), sqrt(.0012+.03*saturate(aa*4.))), 50.)*(fr+.06)*.3*act;
+  if (act > .01) c += ember*min(D_GGX(saturate(dot(Ns,H)), sqrt(.0004+.02*saturate(aa*4.))), 90.)*(fr+.06)*.14*act;
   c += crests(rp, aa)*(.55+.9*saturate(gnoise(P.xz*.9+uTime*.05)+.4))*(heaven*7.+ember*.9+uEmber.rgb*.25)*uGlass2.w; // thick and thin, like ink
   c += uEmber.rgb*rg.z*(.3+.7*uGlass.w);
   // gold: a drawn stroke that comes apart into threads as it cools; footprints that crack into seams and heal
   float E = rp.gold; if (E > .012){ float ln; if (rp.line < 8.){ float a = saturate((.88-E)*4.); vec2 w = vec2(gnoise(P.xz*.62), gnoise(P.zx*.47+5.))*a; // one line under the foot, then three threads that weave
-      ln = thin(rp.line-w.x*.20, .0015+.005*E*E, aa)*(.8+3.6*E*E) + (thin(rp.line-w.y*.42, .0022, aa)+thin(rp.line+w.x*.5+w.y*.16, .0018, aa))*a*E*4. + exp(-abs(rp.line)*9.)*E*E*.06; } else ln = seams(P.xz, E, aa)*(1.+10.*E*E)+E*E*E*.13;
+      ln = thin(rp.line-w.x*.20, .0015+.005*E*E, aa)*(.8+3.6*E*E) + (thin(rp.line-w.y*.42, .0022, aa)+thin(rp.line+w.x*.5+w.y*.16, .0018, aa))*a*E*4. + exp(-abs(rp.line)*26.)*E*E*.07; } else ln = seams(P.xz, E, aa)*(1.+10.*E*E)+E*E*E*.13;
     c += mix(vec3(1.,.36,.05), vec3(1.,.72,.34), E)*ln*uGlass.w*smoothstep(0., .2, E); }
   // skin of the glass: dust, the ghost of a hand, and the line where it climbs what stands in it
-  if (uGlass.z > 0. && t < 26.){ vec3 rake = ember*.8+heaven*.9+memory(R, 3.)*.5; float sm = textureLod(tNoise2, P.xz*.31, 0.).x*textureLod(tNoise2, P.zx*.83+.37, 0.).z; c += rake*exp(-t*.13)*uGlass.z*(1.-op)*(dust(P.xz, t*px)*1.4 + smoothstep(.22,.55,sm)*.014); }
+  if (uGlass.z*calm > .03 && t < 26.){ vec3 rake = ember*.8+heaven*.9+memory(R, 3.)*.5; float sm = textureLod(tNoise2, P.xz*.31, 0.).x*textureLod(tNoise2, P.zx*.83+.37, 0.).z; c += rake*exp(-t*.13)*uGlass.z*calm*(1.-op)*(dust(P.xz, t*px)*1.4 + smoothstep(.22,.55,sm)*.014); }
   if (z < 9e4 && sc.a < .5){ float w = max(.02, foot*.55); c += (memory(R, 2.)*1.2+ember*.35)*exp(-dep/w)*min(1., .05/w+.25)*(1.-op); }
 
   c += waterExtra(P, N, -rd, t, F); c = mix(c, veilColor(rd), fogAmount(uCam, P)*(1.-.7*op)); float react = saturate(bent*160.)*.3+saturate(E*2.)*.2+saturate(rg.z+rg.w*2.)*.3; vec3 rim = vec3(1.,.56,.21);
