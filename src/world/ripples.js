@@ -16,8 +16,9 @@ struct Rip { vec4 s; vec2 cv; float h, gold, line; }; // slope of the fine field
 Rip ripples(vec2 xz){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y), a = smoothstep(.45, .33, m*uRip.z), b = smoothstep(.45, .36, m*uRip.w); Rip r = Rip(vec4(0), vec2(0), 0., 0., 9.); if (b <= 0.) return r;
   vec4 w = texture(tRip1, xz*uRip.w)*b, f = texture(tRip0, xz*uRip.z)*a; r.s = vec4(f.xy, w.xy); r.cv = vec2(f.w, w.w); r.h = w.z+f.z; vec2 gw = textureLod(tRipG, xz*uRip.w, 0.).zw, gf = textureLod(tRipG, xz*uRip.z, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; return r; }
 vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
-// A mirror of curvature c tears every picture farther away than 1/2c. This slope bends, but is held just short of tearing: at distance t stars shiver and stay whole
-vec2 bend(Rip r, float t){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+2.2*a*t) + r.s.zw/(1.+1.5*b*t); }
+// A mirror of curvature c tears the picture of things farther than 1/2c. This slope bends, but is held well short of tearing. T = optical distance:
+// for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D)
+vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+5.*a*T) + r.s.zw/(1.+4.*b*T); }
 // thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
 float crests(Rip r, float aa){ vec2 c = max(r.cv, 1e-4), d = vec2(length(r.s.xy), length(r.s.zw))/c, w = max(vec2(.004+.010*min(c.x*.4, 1.), .012+.05*min(c.y*4., 1.)), aa*.8); return dot(exp(-d*d/(w*w))*vec2(.009, .035)/w*smoothstep(vec2(.02,.006), vec2(.45,.09), c), vec2(1., .8)); }
 `;
