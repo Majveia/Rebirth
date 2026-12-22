@@ -22,12 +22,12 @@ function lips(ax, y) {
   if (t < 1) { if (y >= yM) { const v = (y - yM) / (yU - yM), H = .86 * e; h = v < .46 ? H * sqrt(1 - sq(1 - v / .46)) : v < 1 ? H * (1 - .40 * pow((v - .46) / .54, 1.7)) : H * .60 * exp(-(y - yU) / .62); h += .07 * e * exp(-sq((y - yU) / .07)); } else { const v = (yM - y) / (yM - yL), H = .76 * e; h = v < .5 ? H * sqrt(1 - sq(1 - v / .5)) : v < 1 ? H * (1 - .70 * sq((v - .5) / .5)) : H * .30 * exp(-(yL - y) / .3); h += .03 * e * exp(-sq((y - yL) / .08)); } h -= .10 * e * exp(-sq((y - yM) / .05)); }
   const cy = lipLine(1); return h - .17 * bump(ax, y, w + .04, cy, .42, .34) + .15 * bump(ax, y, w + .8, cy + .1, .7, 1.0);
 }
-function relief(ax, y) { // desired front surface minus the loft
+function relief(ax, y, age = 0) { // desired front surface minus the loft. age 0..1: deeper folds, hollower cheeks, a stronger bridge
   const m = mask(ax, y), dk = LINE(ax, y), nose = sstep(2.7, .5, y);
-  let up = lerp(m, DORSUM(y) - sq(ax / .6) * .20, nose * sstep(2.4, 1.2, ax)) + .10 * exp(-sq((dk + .45) / .5)) * sstep(.8, 2.2, y);
+  let up = lerp(m, DORSUM(y) + .20 * age * exp(-sq((y + 1.1) / 1.05)) - sq(ax / .6) * .20, nose * sstep(2.4, 1.2, ax)) + .10 * exp(-sq((dk + .45) / .5)) * sstep(.8, 2.2, y);
   let lo = m - SOCKET(y) * SIDE(ax) + .26 * bump(ax, y, 4.9, -2.3, 2.0, 1.6) + .22 * bump(ax, y, 4.1, -5.2, 1.9, 1.7) - .10 * bump(ax, y, 6.3, 3.9, 1.3, 1.6);
-  { const x0 = 1.95, y0 = -3.9, x1 = 3.2, y1 = -6.7, t = clamp(((ax - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / (sq(x1 - x0) + sq(y1 - y0))), dd = sq(ax - lerp(x0, x1, t)) + sq(y - lerp(y0, y1, t)); lo -= .15 * exp(-dd / sq(.55)) * (1 - .5 * t); }
-  lo += lips(ax, y) + .46 * bump(ax, y, 0, -10.1, 1.95, 1.15) - .24 * bump(ax, y, 0, -8.95, 1.9, .42);
+  { const x0 = 1.95, y0 = -3.9, x1 = 3.2, y1 = -6.7, t = clamp(((ax - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / (sq(x1 - x0) + sq(y1 - y0))), dd = sq(ax - lerp(x0, x1, t)) + sq(y - lerp(y0, y1, t)); lo -= (.15 + .15 * age) * exp(-dd / sq(.55 - .1 * age)) * (1 - .5 * t); if (age) { const u = clamp((ax - 1.7) / 2.6), e = y + 1.55 + .85 * u; lo -= age * (.15 * exp(-sq(e / .34)) * sstep(1.3, 1.9, ax) * sstep(5.2, 4, ax) + .34 * bump(ax, y, 5.0, -5.6, 1.5, 2.3)); } }
+  lo += lips(ax, y) * (1 - .12 * age) + .46 * bump(ax, y, 0, -10.1, 1.95, 1.15) - .24 * bump(ax, y, 0, -8.95, 1.9, .42);
   if (y < -4.9 && y > -6.6) { const k = sstep(-4.9, -5.3, y) * sstep(-6.35, -5.95, y); lo += k * (.035 * exp(-sq((ax - .46) / .2)) - .085 * exp(-sq(ax / .27))); }
   const w = y > .5 ? lerp(1.15, 1.2, sstep(.5, 2.3, y)) : y > -3.8 ? 1.15 : lerp(.5, 1.15, sstep(-4.7, -3.8, y)), s0 = Math.max(0, dk) / w, s = sqrt(s0 * s0 + .004) - .0632, c = s >= 1 ? 1 : 1 - sq(1 - s); let S = lerp(up, lo, c);
   const r = sqrt(ax * ax + sq(y - 4.15)); if (r < .8) S += r < .40 ? .10 * sqrt(1 - sq(r / .40)) : -.05 * exp(-sq((r - .5) / .06));
@@ -54,12 +54,14 @@ function ear(ax, y, z) { const px = ax - 7.05, py = y + .75, pz = z + .55; if (p
 
 const skull = (ax, y, z) => ell(ax, y - 3.4, z + 1.0, 7.7, 8.1, 9.6);
 export const hairline = (ax, y, z) => { const front = y - 7.05 + .93 * (8.75 - z) + .16 * ax, side = Math.max(y - 1.55 - .1 * z, (-2.2 - z) * .95 - .06 * (y + 2)); return smin(front, side, 2.4); };
-/** o.hair: 'waves' | 'none' · o.neck: length below the chin · o.extra(d, ax, y, z, x): last word */
+/** the neck, a leaning column with three calm lines. Shared with whatever stands under it */
+export const neck = (ax, y, z, r0 = 5) => { const r = r0 + .6 * sstep(-13, -19, y); return (sqrt(sq(ax / r) + sq((z + 1.9) / (r * 1.08))) - 1) * r + .13 * (exp(-sq((y + 13.6 - .03 * z) / .16)) + exp(-sq((y + 15.5 - .03 * z) / .16))); };
+/** o.hair: 'waves' | 'none' · o.bottom: cut below · o.neck: radius · o.age 0..1 · o.jaw: widening of the lower face · o.extra(d, ax, y, z, x): last word */
 export function makeHead(o = {}) {
-  const hair = o.hair !== 'none', bottom = o.bottom ?? -19; const skin0 = (ax, y, z) => { let d = smax(loft(ax, y, z), (y + 11.4) * -.94 + (z - 8.0) * -.34, 1.4); if (y > 9.4) d = smax(d, (y - 10.6), .8); return smin(d, skull(ax, y, z), 1.8); };
-  const parts = (x, y, z) => { const ax = abs(x); let d; const front = z > Z0(y) + .4 && y > -12.4 && y < 8.5 && ax < 7.25; if (front) { d = smax(loft(ax, y, z - relief(ax, y)), (y + 11.4) * -.94 + (z - 8.0) * -.34, 1.0); d = smin(d, skull(ax, y, z), 1.8); } else d = skin0(ax, y, z);
+  const hair = o.hair !== 'none', bottom = o.bottom ?? -19, age = o.age || 0, jaw = o.jaw || 0; const skin0 = (ax, y, z) => { let d = smax(loft(ax, y, z), (y + 11.4) * -.94 + (z - 8.0) * -.34, 1.4); if (y > 9.4) d = smax(d, (y - 10.6), .8); return smin(d, skull(ax, y, z), 1.8); };
+  const parts = (x, y, z) => { const ax = abs(x) / (1 + jaw * sstep(-1, -8.5, y)); let d; const front = z > Z0(y) + .4 && y > -12.4 && y < 8.5 && ax < 7.25; if (front) { d = smax(loft(ax, y, z - relief(ax, y, age)), (y + 11.4) * -.94 + (z - 8.0) * -.34, 1.0); d = smin(d, skull(ax, y, z), 1.8); } else d = skin0(ax, y, z);
     if (front && y < -1.6 && y > -6.2 && z > 7 && ax < 3) { const t = ell(ax, y + 3.62, z - 10.5, .84, .78, 1.18), zz = z - 9.7, w = ell(ax - .94 + zz * .22, y + 4.02 - zz * .06, zz, .50, .60, 1.05); d = smin(d, smin(t, w, .7), lerp(lerp(.7, .10, sstep(.7, 1.2, ax)), 1.2, sstep(-4.1, -3.35, y))); d = smax(d, -ell(ax - .46 + (z - 10.2) * .16, y + 4.74 + (z - 10.2) * .10, z - 10.15, .17, .30, .50), .14); }
-    d = eye(d, ax, y, z); if (y < -3) { const r = 5.0 + .6 * sstep(-13, -19, y), nk = (sqrt(sq(ax / r) + sq((z + 1.9) / (r * 1.08))) - 1) * r + .13 * (exp(-sq((y + 13.6 - .03 * z) / .16)) + exp(-sq((y + 15.5 - .03 * z) / .16))); d = smin(d, smax(nk, y + 4.6, 1.5), 1.0); }
+    d = eye(d, ax, y, z); if (y < -3) d = smin(d, smax(neck(ax, y, z, o.neck), y + 4.6, 1.5), 1.0);
     d = smin(d, ear(ax, y, z), .3); return d; };
   const mane = (x, y, z) => { const ax = abs(x), R = hairline(ax, y, z); if (R < -.8) return 9; const s = ax * .75 - z * .62, wv = R + .30 * Math.sin(s * 1.05 + R * .25) + .07 * Math.sin(s * 2.4 + 1 + R * .6), ph = wv / .74, st = pow(abs(Math.sin(ph * Math.PI)), .5), fine = pow(abs(Math.sin(ph * 3 * Math.PI + .4)), .8), part = exp(-sq(ax / .22)), th = .40 + .85 * (1 - exp(-Math.max(R, 0) / 1.6)) + .24 * st + .045 * fine - .26 * part - .28; return smax(skin0(ax, y, z) - th, -R * .72, .10); };
   const f = (x, y, z) => { let d = parts(x, y, z); if (hair) { const m = mane(x, y, z); if (m < d + .05) d = smin(d, m, .05); } if (o.extra) d = o.extra(d, abs(x), y, z, x); return smax(d, bottom - y, .3); };
