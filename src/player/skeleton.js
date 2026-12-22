@@ -13,13 +13,13 @@ ARM.e = mad(ARM.s, ARM.d1, ARM.l1); ARM.w = mad(ARM.e, ARM.d2, ARM.l2);
 /** right hand frame: h along the fingers, l towards the thumb, n out of the palm */
 const h = ARM.d3, l = unit(mix2([0, 0, -1], 1, h, h[2])), n = cross(l, h); export const HAND = { h, l, n };
 // along the hand, across, out of the palm, spread°, phalanx lengths, bind curl°, radii
-const F = { idx: [.088, .026, 0, 3, [.041, .025, .019], [7, 12, 8], [.0086, .0077, .0066, .0050]], mid: [.093, .008, -.001, 0, [.046, .029, .021], [12, 18, 10], [.0088, .0079, .0068, .0051]], rng: [.089, -.010, -.001, -3, [.043, .027, .020], [16, 22, 12], [.0084, .0075, .0064, .0048]], pky: [.080, -.0265, 0, -8, [.034, .021, .017], [13, 20, 12], [.0074, .0065, .0056, .0043]] };
+const F = { idx: [.086, .0235, 0, 2, [.046, .029, .022], [7, 11, 8], [.0078, .0070, .0060, .0042]], mid: [.091, .0075, -.001, 0, [.051, .033, .024], [13, 18, 10], [.0080, .0072, .0061, .0043]], rng: [.087, -.0085, -.001, -2, [.047, .031, .023], [17, 23, 12], [.0077, .0069, .0059, .0041]], pky: [.079, -.0235, 0, -6, [.038, .024, .020], [12, 19, 12], [.0068, .0060, .0051, .0037]] };
 export const FINGERS = {};
 for (const [k, [a, b, c, sp, len, curl, rad]] of Object.entries(F)) {
   let p = mad(mad(mad(ARM.w, h, a), l, b), n, c), dir = mix2(h, Math.cos(sp * D), l, Math.sin(sp * D)), up = n; const j = [p];
   len.forEach((L, i) => { const c1 = Math.cos(curl[i] * D), s1 = Math.sin(curl[i] * D), d2 = mix2(dir, c1, up, s1); up = mix2(up, c1, dir, -s1); dir = d2; p = mad(p, dir, L); j.push(p); }); FINGERS[k] = { j, rad };
 }
-{ let p = mad(mad(mad(ARM.w, h, .016), l, .017), n, .006), dir = unit(mix2(mix2(h, .66, l, .66), 1, n, .36)); const bend = unit(mix2(mix2(n, .5, l, -.7), 1, h, .35)), j = [p]; [.043, .033, .026].forEach((L, i) => { dir = unit(mix2(dir, 1, bend, [0, .22, .2][i])); p = mad(p, dir, L); j.push(p); }); FINGERS.thb = { j, rad: [.0135, .0098, .0085, .0058] }; }
+{ let p = mad(mad(mad(ARM.w, h, .016), l, .017), n, .006), dir = unit(mix2(mix2(h, .80, l, .50), 1, n, .34)); const bend = unit(mix2(mix2(n, .5, l, -.7), 1, h, .35)), j = [p]; [.045, .036, .029].forEach((L, i) => { dir = unit(mix2(dir, 1, bend, [0, .22, .2][i])); p = mad(p, dir, L); j.push(p); }); FINGERS.thb = { j, rad: [.0125, .0090, .0076, .0050] }; }
 
 const list = [['pelvis', '', 0, .975, .010], ['spine', 'pelvis', 0, 1.085, .016], ['ribs', 'spine', 0, 1.205, .012], ['chest', 'ribs', 0, 1.330, .012], ['neck', 'chest', 0, 1.528, .028], ['head', 'neck', 0, 1.672, .004]];
 const J = FINGERS, limb = [['clav', 'chest', .022, 1.484, -.010], ['arm', 'clav', ...ARM.s], ['fore', 'arm', ...ARM.e], ['hand', 'fore', ...ARM.w], ['idx1', 'hand', ...J.idx.j[0]], ['idx2', 'idx1', ...J.idx.j[1]], ['mid1', 'hand', ...J.mid.j[0]], ['mid2', 'mid1', ...J.mid.j[1]], ['rng1', 'hand', ...J.rng.j[0]], ['rng2', 'rng1', ...J.rng.j[1]], ['thb1', 'hand', ...J.thb.j[0]], ['thb2', 'thb1', ...J.thb.j[1]], ['thigh', 'pelvis', .088, .965, .004], ['shin', 'thigh', .096, .525, -.004], ['foot', 'shin', .096, .118, .017], ['toe', 'foot', .098, .030, -.098]];
@@ -30,3 +30,13 @@ export const NB = list.length;
 export const PARENT = Int8Array.from(list, b => b[1] ? B[b[1]] : -1);
 /** bind joint positions, xyz per bone */
 export const BIND = Float64Array.from(list.flatMap(b => b.slice(2)));
+
+/** where the first crack begins and the light lives */
+export const HEART = [-.026, 1.392, -.104];
+/** the mantle: three nested porcelain crescents. rx, zb/zf: half width, reach back/front; y at back, side, front; inner rim; end: opening angle */
+export const LAM = [{ rx: .098, zb: .078, zf: .060, yb: 1.5750, ys: 1.5480, yf: 1.500, ix: .053, iz: .052, iy: 1.5700, end: 128, lift: .012, sag: .004 }, { rx: .160, zb: .104, zf: .074, yb: 1.5400, ys: 1.5330, yf: 1.4760, ix: .070, iz: .062, iy: 1.5520, end: 136, lift: .017, sag: .006 }, { rx: .232, zb: .126, zf: .082, yb: 1.5020, ys: 1.5330, yf: 1.4500, ix: .105, iz: .080, iy: 1.5270, end: 142, lift: .026, sag: .009 }];
+/** a point on a crescent: phi 0 = middle of the back, ±90° = the sides; s 0 = at the neck, 1 = at the rim */
+export function mantleAt(L, phi, s, out = [0, 0, 0]) {
+  const { sin, cos, pow, max, PI } = Math, lerp = (a, b, k) => a + (b - a) * k, c = cos(phi), si = sin(phi), e = L.end * PI / 180, w = pow(max(cos(phi / e * PI / 2), 0), .55), q = si * si, zc = .022, yr = c > 0 ? lerp(L.yb, L.ys, pow(q, 1.6)) : lerp(L.yf, L.ys, pow(q, .8)), rx = L.rx * si, rz = zc + (c > 0 ? L.zb : L.zf) * c, ix = L.ix * si, iz = zc + L.iz * c, iy = L.iy - (c > 0 ? 0 : -c * .075) - q * .012, k = s * w;
+  out[0] = lerp(ix, rx, k); out[1] = lerp(iy, yr, k) - L.sag * sin(PI * s) * w + L.lift * (s * s * s - s) * w * .6; out[2] = lerp(iz, rz, k); return out;
+}
