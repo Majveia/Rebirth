@@ -1,0 +1,71 @@
+// Sky foundations: shared textures, pixel footprints on the sphere, and stars.
+import { G } from '../../core/globals.js';
+import * as THREE from 'three';
+
+// Shared by reference like every other global. Registered here because only sky shaders declare them.
+G.tSkyMap ||= { value: null };                    // painted deep sky, sharp: cube of fields in the galactic frame (see paint.js)
+G.tSkyLow ||= { value: null };                    // the same, tiny, with mips: light probes and very rough water
+G.tStars ||= { value: null };                     // star catalogue, one texel per cell
+G.tAir ||= { value: null };                       // sky-view table of the atmosphere (see air.js)
+G.uAir ||= { value: new THREE.Vector4(0, 1, 1, 0) };
+
+/** cells per cube-face side of the three star layers: the few that hurt, the hundreds, the thousands */
+export const STAR_GRID = { A: 14, B: 56, C: 180 };
+
+export const SKY_CORE = /* glsl */`
+#define SK_A ${STAR_GRID.A}.
+#define SK_B ${STAR_GRID.B}.
+#define SK_C ${STAR_GRID.C}.
+#define SK_REF 3.05e-6
+uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir; uniform vec4 uAir;
+float skReact = 0.;      // how fast this sky pixel moves by itself (meteors): tells TAA to trust history less
+float skHG(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
+
+// direction ↔ cube face with nearly equal-angle coordinates (cells keep one size over the whole sphere)
+vec3 skFace(vec3 d){ vec3 a = abs(d); vec2 p; float f;
+  if (a.x >= a.y && a.x >= a.z){ p = d.yz/a.x; f = d.x > 0. ? 0. : 1.; } else if (a.y >= a.z){ p = d.xz/a.y; f = d.y > 0. ? 2. : 3.; } else { p = d.xy/a.z; f = d.z > 0. ? 4. : 5.; }
+  return vec3(p*(1.2732-.2732*abs(p))*.5+.5, f); }
+vec3 skDir(vec2 e, float f){ vec2 s = e*2.-1., p = sign(s)*(1.2732-sqrt(max(1.62104-1.0928*abs(s), 0.)))*1.83016; float g = mod(f, 2.) < .5 ? 1. : -1.;
+  return normalize(f < 1.5 ? vec3(g, p) : f < 3.5 ? vec3(p.x, g, p.y) : vec3(p, g)); }
+
+// How the ray turns from pixel to pixel. Works for any ray field: camera, rippled mirror, bent space.
+struct SkPix { vec3 jx, jy, m; float sr, px; };   // Jacobian, its inverse metric, solid angle of the pixel, its size in radians
+SkPix skPix(vec3 rd){ SkPix k; k.jx = dFdx(rd); k.jy = dFdy(rd); float a = dot(k.jx,k.jx), b = dot(k.jx,k.jy), c = dot(k.jy,k.jy), n = sq(2.*uProjInfo.y*uRes.w);
+#ifdef SKY_DIRECT
+  float d = max(a*c-b*b, n*n*.04); k.m = vec3(c, -b, a)/d; k.sr = sqrt(d); k.px = sqrt(k.sr);
+#else
+  // Mirrored in rippled water the ray field is chaotic and derivatives are blocky. A round, constant point sampled by the true ray bends into
+  // the same wavering shapes as the real thing and keeps its energy on average; where the mirror shatters it fades instead of sparkling.
+  float g = sqrt(max((a+c)*.5/n, 1.)), r = sqrt(n)*1.25; k.jx = normalize(cross(vec3(.31,.93,.17), rd)); k.jy = cross(rd, k.jx); k.m = vec3(1., 0., 1.)/r; k.sr = r*r*(1.+sq(g*.06)); k.px = sqrt(n)*pow(min(g, 40.), .6);
+#endif
+  return k; }
+vec2 skPx(SkPix k, vec3 d){ vec2 q = vec2(dot(k.jx,d), dot(k.jy,d)); return vec2(k.m.x*q.x+k.m.y*q.y, k.m.y*q.x+k.m.z*q.y); } // small offset on the sphere → pixels
+
+vec3 skTint(float t){ return t < .5 ? mix(vec3(1.5,.88,.50), vec3(1.04,1.,.94), t*2.) : mix(vec3(1.04,1.,.94), vec3(.66,.92,1.5), t*2.-1.); }
+
+// Stars of the catalogue. A star is a fixed amount of light: the finer the pixels, the smaller and fiercer the point.
+// gain multiplies their light (crowded regions), sc = scintillation
+vec3 skStars(vec3 d, SkPix k, float gain, float sc){
+  vec3 F = skFace(d), c = vec3(0); float e = gain*SK_REF/k.sr;
+  for (int l=0;l<2;l++){ float N = l==0 ? SK_C : SK_B, row = l==0 ? SK_A+SK_B : SK_A; vec2 g = floor(F.xy*N-.5);   // 2×2 cells: no star is ever cut
+    for (int i=0;i<4;i++){ vec2 q = g+vec2(i&1,i>>1); if (any(lessThan(q, vec2(0)))||any(greaterThanEqual(q, vec2(N)))) continue;
+      vec4 s = texelFetch(tStars, ivec2(q.x+F.z*N, row+q.y), 0); if (s.z <= 0.) continue; vec2 p = skPx(k, skDir((q+s.xy)/N, F.z)-d); float r2 = dot(p,p); if (r2 > 70.) continue;
+      float b = exp2(s.z*14.-4.)*e; if (l==1) b *= 1.+sc*sin(uTime*(4.+s.x*9.)+s.y*40.); c += skTint(s.w)*b*(exp(-r2*2.2)+(l==1 ? .0035/(1.+r2*sqrt(r2)) : 0.)); } }
+  vec2 q = floor(F.xy*SK_A), f = F.xy*SK_A-q; vec4 s = texelFetch(tStars, ivec2(q.x+F.z*SK_A, q.y), 0);
+  if (s.z > 0.){ vec2 p = skPx(k, skDir((q+s.xy)/SK_A, F.z)-d); float r2 = dot(p,p), r = sqrt(r2), u = .00175/k.px, b = exp2(s.z*14.-4.)*e*(1.+sc*sin(uTime*(5.+s.x*7.)+s.y*40.)); vec2 m = min(f, 1.-f); float win = smoothstep(0., .22, min(m.x, m.y));
+    vec3 col = skTint(s.w); c += mix(col, vec3(1), .35)*b*exp(-r2*2.); c += col*b*win*.011/(1.+pow(r/(.55+.45*u), 2.6));
+    // aperture diffraction: three hair-thin axes, longer in red than in blue
+    float S = 0.; vec3 L = vec3(0); for (int i=0;i<3;i++){ vec2 a = i==0 ? vec2(0,1) : i==1 ? vec2(.866,.5) : vec2(-.866,.5); float w = p.x*a.y-p.y*a.x, l = abs(dot(p, a)); L += exp(-w*w*2.4)*exp(-l/(u*vec3(5.6,4.8,4.1))); } c += col*b*win*.010*L; }
+  return c; }
+float skTwinkle(float y){ return .05+.45*exp(-abs(y)*9.); }
+/** crisp stars, clustered by nature. dens 1 = clear night */
+vec3 stars(vec3 rd, float dens){ return skStars(rd, skPix(rd), dens, skTwinkle(rd.y)); }
+float sunDisc(vec3 rd, vec3 d, float cosR){ return smoothstep(cosR, cosR+(1.-cosR)*.18, dot(rd,d)); }
+
+// Light that arrives as countless stars too faint to name. glow = mean radiance; the points add up to exactly that, at any resolution or zoom.
+float skGrain(vec3 q, SkPix k){ float px = 2.*uProjInfo.y*uRes.w, lv = log2(PI*.5/(2.2*px)), L = floor(lv), fr = lv-L, s = 0.; vec3 F = skFace(q);
+  for (int o_=0;o_<2;o_++){ float N = exp2(L-float(o_)), w = o_==0 ? fr : 1.-fr; vec2 u = F.xy*N, g = floor(u-.5); float gain = w*sq(PI*.5/N)/k.sr*.70;
+    for (int i=0;i<4;i++){ vec2 c = g+vec2(i&1,i>>1); vec3 h = vec3(pcg3(uvec3(ivec3(c, int(F.z)*31+int(N)))))*U2F; if (any(lessThan(c, vec2(0)))||any(greaterThanEqual(c, vec2(N)))) continue;
+      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.36*pow(max(h.z, .004), -.62)*exp(-dot(p,p)*2.2); } }
+  return s; }
+`;
