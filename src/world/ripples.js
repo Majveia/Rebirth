@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Pass, rt, NEAREST } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
 
-const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: 1.7, b: .0199, visc: .006, damp: .5 }, { dx: .4, c2: 16, b: 7.5, visc: .06, damp: .28 }];
+const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: .6, b: .0045, visc: .005, damp: .45 }, { dx: .4, c2: 14, b: 6, visc: .06, damp: .3 }];
 const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3();
 
 /** merge RIPPLE_U into any material that includes RIPPLE_GLSL */
@@ -58,7 +58,7 @@ export class Ripples {
     const P = F.player; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
     if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, .9, .35 * (1 - h / 3) * Math.min(1, d / 1.8)); return; } // skimming: the air we push
     if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .3, .5 + 1.6 * k, .5 + .5 * k); this.drop(b, 1.1, 1.8 * k); } this.air = 0; this.fall = 0;
-    if (P.state === 'surf' || v > 14) { const k = Math.min(1.25, v / 24); this.stroke(a, b, .24, 1.1 * k * Math.min(1, d / .48), .9, true); this.stroke(a, b, 1.05, 3.2 * k * Math.min(1, d / 2.1)); this.walk = 0; }
+    if (P.state === 'surf' || v > 14) { const k = Math.min(1.25, v / 24); this.stroke(a, b, .24, 1.1 * k * Math.min(1, d / .48), .9, true); this.stroke(a, b, 1.05, 1.4 * k * Math.min(1, d / 2.1)); this.walk = 0; }
     else if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
     else if ((this.beat += dt) > 2.6) { this.beat = 0; this.drop(b, .22, .11); } // standing still, the heart still reaches the water
   }

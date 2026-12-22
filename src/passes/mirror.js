@@ -42,6 +42,7 @@ export class MirrorPass {
   _look() { const L = this.look; swap(G.uSunDir.value, L.sunDir); swap(G.uSunColor.value, L.sunColor); swap(G.uAmbient.value, L.ambient); swap(G.uFogColor.value, L.fogColor); swap(G.uFog.value, L.fog); swap(G.uFogSun.value, L.fogSun); }
   /** cube of the sky the water remembers (prefiltered like tEnv) */
   get sky() { return G.uLifeSky.value > .995 && this.life > .995 ? this.engine.passes.env.pre.texture : this.env.pre.texture; }
+  get sh() { return this.sky === this.env.pre.texture ? this.env.sh.texture : this.engine.passes.env.sh.texture; }
   render() {
     if (!this.enabled) return; const e = this.engine, r = e.renderer, y = G.uWaterY.value, s = this.save, list = this.list, hidden = this.hidden, own = this.sky === this.env.pre.texture, g = 1 / GUARD; list.length = hidden.length = 0;
     const life = G.uLifeOverride.value, env = G.tEnv.value, sh = G.tSH.value, dep = G.tDepth.value; this._look(); G.uLifeOverride.value = Math.max(life, this.life);
