@@ -1,0 +1,104 @@
+// The Ring of Nox: a gate of black porcelain and engraved gold, half sunk, so that its own reflection completes the circle.
+// Seven stations stand above the water and spell REBIRTH clockwise; the five below say AGAIN. Inside runs a real planetary train:
+// 480 teeth in the gate, twelve wheels of 18, a rete of 444. Above it stands still, askew and broken. In the mirror it is whole, and it runs.
+// Modelled at radius 100 (a = metres outwards from it, b = metres towards you) and scaled to R.
+import * as THREE from 'three';
+import { surfaceMesh } from '../core/surface.js';
+import { Solid, profile, ringFrames, cut, breakPlane, ruin, bevel2, offset2, arc2, clamp, lerp, smooth, rng, RAD, PI, TAU, TAG, V } from './geo.js';
+import { glyphSolid, signOf, textGLSL } from './glyphs.js';
+import { kitSurface, Rig } from './surf.js';
+
+const R0 = 100, Na = 480, Np = 18, Ns = Na - 2 * Np, M = 184 / Na, Rc = 92 - Np * M / 2, WHEELS = 12;
+const hollow = (a, b, n = 3) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n * PI / 2; return [lerp(a[0], b[0], 1 - Math.cos(t)), lerp(a[1], b[1], Math.sin(t))]; });
+const bulge = (a, b, n = 3) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n * PI / 2; return [lerp(a[0], b[0], Math.sin(t)), lerp(a[1], b[1], 1 - Math.cos(t))]; });
+const roll = (a0, a1, b, n = 5) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n * PI, r = (a0 - a1) / 2; return [(a0 + a1) / 2 + r * Math.cos(t), b + Math.abs(r) * Math.sin(t)]; });
+const HALF = [[6, 0], [6, 2.9], [6.7, 2.9], [6.7, 3.6], ...hollow([6.2, 3.7], [5.35, 5]), [5.35, 5.35], ...bulge([5.2, 5.4], [4.7, 6.3]), [4.7, 7.05], ...roll(4.6, 3.9, 7.15), [3.9, 6.8], [2.5, 6.8], [2.5, 7.15], [2.1, 7.15], [2.1, 6.5], [-1.3, 6.5], [-1.3, 7.15], [-1.7, 7.15], [-1.7, 6.85], [-2.7, 6.85], ...roll(-2.75, -3.45, 7.0), [-3.5, 6.3], ...roll(-3.75, -4.2, 6.3), [-4.3, 5.4], ...roll(-4.55, -5.0, 5.4), [-5.1, 4.5], ...roll(-5.35, -5.8, 4.5), [-5.9, 4.15], [-6.4, 4.15], [-6.4, 3.7], [-5.0, 3.7], [-5.0, 1.2], [-7.5, 1.0], [-7.5, 0]];
+const SECTION = bevel2([...HALF, ...HALF.slice(1, -1).reverse().map(([a, b]) => [a, -b])], .09, true, 42);
+const PROFILE = profile(SECTION, { aoR: 2.6, tag: (a, b, i, L) => { b = Math.abs(b); return L < .5 ? 0 : a > 2.5 && a < 3.9 && b > 6.7 ? TAG.SCALE : a > -1.3 && a < 2.1 && b > 6.4 && b < 6.6 ? TAG.GLYPH : a < -1.7 && a > -2.7 && b > 6.7 ? TAG.RAIL : a > -5.1 && a < -4.9 && b > 1.2 && b < 3.7 ? TAG.CHANNEL : 0; } });
+
+// where it broke (degrees), and how far each piece has drifted: out, along, forward (m), turns about radial, tangential, axial (degrees)
+const SEAMS = [-9, 14, 37, 44.5, 52, 58.5, 66, 74.5, 93, 122, 151, 189], REST = [189, 217, 246, 274, 301, 328, 351];
+const DRIFT = [[0, 0, 0, 0, 0, 0], [.5, -.3, .4, .8, 0, -.5], [6, 1, 4, 9, -7, -9], [16, -2, -6, -14, 20, 17], [-9, -7, 11, 27, 12, -34], [24, 3, 4, 18, -28, 14], [8.5, -3, -4, -11, 10, -8], [1.3, -.9, 1.2, .8, 2, -1.4], [.35, .2, -.3, 0, .4, .3], [.4, 0, .5, .4, 0, -.2], [0, 0, 0, 0, 0, 0]];
+
+const at = (t, r, z = 0) => new THREE.Matrix4().makeBasis(new THREE.Vector3(Math.sin(t), -Math.cos(t), 0), new THREE.Vector3(Math.cos(t), Math.sin(t), 0), new THREE.Vector3(0, 0, 1)).setPosition(r * Math.cos(t), r * Math.sin(t), z), TURN = new THREE.Matrix4().makeRotationY(PI);
+const gear = (N, m, tip = 1, root = 1.2) => { const r = N * m / 2, half = q => TAU / N / 4 * .95 - .364 * (q - r) / r, out = []; for (let i = 0; i < N; i++) { const c = i * TAU / N; for (const [q, s] of [[r - root * m, -1], [r + tip * m, -1], [r + tip * m, 1], [r - root * m, 1]]) out.push([q * Math.cos(c + s * half(q)), q * Math.sin(c + s * half(q))]); } return out; };
+const circle = (r, n, cx = 0, cy = 0) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos(i / n * TAU), cy + r * Math.sin(i / n * TAU)]);
+
+function parts() { // the small things, made once
+  const tooth = new Solid(TAG.TOOTH).plate([[-1.4, -.4], [1.4, -.4], [1.3, .7], [1.06, 1.8], [.72, 2.7], [.58, 2.85], [-.58, 2.85], [-.72, 2.7], [-1.06, 1.8], [-1.3, .7]], [], -2.5, 2.5, { bevel: .16, back: .16 });
+  const lancet = x => { const w = .49, s = 1.25, r = 1.05; const a = Math.acos((r - w) / r); return [[x - w, .3], [x + w, .3], ...arc2(x + w - r, s, r, 0, a, 3), ...arc2(x - w + r, s, r, PI - a, PI, 3).slice(1)]; };
+  const bay = new Solid(TAG.LEAD).plate([[-2.05, 0], [2.05, 0], [2.05, 2.5], [-2.05, 2.5]], [lancet(-1.361), lancet(0), lancet(1.361)], -.42, -.03, { noBack: true });
+  const w = 2.75, h = 4.5, rho = (w * w + h * h) / (2 * w), th = Math.asin(h / rho), eye = [...arc2(w - rho, 0, rho, -th, th, 18), ...arc2(rho - w, 0, rho, PI - th, PI + th, 18)].filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > .01).slice(0, -1).map(([x, y]) => [x, y + .55]);
+  const plate = new Solid(TAG.FLOOR).plate(eye, [], 5.9, 7.95, { bevel: .2, wall: TAG.TOOTH, noBack: true, pockets: [offset2(eye, .42), offset2(eye, .6).slice().reverse()], depth: .12 });
+  const finial = new Solid(TAG.TOOTH).lathe([[2.3, -.3], [2.3, .5], [1.9, .75], ...hollow([1.9, .8], [1.15, 1.9], 4), [1.15, 2.05], [1.55, 2.2], [1.55, 2.5], [1.05, 2.65], [.78, 5.7], [.66, 6.9], [1.0, 7.1], [1.0, 7.35], [.5, 7.55], [.74, 8.2], [.66, 8.8], [.4, 9.6], [.16, 10.8], [.02, 11.9]], 16, { bevel: .05 });
+  return { tooth, bay, plate, finial };
+}
+const LETTERS = 'REBIRTHAGAIN'; // clockwise from the left waterline (180°), one every 30°
+
+function chunk(i, d0, d1, seams, P, last) {
+  let S = new Solid(TAG.PLAIN, i); const a = Math.floor(d0 / 2.5 - 1.6) * 2.5, b = Math.ceil(d1 / 2.5 + 1.6) * 2.5; S.skin(ringFrames(R0, a * RAD, b * RAD, Math.round((b - a) / 2.5)), PROFILE, { caps: true });
+  for (let k = Math.ceil(a / 2.5); k <= Math.floor(b / 2.5); k++) { const t = k * 2.5; if (Math.abs(t / 30 - Math.round(t / 30)) * 30 > 1) S.add(P.tooth, at(t * RAD, R0 + 6), { part: i }); }
+  for (let k = Math.ceil(a / 2.5); k < Math.floor(b / 2.5); k++) { const t = (k + .5) * 2.5 * RAD, T = new THREE.Vector3(Math.sin(t), -Math.cos(t), 0), I = new THREE.Vector3(-Math.cos(t), -Math.sin(t), 0); for (const s of [1, -1]) S.add(P.bay, new THREE.Matrix4().makeBasis(T, new THREE.Vector3(0, 0, s), I).setPosition(-I.x * 93.6, -I.y * 93.6, s * 1.2), { part: i }); }
+  const p = TAU / Na, half = r => p / 4 * .95 + .364 * (r - 92) / 92, rack = new Solid(TAG.INLAY); for (let k = Math.ceil(a / .75); k <= Math.floor(b / .75); k++) { const c = k * p, q = [[92.52, -1], [92.52, 1], [92 - M, 1], [92 - M, -1]].map(([r, s]) => [r * Math.cos(c + s * half(r)), r * Math.sin(c + s * half(r))]); rack.plate(q, [], -.95, .95); } S.add(rack, null, { part: i });
+  for (let k = Math.ceil(a / 30); k <= Math.floor(b / 30); k++) { const t = k * 30 * RAD, n = ((6 - k) % 12 + 12) % 12, m = at(t, R0), g = P.glyph[n] ||= glyphSolid(signOf(LETTERS[n]), { h: 4.6, depth: .34, bevel: .07, z: 7.93 }); const lift = new THREE.Matrix4().makeTranslation(0, -1.75, 0); for (const f of [m, m.clone().multiply(TURN)]) { S.add(P.plate, f, { part: i }); S.add(g, f.clone().multiply(lift), { part: i }); } S.add(P.finial, at(t, R0 + 6).multiply(new THREE.Matrix4().makeScale(1.15, k % 3 ? 1.3 : 1.75, 1.15)), { part: i }); }
+  const A = seams[i], B = seams[(i + 1) % seams.length]; if (i > 0 || last === 'full') S = cut(S, (x, y, z) => -A.g(x, y, z), A.n.map(x => -x), { e: 1.3 }); if (i < seams.length - 2 || last === 'full') S = cut(S, B.g, B.n, { e: 1.3 }); return S;
+}
+
+const TEXT = 'LOOK DOWN THE DARK WAS ONLY EVER THE SURFACE NOTHING IS OVER BEGIN AGAIN ';
+const DETAIL = /* glsl */`
+vec2 q = vUV/uK; float px = pxOf(q), gold = 0., rel = 0., glow = 1.; bool fr = vOP.z > 0.;
+if (is(T_SCALE)){ float deg = q.x/1.7453293, v = fr ? q.y : 1.4-q.y, k = floor(deg*2.+.5), x = abs(deg*2.-k)*.8727; bool five = mod(k, 10.) < .5; float len = five ? .95 : mod(k, 2.) < .5 ? .8 : .45, w = five ? .06 : .035; gold = ink(max(x-w, v-len), w, px); if (five) gold = max(gold, ink(length(vec2(x, v-1.08))-.13, .13, px)); gold = mix(gold, .10, smoothstep(.3, .9, px)); }
+else if (is(T_GLYPH)){ float v = fr ? 3.4-q.y : q.y, x = fr ? -q.x : q.x, c = floor(x/2.42); float d = min(glyph(vec2((x-(c+.5)*2.42)/.4+2., (v-.5)/.4), TXTAt(int(c)), .36)*.4, abs(v-2.9)-.075), f = smoothstep(.2, .55, px); d = min(d, abs(abs(v-1.7)-1.62)-.02); gold = mix(ink(d, .13, px), TXTAt(int(c)) == 26 ? .0 : .05+.12*hash12(vec2(c, 3.)), f); rel = -.05*smoothstep(.04, -.09, d)*(1.-f); }
+else if (is(T_RAIL)){ float v = q.y-.5, x = mod(q.x, 1.3)-.65, d = min(abs(abs(x)+abs(v)*1.15-.38)-.045, length(vec2(abs(x)-.65, v))-.1); d = min(d, abs(abs(v)-.45)-.02); gold = mix(ink(d, .05, px), .17, smoothstep(.2, .6, px)); }
+else if (is(T_FLOOR)){ vec2 c = q-vec2(0., .55); float r = length(c), a = atan(c.y, c.x), f = 1.-smoothstep(.04, .13, px); rel = .004*sin(r*22.+sin(a*12.)*1.6)*f; s.rough = mix(s.rough, .26, f); gold = ink(abs(r-1.95)-.03, .03, px)*step(abs(c.y), 9.)*0.; }
+else if (is(T_INLAY)){ gold = 1.; float fres = 1.-abs(dot(vN, V)); glow = .05+.42*fres*fres+.5*smoothstep(.7, .95, vBake.z); float rr = length(vOP.xy)/uK, br = vnoise(vec3(rr*11., vOP.z*2., atan(vOP.y, vOP.x)*3.)); s.rough = .19+.13*mix(br, .5, smoothstep(.03, .15, px)); s.albedo = GOLD*(.80+.20*vnoise(vOP*.7)); s.N = turned(s.N, vWP, length(vOP.xy), px*uK, .20); float tk = abs(fract(atan(vOP.y, vOP.x)*70.6620)-.5)*1.20, rw = 85.1-rr; if (rw > .62 && rw < 1.35 && abs(vN.z) > .3){ float e = max(tk-.035, abs(rw-.98)-.2); s.albedo *= 1.-.85*ink(e, .035, px); } }
+else if (is(T_LEAD)){ gold = smoothstep(.8, .95, vBake.z)*.9; glow = .8; }
+else if (is(T_TOOTH)) gold = smoothstep(.8, .95, vBake.z);
+else if (is(T_CHANNEL)){ float l = lifeAt(vWP), f = frontAt(vWP)*uWaveGlow; vec2 b = vec2(q.x/2.18, uTime*.13); float fire = .65+.5*gnoise(b*1.7)+.25*gnoise(b*4.1+vec2(3.,uTime*.2)); float w = q.x/1.4544, cx = (fract(w)-.5)*1.4544, cy = fr ? q.y : 2.5-q.y; cy = fr ? 2.5-q.y : 2.5-cy; vec2 pp = vec2(cx, cy); float who = hash12(vec2(floor(w), fr ? 1. : 2.)), man = min(length((pp-vec2(0., 1.52))*vec2(1., .86))-.17, max(abs(pp.x)-mix(.34, .15, saturate(pp.y/1.45)), pp.y-1.42)); fire *= mix(.55, 1.15, smoothstep(0., 2.3, cy))*(who < .45 ? 1.-.93*ink(man, .3, px) : 1.); s.albedo = vec3(.03); s.emissive += mix(vec3(1., .42, .10), vec3(1., .74, .40), saturate(fire-.4))*fire*(uGlow.x*.35+uGlow.y*1.1*l+uGlow.z*f); }
+if (!is(T_BREAK) && !is(T_INLAY) && !is(T_CHANNEL)){ float j = abs(mod(q.x+(is(T_FLOOR)||is(T_TOOTH)||is(T_LEAD) ? 1e3 : 0.), 4.3633)-2.18165)-.03; if (!is(T_FLOOR) && !is(T_TOOTH) && !is(T_LEAD)){ float g = ink(j, .03, px); s.albedo *= 1.-.8*g; s.ao *= 1.-.6*g; rel -= .03*smoothstep(.05, -.02, j)*(1.-smoothstep(.06, .3, px)); gold *= 1.-g; } }
+vec3 wob = vec3(gnoise(vOP.xy*.23), gnoise(vOP.yz*.23+9.), gnoise(vOP.zx*.23+5.))*.010; s.N = normalize(s.N+wob); if (rel != 0.) s.N = relief(s.N, vWP, rel*uK);
+s.albedo = mix(s.albedo, is(T_INLAY) ? s.albedo : GOLD, gold); s.metal = mix(s.metal, 1., gold); s.rough = mix(s.rough, is(T_INLAY) ? s.rough : .24, gold); if (gold > .5) s.model = M_LIT;
+s.emissive += EMBER*gold*glow*(uGlow.x*.35+uGlow.y*.30*lifeAt(vWP)+uGlow.z*.5*frontAt(vWP)*uWaveGlow);
+`;
+
+/**
+ * makeRing({ R: 100, full: false, seed, glow: [asleep, alive, front], mat }) → { group, centre, radius, inner, update(dt, time, world), solids(world), dispose() }
+ * Stand it with group.position at the water level: the centre lies on the surface. The gate faces +z. radius = its middle line, inner = clear opening.
+ * open(k) forces the state (0 broken … 1 whole and running, null = follow life). onDock(i, position) is called when a piece comes home.
+ */
+export function makeRing({ R = 100, full = false, seed = 3, glow = [.10, 2.4, 7], mat = 'porcelain' } = {}) {
+  const k = R / R0, degs = full ? [...SEAMS, ...REST.slice(1, -1)] : SEAMS, P = parts(), n = full ? degs.length : degs.length - 1; P.glyph = {};
+  const seams = degs.map((deg, i) => { const t = deg * RAD, r = rng(seed * 31 + i * 7 + 1), u = (r() - .5) * .8, w = (r() - .5) * .9, nn = V.norm([-Math.sin(t) + u * Math.cos(t), Math.cos(t) + u * Math.sin(t), w]); return { deg, n: nn, g: breakPlane([R0 * Math.cos(t), R0 * Math.sin(t), 0], nn, { amp: 1.5, size: 6.5, seed: i * 1.7 + seed, jag: .5 }) }; });
+  const all = new Solid(), mids = []; for (let i = 0; i < n; i++) { const d0 = degs[i], d1 = i + 1 < degs.length ? degs[i + 1] : 351, S = chunk(i, d0, d1, seams, P, full ? 'full' : ''); all.add(S); const m = (d0 + d1) / 2 * RAD; mids.push(new THREE.Vector3(R0 * Math.cos(m), R0 * Math.sin(m), 0)); }
+  // crumbs that hang in the gap and hide inside the gate when it is whole
+  const rr = rng(seed + 5), CR = 5, crumb0 = n; for (let c = 0; c < CR; c++) for (let j = 0; j < 5; j++) { const s = .5 + rr() ** 2 * 2.6, a = (40 + c * 7 + rr() * 5) * RAD, b = new Solid(TAG.PLAIN, crumb0 + c).box(s * 1.6, s, s * 1.2, { bevel: 0, at: [0, -s / 2, 0] }), q = ruin(b, { chips: 5, chip: s * .3, e: s * .4, amp: s * .12, size: s, seed: c * 9 + j + 1 }); all.add(q, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rr() * 6, rr() * 6, rr() * 6)).setPosition((R0 + (rr() - .5) * 5) * Math.cos(a), (R0 + (rr() - .5) * 5) * Math.sin(a), (rr() - .5) * 6), { part: crumb0 + c }); }
+  // the running train
+  const iRete = crumb0 + CR, iCage = iRete + 1, iWheel = iCage + 1, rete = new Solid(TAG.INLAY, iRete), cage = new Solid(TAG.INLAY, iCage), wheel = new Solid(TAG.INLAY), rs = Ns * M / 2;
+  rete.plate(gear(Ns, M), [circle(rs - 1.5, 148)], -.7, .7); rete.plate(circle(rs - 3.4, 148), [circle(rs - 4, 148)], -.4, .4, { bevel: .1 });
+  const bead = new Solid(TAG.INLAY).lathe([[.02, -.55], ...arc2(0, 0, .55, -PI / 2 + .6, PI / 2 - .6, 3), [.02, .55]], 6), bar = new Solid(TAG.INLAY).plate([[-.12, -3.6], [.12, -3.6], [.12, -1.2], [-.12, -1.2]], [], -.2, .2); for (let j = 0; j < 72; j++) { rete.add(bar, at(j * 5 * RAD, rs), { part: iRete }); if (j % 2) rete.add(bead, at(j * 5 * RAD, rs - 2.45), { part: iRete }); }
+  const flame = (L, c, w) => { const m = 12, l = [], r = []; for (let j = 0; j <= m; j++) { const t = j / m, x = c * Math.sin(t * PI * .9) * t, y = -t * L, h = w * (1 - t) ** .8 * (.55 + .8 * Math.sin(PI * Math.min(1, t * 1.5 + .12))) + .03; l.push([x - h, y]); r.push([x + h, y]); } return [...l, ...r.reverse()]; }; const star = new Solid(TAG.INLAY).plate(Array.from({ length: 16 }, (_, j) => { const a = j / 16 * TAU, r = j % 4 === 0 ? 1.5 : j % 4 === 2 ? .8 : .36; return [r * Math.cos(a), r * Math.sin(a)]; }), [], -.18, .18, { bevel: .12, back: .12 });
+  for (const [deg, L, c] of [[8, 6, 1.4], [27, 11, -2.2], [51, 5, 1.2], [68, 8, 1.9], [90, 15, 0], [113, 6, -1.5], [131, 10, 2.4], [158, 7, -1.6], [184, 12, 2.6], [207, 5, -1.1], [229, 8, 1.8], [256, 14, -2.8], [281, 6, 1.4], [300, 9, -2], [324, 7, 1.5], [345, 10, 2.1]]) { const m = at(deg * RAD, rs - 3.9); rete.add(new Solid(TAG.INLAY).plate(flame(L, c, .7), [], -.3, .3, { bevel: .16, back: .16 }), m, { part: iRete }); rete.add(star, m.clone().multiply(new THREE.Matrix4().makeTranslation(c * Math.sin(PI * .9), -L - .9, 0)), { part: iRete }); }
+  const spoke = Array.from({ length: 5 }, (_, j) => { const a = j * TAU / 5, g = .16; return [...arc2(0, 0, 2.3, a + g, a + TAU / 5 - g, 6), ...arc2(0, 0, 1.0, a + TAU / 5 - g * 2.2, a + g * 2.2, 3)]; }); wheel.plate(gear(Np, M), [...spoke], -.8, .8, { bevel: .08 }); wheel.lathe([[.62, -1.5], [.62, 1.5], [.4, 1.62], [.02, 1.62]], 12); wheel.lathe([[.02, -1.62], [.4, -1.62], [.62, -1.5]], 12);
+  for (const z of [-1.25, 1.05]) cage.plate(circle(Rc + .32, 144), [circle(Rc - .32, 144)], z, z + .2); for (let j = 0; j < WHEELS; j++) for (const z of [-1.4, 1.0]) cage.plate(circle(.95, 14, Rc * Math.cos(j * PI / 6), Rc * Math.sin(j * PI / 6)), [], z, z + .4, { bevel: .08, back: .08 });
+  all.add(rete); all.add(cage); for (let j = 0; j < WHEELS; j++) all.add(wheel, new THREE.Matrix4().makeTranslation(Rc * Math.cos(j * PI / 6), Rc * Math.sin(j * PI / 6), 0).multiply(new THREE.Matrix4().makeRotationZ((j * 30 + 10) * RAD)), { part: iWheel + j });
+  const wound = (x, y, z) => { if (Math.hypot(x, y) < 92.4) return 0; const d = ((Math.atan2(y, x) / RAD % 360) + 360) % 360; let w = 0; seams.forEach((s, i) => { if (!full && (i === 0 || i === seams.length - 1)) return; const e = Math.abs(((d - s.deg) % 360 + 540) % 360 - 180); if (e < 14) w = Math.max(w, 1 - Math.abs(s.g(x, y, z)) / 8); }); return w; };
+  const geometry = all.geometry({ crease: 40, height: [0, 112], wound }); { const p = geometry.attributes.position.array, u = geometry.attributes.uv.array; for (let i = 0; i < p.length; i++) p[i] *= k; for (let i = 0; i < u.length; i++) u[i] *= k; geometry.computeBoundingSphere(); }
+  const rig = new Rig(iWheel + WHEELS), surf = kitSurface({ name: 'ring', mat, rig, kintsugi: [9 * k, .05 * k, .60, .035], glow, uniforms: { uK: { value: k } }, pars: `uniform float uK;\n${textGLSL('TXT', TEXT)}`, detail: DETAIL });
+  const mesh = surfaceMesh(geometry, surf, { name: 'ring', cull: false }), group = new THREE.Group(); group.add(mesh);
+  const st = Array.from({ length: n + CR }, (_, i) => ({ d: 0, home: false, c: i < n ? mids[i] : new THREE.Vector3(R0 * Math.cos((42 + (i - n) * 7) * RAD), R0 * Math.sin((42 + (i - n) * 7) * RAD), 0), m: i < n ? (DRIFT[i] || [.3, 0, .2, .3, .2, .2]) : [[7, 3, 9, 50, 20, 80], [-7, 0, -5, -70, 40, 30], [19, -4, 6, 30, 80, -50], [2, 4, 13, 90, -30, 60], [11, 2, -9, -40, -60, 20]][i - n], p: i * 1.9 }));
+  const Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), O = new THREE.Vector3(), C = new THREE.Vector3(), W = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), AX = new THREE.Vector3(1, 0, 0), Tn = new THREE.Vector3(), zero = new THREE.Vector3();
+  const tick = t => { const f = t - Math.floor(t); return Math.floor(t) + 1 - Math.exp(-f * 9) * (Math.cos(f * 22) + .35 * Math.sin(f * 22)); };
+  let lag = 0, count = 0, closed = 0, forced = null; const train = (a, tilt, mirror) => { const s = a * TAU / Ns, c = s * Ns / (Ns + Na), e = -c * (Na - Np) / Np, T = Q2.setFromAxisAngle(AX, tilt).clone(); rig.set(iRete, Q.setFromAxisAngle(Z, s).premultiply(T), zero, zero, mirror); rig.set(iCage, Q.setFromAxisAngle(Z, c).premultiply(T), zero, zero, mirror); for (let j = 0; j < WHEELS; j++) { const h = j * PI / 6; C.set(Rc * k * Math.cos(h), Rc * k * Math.sin(h), 0); O.set(Rc * k * Math.cos(h + c), Rc * k * Math.sin(h + c), 0).applyQuaternion(T).sub(C); rig.set(iWheel + j, Q.setFromAxisAngle(Z, e).premultiply(T), C, O, mirror); } };
+  const ring = { group, mesh, surf, rig, radius: R, inner: (rs - 4) * k, get centre() { return group.getWorldPosition(new THREE.Vector3()); }, tris: geometry.index.count / 3, tempo: 1, tilt: 15 * RAD, onDock: null, open(v) { forced = v; if (v !== null) { for (const s of st) s.d = v; closed = v; } return ring; },
+    update(dt, time, world) {
+      rig.begin(); const T = tick(time * ring.tempo); let all1 = 1; st.forEach((s, i) => {
+        const w = X.copy(s.c).multiplyScalar(k).applyMatrix4(mesh.matrixWorld), l = forced ?? (world ? world.lifeAt(w.x, w.z) : 0); s.d = clamp(s.d + clamp((l > .5 ? 1 : l * .3) - s.d, -dt * .4, dt / (2.6 + (i * 1.7) % 2.2))); if (i < n) all1 = Math.min(all1, s.d); if (s.d > .985 !== s.home) { s.home = s.d > .985; if (s.home) ring.onDock?.(i, w); }
+        const e = 1 - smooth(0, 1, s.d ** 1.4), m = s.m, big = Math.min(1, Math.hypot(m[0], m[1], m[2]) / 5), a = Math.atan2(s.c.y, s.c.x), bob = (f, q) => Math.sin(time * f + s.p * q) * big; W.set(Math.cos(a), Math.sin(a), 0); Tn.set(-Math.sin(a), Math.cos(a), 0);
+        Q.setFromAxisAngle(W, (m[3] + 2.2 * bob(.21, 1)) * RAD * e).multiply(Q2.setFromAxisAngle(Tn, (m[4] + 2.6 * bob(.17, 2)) * RAD * e)).multiply(Q2.setFromAxisAngle(Z, (m[5] + 1.8 * bob(.13, 3)) * RAD * e)); O.copy(W).multiplyScalar(m[0] + .7 * bob(.31, 1.3)).addScaledVector(Tn, m[1]).addScaledVector(Z, m[2] + .5 * bob(.23, 2.1)).multiplyScalar(e * k); rig.set(i, Q, C.copy(s.c).multiplyScalar(k), O); });
+      closed = clamp(closed + clamp((all1 > .97 ? 1 : 0) - closed, -dt * .3, dt / 4)); if (forced !== null) closed = forced; if (closed > .98) lag *= Math.exp(-dt * 1.3); else lag = T - count; count = T - lag; train(count, ring.tilt * (1 - smooth(0, 1, closed)), false); train(T, 0, true);
+    },
+    /** what feet, light and reflections see: the standing arms, simplified */
+    solids(world, look = {}) { const S = new Solid(), box = [[6.5, -5], [6.5, 5], [4.5, 7.3], [-3.5, 7.3], [-7, 3.5], [-7, -3.5], [-3.5, -7.3], [4.5, -7.3]], pr = profile(box); for (const [a, b] of full ? [[-9, 351]] : [[-9, 37], [74.5, 189]]) S.skin(ringFrames(R0, a * RAD, b * RAD, Math.ceil((b - a) / 4)), pr, { caps: true }); const g = S.proxy(); g.scale(k, k, k); world.solids.add(mesh, { albedo: [.03, .03, .035], rough: .3, emissive: [.5, .25, .07], ...look }, { proxy: g }); return ring; },
+    dispose() { surf.dispose(); geometry.dispose(); } };
+  ring.update(0, 0, null); return ring;
+}
