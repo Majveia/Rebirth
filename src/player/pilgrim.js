@@ -3,7 +3,8 @@
 //   shatter(k)   0 whole … 1 gone      visible   show or hide everything      lookAt(v | null)   something worth looking at
 import * as THREE from 'three';
 import { G, F } from '../core/globals.js';
-import { Dancer, clamp, mix, ss } from './anim.js';
+import { B } from './skeleton.js';
+import { Dancer, clamp, mix, ss, qrot } from './anim.js';
 import { Body, hero } from './body.js';
 import { Cloak } from './cloak.js';
 import { Halo } from './halo.js';
@@ -23,9 +24,9 @@ export class Pilgrim {
   update(dt, player) {
     const a = this.anim, { k, broken } = this, e = this.env, w = G.uWind.value, world = this.ctx.world, energy = clamp(player.energy ?? 1); a.update(dt, player); const t = a.t, vel = a.vel, gust = w.z * (1.5 + .9 * Math.sin(t * .53 + 1) + .6 * Math.sin(t * 1.31));
     e.wind = [w.x * gust - vel.x, -vel.y, w.y * gust - vel.z]; e.run = [vel.x, vel.y, vel.z]; const gr = world.groundAt(player.pos.x, player.pos.z, player.pos.y + .7); e.floor = Math.max(gr - a.org.y, -9); if (world.normalAt) { world.normalAt(player.pos.x, player.pos.z, nrm, .3, player.pos.y + .7); e.slope = nrm.y > .5 ? [nrm.x, nrm.y, nrm.z] : [0, 1, 0]; }
-    const whole = 1 - ss(0, .35, broken), glow = hero.uGlow.value; this.body.scatter(k, broken, t, a); this.cloak.update(dt, a, e, ss(.80, 1, k) * whole); this.halo.update(dt, a, energy, ss(.78, .95, k) * whole); this.ribbons.update(dt, a, e, 1.5 + (F.world?.story?.rung || 0) * 1.2, ss(.88, 1, k) * whole);
+    const whole = 1 - ss(0, .35, broken), glow = hero.uGlow.value; this.body.scatter(k, broken, t, a); this.cloak.update(dt, a, e, ss(.80, 1, k) * whole); this.halo.update(dt, a, energy, ss(.68, .92, k) * whole); this.ribbons.update(dt, a, e, 1.5 + (F.world?.story?.rung || 0) * 1.2, ss(.88, 1, k) * whole);
     glow.set(mix(.45, 1, energy) * (1 + .5 * a.call + .35 * a.w.surf), a.seam * ss(.84, .92, k) * whole, ss(.60, .85, k), energy); hero.uOrg.value.copy(a.org);
-    const L = this.light, h = hero.uHalo.value; L.pos.set(h.x, h.y, h.z); L.intensity = this.group.visible ? .55 * h.w : 0; if (!this.engine.lights.includes(L)) this.engine.lights.push(L);
+    const L = this.light, h = hero.uHalo.value, b = qrot(a.Q[B.chest], [0, .30, .26]); L.pos.set(h.x + b[0], h.y + b[1], h.z + b[2]); L.intensity = this.group.visible ? .8 * h.w : 0; if (!this.engine.lights.includes(L)) this.engine.lights.push(L);
   }
   present() { // called right before a frame is drawn: what was on screen last becomes "previous", for motion vectors
     this.body.present(this.anim); this.cloak.present(); this.halo.present(this.fresh); this.ribbons.present(); const o = this.shown ||= new THREE.Vector3(); hero.uOrgPrev.value.copy(this.fresh ? this.anim.org : o); o.copy(this.anim.org); this.fresh = false;

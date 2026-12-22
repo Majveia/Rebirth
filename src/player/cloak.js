@@ -7,7 +7,7 @@ import { SIDE, clamp, mix, mix3, ss, qrot } from './anim.js';
 import { hero, dataTex, HERO, VPARS } from './body.js';
 
 const { sin, cos, sqrt, hypot, min, max, ceil, PI } = Math, TAU = PI * 2, C = 16, R = 36, H = C * R, N = H * 2, SP = 17, YS = .60; // two halves of C columns × R rows, sewn together down to row SP
-const PHI = [[-112, 0], [0, 80]], LEN = [t => 1.04 + .34 * ss(0, .72, t) - .13 * ss(.76, 1, t), t => .79 + .20 * ss(0, .26, t) * (1 - ss(.3, 1, t)) - .10 * ss(.3, 1, t)], FULL = [1.48, 1.30]; // it hangs from the crescent at the back, wraps the left shoulder, leaves the right arm free. a long tail left, a short one right
+const PHI = [[-112, 0], [0, 80]], LEN = [t => 1.04 + .34 * ss(0, .66, t) - .09 * ss(.74, 1, t), t => 1.17 - .15 * ss(0, .4, t) - .25 * ss(.35, 1, t)], FULL = [1.48, 1.30]; // it hangs from the crescent at the back, wraps the left shoulder, leaves the right arm free. the hem sweeps from a long tail on the left up to the right hip
 const downOf = (h, t, r) => r <= SP ? r * YS / SP : YS + (LEN[h](t) - YS) * (r - SP) / (R - 1 - SP);
 const id = (h, c, r) => (h * R + r) * C + c, W0 = [0, 0], width = (h, y) => W0[h] + (FULL[h] - W0[h]) * y / 1.2;
 const ANCHOR = []; for (let h = 0; h < 2; h++) for (let c = 0; c < C; c++) { const p = mantleAt(LAM[2], mix(PHI[h][0], PHI[h][1], c / (C - 1)) * PI / 180, .86); p[1] -= .006; ANCHOR.push({ p, w: ss(.06, .20, Math.abs(p[0])) * .85, b: p[0] >= 0 ? B.clavR : B.clavL }); if (c) { const q = ANCHOR[ANCHOR.length - 2].p; W0[h] += hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); } }
@@ -28,7 +28,7 @@ const BELL = new Float64Array(N * 3); for (let h = 0; h < 2; h++) for (let c = 0
 // ---- what the cloth touches: capsules [bone, point] → [bone, point], radii, rows, half (-1 both)
 const CAPS = []; { const cap = (a, p, b, q, ra, rb, r0, r1, h = -1, k = .4) => CAPS.push({ a, p, b, q, ra: ra + .013, rb: rb + .013, r0, r1, h, k });
   for (const x of [-.052, .052]) cap(B.spine, [x, 1.03, .010], B.chest, [x, 1.40, .008], .092, .100, 2, 18); cap(B.chest, [-.150, 1.452, .016], B.chest, [.150, 1.452, .016], .060, .060, 1, 6); cap(B.pelvis, [-.066, .945, .030], B.pelvis, [.066, .945, .030], .108, .108, 9, 24); cap(B.head, [0, 1.735, .004], B.head, [0, 1.765, .016], .095, .095, 1, 9);
-  SIDE.forEach((S, i) => { const m = v => [v[0] * S.s, v[1], v[2]], e = [.359, 1.250, .014], w = [.502, 1.042, -.019]; cap(S.thigh, m([.090, .93, .006]), S.thigh, m([.096, .53, -.004]), .088, .064, 11, R - 1, -1, 1.6); cap(S.shin, m([.096, .52, .004]), S.shin, m([.096, .13, .016]), .064, .048, 17, R - 1, -1, 1.6); cap(S.arm, m([.172, 1.455, .014]), S.arm, m(e), .050, .040, 2, 24, 1 - i); cap(S.fore, m(e), S.hand, m([.545, .972, -.028]), .040, .034, 7, 32, 1 - i); });
+  SIDE.forEach((S, i) => { const m = v => [v[0] * S.s, v[1], v[2]], e = [.359, 1.250, .014], w = [.502, 1.042, -.019]; cap(S.thigh, m([.090, .93, .006]), S.thigh, m([.096, .53, -.004]), .088, .064, 11, R - 1, -1, 1.6); cap(S.shin, m([.096, .52, .004]), S.shin, m([.096, .13, .016]), .064, .048, 17, R - 1, -1, 1.6); cap(S.arm, m([.172, 1.455, .014]), S.arm, m(e), .060, .052, 2, 24, 1 - i); cap(S.fore, m(e), S.hand, m([.545, .972, -.028]), .052, .046, 7, 32, 1 - i); });
 }
 
 const unit = v => { const l = 1 / (hypot(...v) || 1); return v.map(c => c * l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -56,14 +56,14 @@ float trim(vec4 f, vec3 e, float a){ float s = min(e.x, e.z), w = max(.0070, a*.
 void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uReveal*1.12-f.w-(vnoise(f.xy*26.)*.6+vnoise(f.xy*71.)*.4)*.10; if (q < 0.) discard; s.emissive += FIRE*exp(-q*26.)*5.; }
 `;
 const OUTER = /* glsl */`
-  float px = pxAt(vWP), a = clamp(max(fwidth(vF.x), fwidth(vF.y)), px*.7, px*3.); float m = trim(vF, vD, a);
+  float px = pxAt(vWP), a = clamp(max(fwidth(vF.x), fwidth(vF.y)), px*.7, px*1.7); float m = trim(vF, vD, a);
   vec2 q = vF.xy+vec2(0., .07); float r = length(q), an = atan(q.x, q.y), t = 0., fine = saturate(1.5-px/.0009);
   t = max(hairline(abs(r-.34), .0010, a), hairline(abs(r-.362), .0006, a)); t = max(t, max(hairline(abs(r-.60), .0010, a), hairline(abs(r-.90), .0010, a))); t = max(t, max(hairline(abs(r-.925), .0006, a), hairline(abs(r-1.24), .0010, a)));
   float k1 = 28.65, k2 = 5.73; t = max(t, step(.34, r)*step(r, .362)*hairline(abs(fract(an*k1+.5)-.5)/k1*r, .0006, a)); t = max(t, step(.60, r)*step(r, .90)*hairline(abs(fract(an*k2+.5)-.5)/k2*r, .0006, a)*.5*fine);
   vec3 W[5]; W[0] = vec3(.34, -.62, .012); W[1] = vec3(.60, .30, .019); W[2] = vec3(.60, -.95, .010); W[3] = vec3(.90, -.34, .026); W[4] = vec3(1.24, .12, .014);
   for (int i = 0; i < 5; i++){ float d = distance(q, W[i].x*vec2(sin(W[i].y), cos(W[i].y))), z = W[i].z; t = mix(t, 0., 1.-smoothstep(z*1.9, z*1.9+a, d)); t = max(t, max(1.-smoothstep(z-a*.5, z+a*.5, d), hairline(abs(d-z*1.9), .0008, a))); }
   t *= 1.-.68*saturate((px-.0020)/.0050); float tw = sin((vF.x+vF.y)*2900.)*sin((vF.x-vF.y)*2900.*.5+1.);
-  s.albedo = vec3(.0050, .0070, .0175)*(1.+.5*tw*fine); s.rough = .66; s.model = M_CLOTH; s.param = .30; s.emissive += rimLight(vWP, s.N, V, 9., .28, .9);
+  s.albedo = vec3(.0050, .0070, .0175)*(1.+.5*tw*fine); s.rough = .66; s.model = M_CLOTH; s.param = .30; s.emissive += rimLight(vWP, s.N, V, 9., .15, .85*smoothstep(.02, .50, vF.y)); m *= mix(1., saturate(.0080/px), .6);
   gild(s, max(m, t*.80), s.N, .36+.10*sin(an*r*3000.)*fine); s.emissive += mix(FIRE, LIGHT, .4)*uGlow.x*max(m*.34, t*.10)*(1.+.8*max(uGlow.y-1., 0.));
   unfurl(vF, s);
 `;
@@ -81,7 +81,7 @@ vec3 cosmos(vec3 rel, vec3 rd){ float p0, p1, p2; vec3 d = normalize(layer(rel, 
   return c + starfield(d, 34., 1., p0, .85)*1.2 + starfield(d1, 58., 2., p1, .7)*.8 + starfield(d2, 26., 3., p2, .5)*1.5 + starfield(d, 120., 4., p0, .55)*.35; }
 `;
 const INNER = /* glsl */`
-  float px = pxAt(vWP), a = clamp(max(fwidth(vF.x), fwidth(vF.y)), px*.7, px*3.), m = trim(vF, vD, a); s.model = M_UNLIT; s.albedo = vec3(0); s.emissive = mix(cosmos(vWP-uOrg, normalize(vWP-uCam))*(.55+.35*uGlow.w+.8*max(uGlow.y-1., 0.)), mix(FIRE, LIGHT, .4)*uGlow.x*.55, m);
+  float px = pxAt(vWP), a = clamp(max(fwidth(vF.x), fwidth(vF.y)), px*.7, px*1.7), m = trim(vF, vD, a); s.model = M_UNLIT; s.albedo = vec3(0); s.emissive = mix(cosmos(vWP-uOrg, normalize(vWP-uCam))*(.55+.35*uGlow.w+.8*max(uGlow.y-1., 0.)), mix(FIRE, LIGHT, .4)*uGlow.x*.55, m);
   unfurl(vF, s);
 `;
 
@@ -102,13 +102,13 @@ export class Cloak {
   normals() { const { x, n } = this; for (let h = 0; h < 2; h++) for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const i = id(h, c, r) * 3, a = id(h, max(c - 1, 0), r) * 3, b = id(h, min(c + 1, C - 1), r) * 3, d = id(h, c, max(r - 1, 0)) * 3, e = id(h, c, min(r + 1, R - 1)) * 3, ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], vx = x[e] - x[d], vy = x[e + 1] - x[d + 1], vz = x[e + 2] - x[d + 2], X = vy * uz - vz * uy, Y = vz * ux - vx * uz, Z = vx * uy - vy * ux, l = 1 / (hypot(X, Y, Z) + 1e-12); n[i] = X * l; n[i + 1] = Y * l; n[i + 2] = Z * l; } }
   /** the shape the cloth would like to take: a fluted bell at rest, a banner in the wind, wings in a glide. the physics only has to fall around it */
   aim(a, wind, raw, still, grow) {
-    const { T, G, A1, down, far, wv } = this, wing = a.wing, dive = a.w.dive, F = stream(a, wind, .10, .55, clamp(.74 * wing + .85 * dive)), { S, R: X, U, bs, bc } = F, be = still * (1 - wing), fl = (1 - still) * (1 - wing), gust = min(1, raw / 8), frac = .47 - .17 * dive;
+    const { T, G, A1, down, far, wv } = this, wing = a.wing, dive = a.w.dive, F = stream(a, wind, .10, .55, clamp(.74 * wing + .85 * dive)), { S, R: X, U, bs, bc } = F, be = still * (1 - wing), fl = (1 - still) * (1 - wing), gust = min(1, raw / 8), frac = .52 - .20 * dive;
     for (let h = 0; h < 2; h++) {
       const s = h ? 1 : -1, m = (h ? C : C - 1) * 3, M = [A1[m], A1[m + 1], A1[m + 2]], o = (h ? 2 * C - 1 : 0) * 3, O = [A1[o], A1[o + 1], A1[o + 2]], arm = SIDE[1 - h], E = a.P[arm.fore], D = a.P[arm.hand], l1 = hypot(E[0] - O[0], E[1] - O[1], E[2] - O[2]), l2 = l1 + hypot(D[0] - E[0], D[1] - E[1], D[2] - E[2]);
       for (let c = 0; c < C; c++) { const q = (h * C + c) * 3, t = h ? c / (C - 1) : 1 - c / (C - 1), P = [A1[q] - M[0], A1[q + 1] - M[1], A1[q + 2] - M[2]], pS = P[0] * S[0] + P[1] * S[1] + P[2] * S[2], pR = P[0] * X[0] + P[1] * X[1] + P[2] * X[2], pU = P[0] * U[0] + P[1] * U[1] + P[2] * U[2], cf = cos(TAU * (h ? 2.5 : 3) * t), cw = cos(TAU * 2.5 * t), tt = t ** 2.2, arch = sin(PI * t);
         for (let r = 1; r < R; r++) { const i = id(h, c, r), j = i * 3, y = down[i] * grow, u = far[i]; let tx = 0, ty = 0, tz = 0, k;
           if (be > 1e-3) { const bx = BELL[j] * grow, bz = BELL[j + 2] * grow; tx = (A1[q] + bx * bc + bz * bs) * be; ty = (A1[q + 1] + BELL[j + 1] * grow) * be; tz = (A1[q + 2] - bx * bs + bz * bc) * be; }
-          if (fl > 1e-3) { k = ss(0, .6, y); const p = y * .975 + pS, e = mix(pR, u * frac, k), n = mix(pU, .03, k) + .060 * ss(.08, 1, y) * (cf - 1) - .40 * tt * ss(0, .9, y) + ss(.15, 1.2, y) * gust * (.075 * sin(wv - 5.6 * y + u * 1.2) + .022 * sin(wv * 1.7 - 11 * y - u * 2.3 + 1)); tx += (M[0] + S[0] * p + X[0] * e + U[0] * n) * fl; ty += (M[1] + S[1] * p + X[1] * e + U[1] * n) * fl; tz += (M[2] + S[2] * p + X[2] * e + U[2] * n) * fl; }
+          if (fl > 1e-3) { k = ss(0, .6, y); const p = y * .975 + pS, e = mix(pR, u * frac, k), n = mix(pU, .03, k) + .060 * ss(.08, 1, y) * (cf - 1) - .26 * tt * ss(.1, 1.2, y) + ss(.15, 1.2, y) * gust * (.075 * sin(wv - 5.6 * y + u * 1.2) + .022 * sin(wv * 1.7 - 11 * y - u * 2.3 + 1)); tx += (M[0] + S[0] * p + X[0] * e + U[0] * n) * fl; ty += (M[1] + S[1] * p + X[1] * e + U[1] * n) * fl; tz += (M[2] + S[2] * p + X[2] * e + U[2] * n) * fl; }
           if (wing > 1e-3) { k = max(y - l2, 0); const n = .035 * ss(0, .3, y) * (1 - t) + .075 * arch * ss(0, .5, y) + .024 * (cw - 1) * ss(.15, 1, y) * (1 - t * .6) + .045 * ss(.35, 1.25, y) * gust * sin(wv * 1.2 - 6 * y + u * 2); const w = (b, z) => mix(M[b] + S[b] * y * .985, y < l1 ? mix(O[b], E[b], y / l1) : y < l2 ? mix(E[b], D[b], (y - l1) / (l2 - l1)) : D[b] + S[b] * k + X[b] * s * .14 * k, t) + U[b] * n; tx += w(0) * wing; ty += w(1) * wing; tz += w(2) * wing; }
           T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; G[i] = ss(0, .25, y) * (.0048 * be + .0065 * fl + .018 * wing); } } }
     this.damp = .7 + 10 * be + 3 * fl; return F.back;

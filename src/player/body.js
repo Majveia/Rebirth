@@ -48,7 +48,7 @@ const FRAG = /* glsl */`
   s.albedo = mix(vec3(.0095, .0100, .0128), vec3(.010, .015, .032), smoothstep(.5, .9, n1)); s.rough = .15+.05*n2; s.model = M_CLEARCOAT; s.param = .20; s.param2 = -.168+.036*smoothstep(.45, .85, n1); /* −.176 = no film at all: black stays black */ s.ao = vL.z;
   float fine = saturate(1.5-px/.0007); if (fine > 0. && !wall){ vec3 c = p*640., h = hash33(c); s.albedo += vec3(.34, .22, .09)*step(.986, h.x)*(1.-smoothstep(.16, .40, length(fract(c)-.5)))*fine*(.35+.65*h.y); }
   if (wall){ s.albedo = vec3(.040, .032, .029); s.rough = .85; s.model = M_LIT; }
-  s.emissive += rimLight(vWP, s.N, V, 60., 1., 1.9);
+  s.emissive += rimLight(vWP, s.N, V, 60., 1., 2.4);
   // kintsugi: light travels out from the heart
   float pu = exp(-sq((vM.y*1.6-fract(uTime*.21)*3.6)*3.)), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995);
   gild(s, g, normalize(s.N + up*.95*saturate(d/w)*saturate(1.6-px/.0012)), .24); s.emissive += (FIRE*uGlow.x*(.34+1.7*pu+1.2*max(uGlow.y-1., 0.)) + LIGHT*front*7.)*g;
