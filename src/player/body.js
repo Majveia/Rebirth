@@ -18,8 +18,8 @@ float pxAt(vec3 p){ return max(distance(uCam, p), .05)*uProjInfo.y*2.*uRes.w; } 
 // gold laid over a surface by coverage g. no dithering: thin lines fade instead of breaking up
 void gild(inout Surface s, float g, vec3 N, float rough){ if (g < .004) return; if (g > .5){ s.model = M_LIT; s.N = N; } s.albedo = mix(s.albedo, GOLD, g); s.metal = g; s.rough = mix(s.rough, rough, g); }
 float hairline(float d, float hw, float a){ float w = max(hw, a*.55); return (1.-smoothstep(w-a*.45, w+a*.55, d))*min(1., hw/(a*.32)); }
-vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), f = pow5(1.-saturate(dot(N, V)));
-  return vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + vec3(.42, .60, 1.)*f*.16/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark
+vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), e = 1.-saturate(dot(N, V)), f = pow5(e);
+  return vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + vec3(.42, .60, 1.)*pow(e, mix(5., 2.3, saturate(pxAt(P)/.008)))*saturate(.55+.45*N.y)*.36/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark, a pixel wide at any distance
 `;
 const SKIN = /* glsl */`${VPARS}
 uniform highp sampler2D tBones, tShards; uniform float uApart;
@@ -40,6 +40,7 @@ const FRAG = /* glsl */`
   float px = pxAt(vWP); vec3 p = vB; bool wall = vM.z > .9;
   float d = vL.x*.05, hw = vL.y*.01, big = step(.00112, hw), fill = smoothstep(0., .06, uGlow.z*1.1-vM.y);
   float w = max(hw*mix(.25, 1., fill), px*.52*big), g = hw < 1e-5 || fill < .01 ? 0. : (1.-smoothstep(w-px*.35, w+px*.5, d))*mix(saturate(hw/(px*.55)), 1., big);
+  g *= 1.-.55*saturate((px-.0030)/.0045); // from afar only the spine is left
   float keel = step(.012, p.z)*step(1.555, p.y)*(1.-smoothstep(max(.0012, px*.5)-px*.35, max(.0012, px*.5)+px*.5, abs(p.x)))*fill; if (keel > g){ g = keel; d = abs(p.x); w = .0012; }
   vec3 q1 = dFdx(vWP), q2 = dFdy(vWP), r1 = cross(q2, s.N), r2 = cross(s.N, q1); float dt = dot(q1, r1); vec3 up = (dFdx(d)*r1+dFdy(d)*r2)*sign(dt)/max(abs(dt), 1e-12);
   // black glaze over a breath of blue, with gold dust deep in it
