@@ -41,7 +41,7 @@ ${SKY(sky)}
 ${extra || 'vec3 waterExtra(vec3 P, vec3 N, vec3 V, float dist, float F){ return vec3(0); }'}
 // colour, how little the past can be trusted, screen motion, depth along the view
 void put(vec3 c, float react, vec2 vel, float z){ float n = uProjInfo.z, f = uProjInfo.w; o = vec4(max(c, vec3(0)), react); oVel = vec4(vel, 0., 6.); oLin = vec4(z); gl_FragDepth = z > 9e4 ? 1. : min((f-n*f/z)/(f-n), .9999999); }
-vec3 memory(vec3 d, float lod){ return textureLod(tEnvM, d, lod).rgb; }  // blurred light of the remembered sky
+uniform float uMem; vec3 memory(vec3 d, float lod){ return textureLod(tEnvM, d, lod).rgb*uMem; }  // blurred light of the remembered sky
 vec3 skyR(vec3 d, float k){ rRes = vec4(uRes.xy, uRes.zw*k); vec3 c = skyColor(d, uMirrorLife, 1.); return k > 26. ? mix(c, memory(d, 1.5), smoothstep(26., 70., k)) : c; }
 vec3 veilColor(vec3 rd){ return memory(normalize(vec3(rd.x, .10, rd.z)), 2.6)*uFogColor; }
 
