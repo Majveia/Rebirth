@@ -42,7 +42,7 @@ export class Player {
   }
   reset(yaw) {
     Object.assign(this, { acc: 0, sYaw: yaw, sPitch: 0, sRoll: 0, leanV: 0, turn: 0, climb: 0, lift: 0, state: 'idle', stateTime: 0, grounded: true, surfing: false, deep: false, kind: 'land', speed: 0, rel: 0, flow: 0, wing: 0, tuck: 0, carve: 0, skim: 0, height: 0, stride: 0, curve: 0, charge: 0, boost: 0, perfect: 0, free: false,
-      tAir: 0, tJump: -1, tCoyote: -1, tHeavy: 9, tKick: 0, tFlap: 0, tLeap: 0, tLand: 0, tCall: 0, tWall: 0, tFloat: 0, tQuiet: 0, stroke: 0, strokeA: 0, cut: false, fresh: false, ran: 0, vault: null, wall: null, rail: null, saved: null, stuck: 0, hops: 0, tSafe: 0, tRail: 0, tSail: 0, tOpen: 0, sink: 0, next: null, wasSkim: false, plunge: false, ribbon: 0, onRoad: false, heave: 0, hem: 0, veer: 0, veerTo: 0, side: 0, tLook: 0, tBump: 0 }); this.normal?.set(0, 1, 0); this.air?.set(0, 0, 0); this.carry?.set(0, 0, 0);
+      tAir: 0, tJump: -1, tCoyote: -1, tHeavy: 9, tKick: 0, tFlap: 0, tLeap: 0, tLand: 0, tCall: 0, tWall: 0, tFloat: 0, tQuiet: 0, stroke: 0, strokeA: 0, cut: false, fresh: false, ran: 0, vault: null, wall: null, rail: null, saved: null, stuck: 0, hops: 0, tSafe: 0, tRail: -9, tSail: 0, tOpen: 0, sink: 0, next: null, wasSkim: false, plunge: false, ribbon: 0, onRoad: false, heave: 0, hem: 0, veer: 0, veerTo: 0, side: 0, tLook: 0, tBump: 0 }); this.normal?.set(0, 1, 0); this.air?.set(0, 0, 0); this.carry?.set(0, 0, 0);
   }
   spawn(p, yaw = 0) {
     const w = this.world; this.reset(yaw); this.p.set(...p); const air = p[1] > 0 && w.realm?.spawnAir; if (!air) this.p.y = max(p[1], w.groundAt(p[0], p[2], p[1] + 3)); this.grounded = !air; if (this.p.y < -9e3) this.p.y = p[1]; this.v.set(0, 0, 0); this.safe.copy(this.p); this.exit.copy(this.p); this.out.set(0, 0, 0); this.snapshot(); this.publish(1);
@@ -95,7 +95,7 @@ export class Player {
   // ------------------------------------------------------------------ one step
   step(h) {
     for (const k of ['tJump', 'tCoyote', 'tKick', 'tFlap', 'tLeap', 'tLand', 'tCall', 'tWall', 'tFloat', 'tQuiet', 'tRail', 'tSail', 'tOpen', 'tBump']) this[k] -= h; this.lift *= exp(-13 * h); this.perfect *= exp(-1.6 * h); if (this.tWall <= 0) this.wall = null;
-    if (this.saved) this.rise(h); else { if (this.rail) this.grind(h); else if (this.grounded) this.onGround(h); else this.inAir(h); if (!this.rail && !this.saved) { this.walls(h); this.catchRail(); } }
+    if (this.saved) this.rise(h); else { if (this.rail) this.grind(h); else if (this.grounded) this.onGround(h); else this.inAir(h); if (!this.rail && !this.saved) { this.walls(h); this.catchRail(h); } }
     this.keep(h); this.shape(h);
   }
   /** point the velocity along the ground */
@@ -161,7 +161,8 @@ export class Player {
     if (this.tSail > .4 && (I.jump || this.plunge)) this.tSail = 0; const heavy = this.plunge ? 1 : I.heavy && !I.jump ? .3 * ramp(1, -9, v.y) : 0, open = this.tSail > 0 || I.jump && !this.plunge && this.stroke <= 0 && (this.wing > .3 || v.y < 3.4 && this.tAir > .12); this.wing += ((open ? 1 : 0) - this.wing) * ease(open ? 7 : 11, h); this.tuck += (heavy - this.tuck) * ease(8, h);
     A.copy(v); this.drop(A, h); const k = ramp(0, 1, this.wing); if (k > .002) { B.copy(v); this.soar(B, h); v.lerpVectors(A, B, k); } else { v.copy(A); this.climb = 0; this.turn = 0; this.leanTo(0, 7, h); }
     if (this.stroke > 0) { v.y += this.strokeA * h; this.stroke -= h; } this.dodge(h, v.length()); if (this.veer) rot(v, UP, this.veer * h);
-    const U = this.world.live?.updraft?.(p), lift = mix(.4, 1, this.wing) * (1 - .75 * this.tuck), r = ease(3, h), a = this.air; a.x += ((U?.x || 0) * lift - a.x) * r; a.y += ((typeof U === 'number' ? U : U?.y || 0) * lift - a.y) * r; a.z += ((U?.z || 0) * lift - a.z) * r;
+    // rising air also draws you to its heart, so any circle finds the middle
+    const live = this.world.live, U = live?.updraft?.(p), lift = mix(.4, 1, this.wing) * (1 - .75 * this.tuck), r = ease(3, h), a = this.air; if (typeof U === 'number' && U > .5) { const at = (x, z) => live.updraft(Q.set(p.x + x, p.y, p.z + z)), gx = at(4, 0) - at(-4, 0), gz = at(0, 4) - at(0, -4), k = min(1.1, 4.5 / max(hypot(gx, gz), .1)) * r; a.x += gx * k; a.z += gz * k; } a.x += ((U?.x || 0) * lift - a.x) * r; a.y += ((typeof U === 'number' ? U : U?.y || 0) * lift - a.y) * r; a.z += ((U?.z || 0) * lift - a.z) * r;
     p.x += (v.x + a.x) * h; p.y += (v.y + a.y) * h; p.z += (v.z + a.z) * h; const g = this.ground; g.sink = 0; g.at(p.x, p.z, p.y); this.kind = g.kind;
     if (p.y <= g.y + .015 && (v.y + a.y <= .5 || v.dot(g.normal) < 0) && g.kind !== 'void') this.touchdown(g); else if (p.y < this.floor()) this.fallen();
   }
@@ -174,7 +175,7 @@ export class Player {
   /** flying: you go where you look. Down buys speed, up spends it; a wing never lets you hit the ground by accident */
   soar(v, h) {
     const { I, p, world: w } = this, T = TUNE; let V = max(v.length(), 2), hs = hypot(v.x, v.z), yaw = hs > .6 ? atan2(-v.x, -v.z) : this.sYaw, a = asin(clamp(v.y / V, -1, 1));
-    const e = wrap((I.m > .1 ? I.yaw : I.cam) - yaw), pull = I.m > .1 ? max(0, -cos(e)) * I.m : 0, bank = clamp((pull > 0 ? sin(e) : clamp(e * 1.5, -1, 1)) - this.turn * .28, -1, 1) * (I.m > .1 ? I.m : .9); // stick back flares, it does not turn round
+    const e = wrap((I.m > .1 ? I.yaw : I.cam) - yaw), pull = I.m > .1 ? max(0, -cos(e)) * I.m : 0, bank = clamp((pull > 0 ? sin(e) : clamp(e * 1.5, -1.35, 1.35)) - this.turn * .24, -1, 1) * (I.m > .1 ? I.m : .9); // stick back flares, it does not turn round
     this.leanTo(bank * T.wingBank, 9, h); this.turn = 19 * tan(this.sRoll) / (9 + .55 * V); yaw += this.turn * h;
     const look = sign(I.look) * max(0, abs(I.look) - .05), can = this.free ? 1 : ramp(8, 19, V); let aim = T.trim + look * 1.35 + pull * .9; if (aim > T.trim) aim = mix(T.trim, aim, can);
     if (!this.free) { const slow = T.cruiseAir - V; if (slow > 0) aim = min(aim, T.trim - slow * mix(.012, .055, ramp(5, 16, this.height))); } aim = clamp(aim, -1.25, this.free ? 1.15 : .95); // high and slow: the nose drops until the wing sings
@@ -223,10 +224,10 @@ export class Player {
   }
   kick() { const { v, wallN: n } = this, d = v.x * n.x + v.z * n.z; this.tJump = -1; v.x += n.x * (8 - d); v.z += n.z * (8 - d); v.y = 10.4; this.wall = null; this.tWall = 0; this.ran = 0; this.cut = true; this.tLeap = .34; this.say('wall'); }
   /** polylines the realm calls rails: fall near one with some speed and you are on it */
-  rails() { const R = this.world.live?.rails; if (!R || R === this._src) return this._rails; this._src = R; return this._rails = R.map(r => { const q = r.points || r, L = [0]; for (let i = 1; i < q.length; i++) L.push(L[i - 1] + q[i].distanceTo(q[i - 1])); return { q, L, len: L.at(-1), box: new THREE.Box3().setFromPoints(q).expandByScalar(1.2) }; }); }
-  catchRail() {
+  rails() { const R = this.world.live?.rails; if (!R || R === this._src) return this._rails; this._src = R; return this._rails = R.map(r => { const q = r.points || r, L = [0]; for (let i = 1; i < q.length; i++) L.push(L[i - 1] + q[i].distanceTo(q[i - 1])); return { q, L, len: L.at(-1), box: new THREE.Box3().setFromPoints(q).expandByScalar(3.2) }; }); }
+  catchRail(h) {
     if (!this.world.live?.rails || this.tKick > .6 || this.grounded && this.kind !== 'solid' && this.rel < 5) return; const { p, v } = this; if (v.y > 2.5 || hypot(v.x, v.z) < 4 || this.tRail > 0) return;
-    for (const r of this.rails()) { if (!r.box.containsPoint(p)) continue; for (let i = 0; i < r.q.length - 1; i++) { const a = r.q[i], b = r.q[i + 1], l = r.L[i + 1] - r.L[i]; Q.subVectors(b, a).multiplyScalar(1 / l); const t = clamp((p.x - a.x) * Q.x + (p.y - a.y) * Q.y + (p.z - a.z) * Q.z, 0, l), dx = p.x - a.x - Q.x * t, dy = p.y - a.y - Q.y * t, dz = p.z - a.z - Q.z * t, al = v.dot(Q) / v.length(); if (hypot(dx, dz) < .95 && dy > -.7 && dy < 1 && abs(al) > .45) { this.rail = { r, s: r.L[i] + t, dir: sign(al), i }; this.lift += dy; this.boost = 0; v.copy(Q).multiplyScalar(sign(al) * max(v.length() * .97, 12)); this.grounded = true; this.surfing = true; this.kind = 'solid'; this.say('rail'); return; } } }
+    for (const r of this.rails()) { if (!r.box.containsPoint(p)) continue; for (let i = 0; i < r.q.length - 1; i++) { const a = r.q[i], b = r.q[i + 1], l = r.L[i + 1] - r.L[i]; Q.subVectors(b, a).multiplyScalar(1 / l); const t = clamp((p.x - a.x) * Q.x + (p.y - a.y) * Q.y + (p.z - a.z) * Q.z, 0, l), dx = p.x - a.x - Q.x * t, dy = p.y - a.y - Q.y * t, dz = p.z - a.z - Q.z * t, al = v.dot(Q) / v.length(); if (hypot(dx, dz) < .95 && dy > -.7 && dy < 1 && abs(al) > .45) { this.rail = { r, s: r.L[i] + t, dir: sign(al), i }; this.lift += dy; this.boost = 0; v.copy(Q).multiplyScalar(sign(al) * max(v.length() * .97, 12)); this.grounded = true; this.surfing = true; this.kind = 'solid'; this.say('rail'); return; } const far = hypot(dx, dy, dz); if (!this.grounded && this.tRail < -.6 && far < 3.2 && dy > -1.6 && abs(al) > .8) { const s = sign(al) * v.length(), k = ease(5, h), m = min(1, 7 * h / far); v.x += (Q.x * s - v.x) * k; v.y += (Q.y * s - v.y) * k; v.z += (Q.z * s - v.z) * k; p.x -= dx * m; p.y -= dy * m; p.z -= dz * m; return; } } }
   }
   grind(h) {
     const R = this.rail, { v, p, I } = this, { q, L, len } = R.r; let u = v.length(); this.wing *= exp(-9 * h); u += (-v.y / max(u, .1) * TUNE.pull * (v.y < 0 ? 1 : .55) - drag(u) + (u < 20 ? (20 - u) * .9 + 1 : 0)) * h; R.s += u * h * R.dir; if (this.tJump > 0) { this.off(); return this.jump(); }
@@ -237,16 +238,22 @@ export class Player {
 
   // ------------------------------------------------------------------ never lost, never stuck
   floor() { const w = this.world, r = w.realm; return r?.voidY ?? (w.terrain || r?.walkWater ? -1e9 : this.safe.y - 42); }
-  fallen() { this.saved = { t: 0, x: this.exit.x + this.out.x * 7, z: this.exit.z + this.out.z * 7, top: this.safe.y + 11, home: false }; this.wing = 1; this.say('updraft'); }
+  fallen() {
+    const { p, v } = this; if (hypot(p.x - this.exit.x, p.z - this.exit.z) > 90) { // far from any edge: the deep breathes out and you fly on
+      const S = this.world.solids, top = max(this.safe.y + 20, this.floor() + 150), rise = top - p.y, yaw = hypot(v.x, v.z) > 1 ? atan2(-v.x, -v.z) : this.sYaw; let go = yaw; if (S.bvh) for (const a of [0, .4, -.4, .8, -.8, 1.4, -1.4, 2.2, -2.2, 3.1]) { const x = -sin(yaw + a) * .42, z = -cos(yaw + a) * .42, l = hypot(x, 1, z); if (!S.raycast(p.x, p.y, p.z, x / l, 1 / l, z / l, rise * 1.2 + 12, false)) { go = yaw + a; break; } }
+      this.saved = { t: 0, fly: true, top, yaw: go }; this.wing = 1; this.say('updraft'); return;
+    }
+    this.saved = { t: 0, x: this.exit.x + this.out.x * 7, z: this.exit.z + this.out.z * 7, top: this.safe.y + 11, home: false }; this.wing = 1; this.say('updraft');
+  }
   /** the wind that will not let you fall: up beside the edge you left, then home over it */
   rise(h) {
-    const S = this.saved, { p, v, safe } = this; S.t += h; const up = S.top - p.y; if (up < 5) S.home = true; const x = (S.home ? safe.x : S.x) - p.x, z = (S.home ? safe.z : S.z) - p.z, d = hypot(x, z), T_ = max(.55, S.home ? d / 16 : up / 34), k = ease(3.2, h);
+    const S = this.saved, { p, v, safe } = this; S.t += h; const up = S.top - p.y; if (S.fly) { const k = ease(2.2, h); v.x += (-sin(S.yaw) * 18 - v.x) * k; v.z += (-cos(S.yaw) * 18 - v.z) * k; v.y += clamp((clamp(up * 1.3, 3, 44) - v.y) * 4, -90, 90) * h; p.addScaledVector(v, h); this.wing = 1; this.tuck = 0; this.leanTo(0, 6, h); this.walls(h); if (up < 2 || S.t > 14) { this.saved = null; this.grounded = false; this.tAir = .5; this.tSail = 99; } return; } if (up < 5) S.home = true; const x = (S.home ? safe.x : S.x) - p.x, z = (S.home ? safe.z : S.z) - p.z, d = hypot(x, z), T_ = max(.55, S.home ? d / 16 : up / 34), k = ease(3.2, h);
     v.x += (x / T_ - v.x) * k; v.z += (z / T_ - v.z) * k; v.y += clamp((clamp(up * 1.5, -4, 44) - v.y) * 4, -90, 90) * h; p.addScaledVector(v, h); this.wing = 1; this.tuck = 0; this.leanTo(0, 6, h); if (S.home && d < 3.5 || S.t > 14) { if (S.t > 14) { p.copy(safe); p.y += 3; v.set(0, 0, 0); } this.saved = null; this.grounded = false; this.tAir = .5; v.y = min(v.y, 2); }
   }
   /** breath, memory of safe ground, and a nudge if something has us cornered */
   keep(h) {
     const { p, v, I, world: w } = this, sp = this.rel = hypot(v.x, v.z); this.skim += ((!this.grounded && this.wing > .5 && this.height < 2.6 && sp > 13 ? 1 : 0) - this.skim) * ease(5, h); if (this.skim > .6 && !this.wasSkim) { this.wasSkim = true; this.say('skim'); } else if (this.skim < .2) this.wasSkim = false;
-    let gain = this.free ? 2 : this.grounded ? (this.surfing ? .5 : .36) : this.skim * .3 + (this.air.y > 1 ? .3 : 0); const st = w.story, bells = st?.bells || []; for (let j = 0; j < bells.length; j++) { const b = bells[j], d = b.pos.distanceToSquared(p); if (d > 900) continue; gain += .8; if (!b.rung && st.state === 'sleep' && this.vel.lengthSq() > 36 && st.ring) { const r = 1.2 * (b.size || w.live?.bells?.[j]?.size || 2.6) + .5, y = p.y + .9 - b.pos.y; if (hypot(b.pos.x - p.x, y, b.pos.z - p.z) < r) st.ring(b); } break; } this.energy = sat(this.energy + gain * h);
+    let gain = this.free ? 2 : this.grounded ? (this.surfing ? .5 : .36) : this.skim * .3 + (this.air.y > 1 ? .3 : this.wing > .5 ? .045 : 0); const st = w.story, bells = st?.bells || []; for (let j = 0; j < bells.length; j++) { const b = bells[j], d = b.pos.distanceToSquared(p); if (d > 900) continue; gain += .8; if (!b.rung && st.state === 'sleep' && this.vel.lengthSq() > 36 && st.ring) { const r = 1.2 * (b.size || w.live?.bells?.[j]?.size || 2.6) + .5, y = p.y + .9 - b.pos.y; if (hypot(b.pos.x - p.x, y, b.pos.z - p.z) < r) st.ring(b); } break; } this.energy = sat(this.energy + gain * h);
     if (this.deep || this.kind === 'water' && this.grounded && !w.realm?.walkWater) this.sink = mix(this.sink, sp > 11 || I.heavy ? 0 : .95, ease(3, h)); else this.sink = 0;
     if (this.grounded && !this.rail) { this.height = 0; if ((this.tSafe -= h) < 0 && this.kind !== 'mover' && this.normal.y > .75 && !this.deep) { this.tSafe = .35; this.safe.copy(this.next || (this.next = p.clone())); this.next.copy(p); } } else this.height = max(0, p.y - (this.rail ? w.groundAt(p.x, p.z, p.y - 1) : this.ground.y));
     if (I.m > .5 && !this.saved && p.distanceToSquared(this.was.p) < (1.1 * h) ** 2) { if ((this.stuck += h) > .8) { this.stuck = 0; v.x += this.wallN.x * 4 - sin(this.sYaw) * 1; v.z += this.wallN.z * 4 - cos(this.sYaw) * 1; v.y = 8; this.grounded = false; this.tAir = 0; if (++this.hops > 3) { this.hops = 0; this.exit.copy(p); this.out.copy(this.wallN); this.fallen(); } } } else { this.stuck = max(0, this.stuck - h * 2); if (sp > 5) this.hops = 0; }
