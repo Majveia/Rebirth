@@ -8,8 +8,8 @@ const blend = (asleep, alive) => l => Object.fromEntries(Object.keys(alive).map(
  */
 export const AIRS = {
   skyAurum: blend(
-    { ray: [.0046, .0118, .0262, 8], mie: [.030, .021, .0125, 2.4], abs: [.0008, .0050, .0125], ozo: [.0010, .0026, .0002], gnd: [.20, .12, .06, .9], sun: [3.2, .9, .80, 5.5] },
-    { ray: [.0058, .0135, .0331, 8], mie: [.0105, .0075, .0052, 1.6], abs: [.0004, .0022, .0046], ozo: [.0015, .0042, .0003], gnd: [.42, .25, .12, .9], sun: [5, 1.1, .82, 22] }),
+    { ray: [0.00128, 0.002, 0.00448, 8], mie: [0.0191, 0.0154, 0.00344, 3.94], abs: [0.00011, 0.01102, 0.03141], ozo: [0.00096, 0.0037, 0.00012], gnd: [.16, .09, .045, .9], sun: [3.53, 2.16, 0.57, 3.1] },
+    { ray: [0.001, 0.002, 0.05, 8], mie: [0.02114, 0.02304, 0.01213, 5.00], abs: [0.00261, 0.01673, 0.00018], ozo: [0.00006, 0.00256, 0.0008], gnd: [.42, .22, .12, .9], sun: [4.24, 0.42, 0.55, 18.8] }),
 };
 
 export const AIR_BAKE = /* glsl */`
@@ -37,6 +37,6 @@ vec3 skAir(vec3 rd){ vec2 h = rd.xz/max(length(rd.xz), 1e-5), s = uSunDir.xz/max
 vec3 skSunT(){ return texelFetch(tAir, ivec2(0), 0).rgb; }   // colour of the sun seen through the air
 // sheets of fine dust or ice combed out by the wind, very high. 0..1
 float skSheet(vec3 rd, float px){ float h = max(rd.y, 0.)+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, vec2(-w.y, w.x))); float l = log2(max(px*64./(h*h), 1e-4));
-  vec2 b = textureLod(tNoise3, vec3(q*vec2(.030, .045), .31), 0.).wy-.5; float a0 = textureLod(tNoise3, vec3(q*vec2(.022, .16)+b*.22, .17), max(0., l-2.6)).w, a1 = textureLod(tNoise3, vec3(q*vec2(.07, .62)+b*.7, .53), max(0., l-.7)).w, a2 = textureLod(tNoise3, vec3(q*vec2(.21, 2.1)+b*1.9, .77), max(0., l+1.)).w;
-  return smoothstep(.50, .76, a0*.80+a1*.28+a2*.14-.11)*smoothstep(.0, .12, rd.y); }
+  vec2 b = textureLod(tNoise3, vec3(q*vec2(.030, .045), .31), 0.).wy-.5; float a0 = textureLod(tNoise3, vec3(q*vec2(.022, .16)+b*.22, .17), max(0., l-2.6)).w, a1 = textureLod(tNoise3, vec3(q*vec2(.07, .62)+b*.7, .53), max(0., l-.7)).w, a2 = textureLod(tNoise3, vec3(q*vec2(.21, 2.1)+b*1.9, .77), max(0., l+1.)).w, a3 = textureLod(tNoise3, vec3(q*vec2(.47, 6.1)+b*4.+a2*.12, .21), max(0., l+2.6)).w;
+  return smoothstep(.45, .74, a0)*smoothstep(.40, .78, a1*.46+a2*.34+a3*.24+(a0-.5)*.5)*smoothstep(.0, .12, rd.y); }
 `;

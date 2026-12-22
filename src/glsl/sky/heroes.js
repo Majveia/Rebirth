@@ -23,6 +23,6 @@ vec3 skyAurum(vec3 rd, float life, float detail){ vec3 c = skAir(rd), T = skAirT
   m = skMoon(rd, vec3(.0524,.3894,-.9196), .0098, s, 8.7, px); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);
   if (life < .95) b += stars(rd, .9)*(1.-hide)*(1.-life);
   c += b*T*up;
-  float d = skSheet(rd, px); vec3 lit = mix(skSunT(), vec3(1.,.62,.40), .45)*uAir.y*(skHG(mu, .72)*.55+.030); c = c*(1.-d*.30)+lit*d*sqrt(T)*up;   // high dust catches the last light
+  float d = skSheet(rd, px); vec3 lit = mix(skSunT(), vec3(1.,.62,.40), .45)*uAir.y*(skHG(mu, .62)*.30+.026); c = c*(1.-d*.35)+lit*d*sqrt(T)*up;   // high dust catches the last light
   return c+skSun(rd, s, .0190, skSunT(), m1, 1.055, px)*up*(1.-d*.4); }
 `;
