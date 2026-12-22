@@ -13,10 +13,9 @@ const WAVES = [[-46, -150, Math.PI / 2, 17, 52, 1], [70, -190, 2.6, 7, 34, 2], [
 export default {
   id: 'nox', name: 'NOX', title: 'The Sea of Glass', spawn: [0, 0, 0], yaw: 0, walkWater: true,
   water: { y: 0, amp: .012, freq: .35, speed: .5, mirrorLife: 1, deep: [0, 0, 0] },
-  look: life => ({ sunDir: [-.35, .42, -.84], sunColor: [.10 + life * .5, .13 + life * .42, .22 + life * .7], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [.00022, .02, 0, .92], fogSun: [1, 1, 1, .7], mist: [.0016, .16, 0, .8], shaft: [1, 1, 1, 160], wind: [1, .2, .35], ember: [1, .56, .2, 2.4], grade: { exposure: 1.1, autoMin: .8, autoMax: 1.5, bloom: .09, halation: .4, vignette: .3 } }),
+  look: life => ({ sunDir: [-.35, .42, -.84], sunColor: [.035 + life * .10, .045 + life * .09, .085 + life * .10], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [.00022, .02, 0, .92], fogSun: [1, 1, 1, .7], mist: [.0008, .16, 0, .8], shaft: [1, 1, 1, 160], wind: [1, .2, .35], ember: [1, .56, .2, 2.4], grade: { exposure: 1.1, autoMin: .8, autoMax: 1.5, bloom: .09, halation: .4, vignette: .3 } }),
   skyGLSL: `${SKY_LIB}
-    vec3 skyColor(vec3 rd, float life, float detail){ if (detail < .5 && rd.y < 0.){ rd.y = -rd.y; life = 1.; } /* light rises out of the glass: what the mirror remembers lights the sleeping world from below */ float y = rd.y; vec3 c = vec3(.0012,.0016,.0032)+vec3(.010,.016,.034)*exp(-abs(y)*9.)*(1.+life*2.);
-      if (life > .001){ vec3 g = galaxy(rd, vec3(.55,.62,-.45), vec3(1.,.78,.55)*.5, detail); c += g*life*.9; if (detail > .5) c += stars(rd, 1.)*life; } return c; }`,
+    vec3 skyColor(vec3 rd, float life, float detail){ if (detail < .5){ /* light rises out of the glass: what the mirror remembers lights the sleeping world from below */ bool below = rd.y < 0.; float up = saturate(-rd.y*1.6+.25); vec3 g = skyNox(vec3(rd.x, abs(rd.y), rd.z), 1., 0.); vec3 dream = g*5.+vec3(.050,.045,.090)*up*up+vec3(.10,.055,.030)*up*pow(saturate(-rd.z), 2.); return below ? dream : mix(skyNox(rd, life, 0.), g*3.2+vec3(.020,.020,.040), life); } return skyNox(rd, life, detail); }`,
   build(k) {
     const { engine, scene, fx, world } = k, cosmos = new Cosmos(fx), story = world.story;
     const rock = makeSurface({ name: 'nox-ring', surface: 's.albedo = vec3(.018,.019,.022); s.rough = .32; vec2 e = voroEdge(vUV*vec2(90., 7.)); float g = smoothstep(.035, .0, e.x); s.metal = g; s.albedo = mix(s.albedo, vec3(1.,.72,.34), g); s.emissive = vec3(1.,.55,.16)*g*(.25+4.*lifeAt(vWP)+6.*frontAt(vWP)*uWaveGlow);' });

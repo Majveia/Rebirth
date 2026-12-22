@@ -35,7 +35,7 @@ export const SAND = /* glsl */`
   vec3 cold = mix(vec3(.185,.132,.098), vec3(.40,.315,.235), high*.8+macro*.35), warm = mix(vec3(.50,.215,.075), vec3(.76,.50,.245), high*.75+macro*.4); vec3 c = mix(cold, warm, .18+.82*al); c *= .86+.28*mott; c = mix(c, c*vec3(1.08,1.03,.98)+.02, lee*.7); vec2 g = vec2(0); float shade = 0.;
   // two generations of wind ripples, each let go before it could alias
   float w1 = saturate(1.3-px*6.5)*(1.-lee); if (w1 > .01){ vec2 r = ripplePhase(p*vec2(1., 1.)+vec2(0., .12*gnoise(p*.5)), 1.35, 5.2, 3.); vec2 k = rippleShape(r.x); float st = smoothstep(.12, .5, r.y)*(.55+.45*smoothstep(.3,.7,mott)); g.y += k.x*.30*w1*st; shade += (k.y-.5)*w1*st; }
-  float w2 = saturate(1.4-px*1.15)*(1.-lee)*smoothstep(.36,.60, macro+.12*mott); if (w2 > .01){ vec2 r = ripplePhase(p, .21, .78, 41.); vec2 k = rippleShape(r.x); float st = smoothstep(.1, .5, r.y); g.y += k.x*.20*w2*st; shade += (k.y-.5)*w2*st*.8; }
+  float w2 = saturate(1.7-px*5.2)*(1.-lee)*smoothstep(.36,.60, macro+.12*mott); if (w2 > .01){ vec2 r = ripplePhase(p, .21, .78, 41.); vec2 k = rippleShape(r.x); float st = smoothstep(.1, .5, r.y); g.y += k.x*.20*w2*st; shade += (k.y-.5)*w2*st*.8; }
   // slip faces: tongues of sand that ran down and stopped
   if (lee > .01){ float x = p.x*.55+gnoise(p*.11)*1.6, run = p.y*.085; float a = gnoise(vec2(x, run)), b = gnoise(vec2(x*2.7+7., run*1.8)); float n = a+.5*b; g.x += (gnoise(vec2(x+.12, run))-a)*3.2*lee*saturate(1.6-px*.7); shade += n*.35*lee; }
   c *= 1.+shade*mix(.34, .26, al); c = mix(c, c*vec3(.42,.36,.36), saturate(-shade*1.6-.25)*.5*w1); // heavy dark grains gather in the troughs

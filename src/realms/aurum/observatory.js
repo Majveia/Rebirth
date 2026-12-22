@@ -13,7 +13,7 @@ const METAL = /* glsl */`
   else if (inner){ float d = abs(fract(deg/3.)-.5)*3.*mPer; m = smoothstep(.10+px, .05, abs(length(vec2(d-.75*mPer, b))-.42*w)); }
   vec2 cq = vec2(a*R*.16, (outer ? b : rad)*.30)+R; vec2 c = voroEdge(cq+.4*vec2(gnoise(cq*2.), gnoise(cq*2.+9.))); float crack = smoothstep(.030, .010, c.x)*step(.62, fbm(cq*.35, 3)+.62)*.9; h = -.05*m-.10*crack; s.N = bumpN(s.N, vWP, h*saturate(.4/px*.2));
   float n = fbm(vWP*.16+R, 5), drip = fbm(vec3(vWP.x*.55, vWP.y*.05, vWP.z*.55)+R, 4); float pat = smoothstep(-.12, .30, n*.7+drip*.8-.12*abs(s.N.y)); float wear = smoothstep(.18, .02, min(w-abs(b), t-abs(rad)))*.8; pat *= 1.-wear;
-  s.albedo = mix(vec3(.58,.33,.135)*(1.+.25*n), mix(vec3(.050,.115,.100), vec3(.13,.29,.25), drip+.5), pat); s.metal = 1.-.88*pat; s.rough = mix(.27+.18*(n+.5), .82, pat);
+  s.albedo = mix(vec3(.74,.45,.20)*(1.+.25*n), mix(vec3(.085,.185,.160), vec3(.24,.47,.40), drip+.5), pat); s.metal = 1.-.88*pat; s.rough = mix(.27+.18*(n+.5), .82, pat);
   float sand = smoothstep(.35, .8, s.N.y+.25*(n+.2))*(1.-.6*on); s.albedo = mix(s.albedo, vec3(.50,.34,.19)*mix(.55,1.,al), sand); s.metal *= 1.-sand; s.rough = mix(s.rough, .85, sand);
   float gold = max(m*.95, crack); s.albedo = mix(s.albedo, vec3(1.,.72,.33), gold*(1.-.7*sand)); s.metal = mix(s.metal, 1., gold); s.rough = mix(s.rough, .22, gold); float run = pow(.5+.5*cos(a*3.-uTime*.7-R), 10.); s.emissive = vec3(1.,.50,.13)*(gold*(1.-sand)*(.012+on*(.22+2.2*run)+6.*fr)); s.ao = mix(1., .8, m);`;
 // a needle is a stack of astrolabe plates on one spindle: light lives in the gaps between them
