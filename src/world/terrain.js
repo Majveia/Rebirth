@@ -29,7 +29,7 @@ export class Terrain {
     G.tHeight.value = this.tex.texture; G.tTerrainSun.value = this.sunTex.texture; G.uTerrain.value.set(this.size, 1 / this.size, 1, 0); this.lastSun = new THREE.Vector3(); this.build(spec);
   }
   build(spec) {
-    const N = 96, levels = 9, pos = [], idx = []; // nested square rings, spacing doubles each level; edges morph so there are no cracks
+    const N = { low: 80, medium: 112, high: 160, ultra: 192 }[this.engine.quality.id] || 128, levels = 9, pos = [], idx = []; // nested square rings, spacing doubles each level; edges morph so there are no cracks
     for (let l = 0; l < levels; l++) { const b = pos.length / 3; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) pos.push(i - N / 2, l, j - N / 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (l > 0 && i >= N / 4 + 2 && i < N * 3 / 4 - 2 && j >= N / 4 + 2 && j < N * 3 / 4 - 2) continue; const a = b + j * (N + 1) + i, c = a + N + 1; ((i + j) & 1) ? idx.push(a, c, a + 1, a + 1, c, c + 1) : idx.push(a, c, c + 1, a, c + 1, a + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx);
     const s0 = spec.spacing || .5;
