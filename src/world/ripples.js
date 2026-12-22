@@ -26,7 +26,7 @@ vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
 // for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D)
 vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+7.*a*T) + r.s.zw/(1.+7.*b*T); }
 // thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
-float crests(Rip r, float aa){ vec2 c = max(r.cv, vec2(1e-4)), w = vec2(.0045, .015), k = max(w, vec2(aa*.8)), x = min(vec2(length(r.s.xy), length(r.s.zw))/c/k, vec2(9.)); return dot(exp(-x*x)*w/k*smoothstep(vec2(.10,.012), vec2(1.1,.17), c), vec2(1., .8)); }
+float crests(Rip r, float aa){ vec2 c = max(r.cv, vec2(1e-4)), w = vec2(.0045, .015), k = max(w, vec2(aa*.8)), x = min(vec2(length(r.s.xy), length(r.s.zw))/c/k, vec2(9.)); return dot(exp(-x*x)*w/k*smoothstep(vec2(.05,.008), vec2(.85,.15), c), vec2(1., .8)); }
 `;
 
 const LAP = /* glsl */`
