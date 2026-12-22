@@ -1,0 +1,30 @@
+// SYLVA · The First Cathedral. Before there were churches there was this: trees that leaned together, and light that fell through leaves.
+import * as THREE from 'three';
+import { Nave } from './sylva/nave.js';
+import { LAND, MOSS, PLACES } from './sylva/land.js';
+import { PLAN, GLASS, ROOM, NX, Z0, Z1, POOL, zOf } from './sylva/plan.js';
+import { BUMP, SEAM } from './parts/shapes.js';
+import { Bell } from './parts/bell.js';
+const v = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, l) => a + (b - a) * l;
+export default {
+  id: 'sylva', name: 'SYLVA', title: 'The First Cathedral', spawn: [0, 0, 30], yaw: 0, walkWater: true, water: { y: 0, mode: 'glass', mirrorLife: 1, memory: .5, veil: [0, 0, 0, 24], breath: .7, gold: .8 },
+  land: { size: 4096, res: 2048, spacing: .25, albedo: [.09, .11, .05], rough: .9, glsl: LAND, surface: MOSS, surfacePars: BUMP + SEAM + PLAN },
+  look: l => ({ sunDir: [-.47, .76, -.45], sunColor: [mix(.9, 7.4, l), mix(.95, 6.3, l), mix(1.05, 4.6, l)], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [mix(.0046, .0038, l), .012, 0, 1], clear: [-NX - 1, -4, Z1 + 1, NX + 1, 80, Z0 + 20, .93], fogSun: [.7, .7, .7, .6], mist: [mix(.0007, .0017, l), .012, 0, .75], shaft: [1.5, 1.5, 1.5, 240], wind: [.4, .3, .35], ember: [1, .56, .2, 1.8], grade: { exposure: 1.0, autoMin: .7, autoMax: 1.7, bloom: .07, halation: .2, vignette: .24 } }),
+  roomGLSL: PLAN + GLASS + ROOM,
+  skyGLSL: /* glsl */`
+    float skReact = 0.;
+    // no sky here, only the glow of a forest that never ends: far trunks in luminous mist, and a roof of leaves
+    float trunks(float a, float n, float w, float seed){ float x = a*n, i = floor(x+.5), h = hash11(i*1.7+seed); float c = abs(x-i-(h-.5)*.6)/n, r = w*(.5+1.1*hash11(i+seed*3.1)); return smoothstep(r*1.25, r*.85, c)*step(.22, h); }
+    vec3 skyColor(vec3 rd, float life, float detail){
+      float e = rd.y, mu = saturate(dot(rd, uSunDir)), a = atan(rd.x, -rd.z)/TAU; vec3 gold = vec3(1.25,1.02,.52), leaf = vec3(.20,.46,.12), deep = vec3(.015,.060,.040); float glow = exp(-abs(e-.06)*4.2); float sun = pow(saturate(dot(normalize(vec3(rd.x, .02, rd.z)), normalize(vec3(uSunDir.x, .02, uSunDir.z)))), 3.);
+      vec3 al_ = mix(deep, leaf*.62, glow)+gold*(glow*(.10+.85*sun)+pow(mu, 6.)*1.0); vec3 as_ = mix(vec3(.050,.055,.066), vec3(.36,.385,.43), glow)+vec3(.10,.105,.12)*pow(mu, 4.); vec3 c = mix(as_, al_, life); if (detail < .5) return c;
+      float t1 = trunks(a, 150., .0011, 3.)*.35, t2 = trunks(a, 96., .0019, 11.)*.55, t3 = trunks(a, 60., .0034, 23.)*.75; float up = smoothstep(.62, .10, e)*smoothstep(-.4, -.02, e); c = mix(c, c*vec3(.55,.62,.66), t1*up); c = mix(c, c*vec3(.38,.45,.50), t2*up); c = mix(c, c*vec3(.22,.28,.32), t3*up);
+      if (e > .03){ for (int i=0;i<3;i++){ float H = 60.+22.*float(i); vec2 p = uCam.xz*(1.-.15*float(i))+rd.xz/e*(H-min(uCam.y, 40.)); float px = H/e*uProjInfo.y*2.*uRes.w/e; float n = textureLod(tNoise2, p*.0072+float(i)*.37+uTime*.0004, 0.).x*.62+textureLod(tNoise2, p*.041-uTime*.0011, max(0., log2(px*.041*256.))).x*.38; float m = smoothstep(.47, .60, n)*smoothstep(.03, .22, e); vec3 lc = mix(vec3(.24,.25,.27), mix(vec3(.02,.075,.022), vec3(.30,.58,.06), smoothstep(.50, .72, n)*(.4+.9*pow(mu, 3.))), life); c = mix(c, lc*(.55+.3*float(i)), m*.88); } }
+      return c; }`,
+  build(k) {
+    const { scene, world, engine } = k, story = world.story, nave = new Nave(k), g = (x, z) => world.terrain.heightAt(x, z);
+    const P = [v(-26, 6.2, zOf(4) - 12), v(NX + 3.6, 30.6, zOf(8) - 12), v(PLACES.undercroft[0], 7.5, PLACES.undercroft[1]), v(PLACES.clearing[0], g(...PLACES.clearing) + 9, PLACES.clearing[1])], notes = [0, 2, 4, 7], bells = P.map((pos, i) => new Bell({ ...k, pos, size: [2.4, 2.2, 3, 4][i], skin: 2, note: notes[i], hue: [1, .62, .22] }));
+    story.bells = bells.map((b, i) => b.spec({ note: notes[i], reach: [24, 22, 26, 34][i], wave: { max: [70, 105, 150, 230][i], speed: 26, glow: 1.2 }, onRing: () => b.ring() })); story.eye = { pos: v(0, 0, POOL.z), radius: POOL.r - 1.5, to: 'caelum' };
+    return { nave, bells, update(dt, t) { nave.update(engine.camera.position); for (const b of bells) b.update(dt, t); }, dispose() { nave.dispose(); bells.forEach(b => b.dispose()); } };
+  },
+};
