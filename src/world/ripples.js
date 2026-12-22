@@ -1,0 +1,75 @@
+// Liquid calligraphy. Two toroidal height fields travel with the Pilgrim (fine 18 m, wide 100 m) and answer to footsteps, wakes, landings, drops.
+// Waves are dispersive (w² = c²k² + bk⁴): short ones outrun long ones, so every touch opens into fine lines ahead and slow rolls behind.
+// A second layer remembers where gold was poured: footprints crack into seams, a surf line leaves one drawn stroke. Both heal.
+import * as THREE from 'three';
+import { Pass, rt, NEAREST } from '../core/fsq.js';
+import { G, F } from '../core/globals.js';
+
+const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: 1.7, b: .0199, visc: .006, damp: .5 }, { dx: .4, c2: 16, b: 7.5, visc: .06, damp: .28 }];
+const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3();
+
+/** merge RIPPLE_U into any material that includes RIPPLE_GLSL */
+export const RIPPLE_U = { tRip0: { value: null }, tRip1: { value: null }, tRipG: { value: null }, uRip: { value: new THREE.Vector4(0, 0, 1 / 18, 1 / 100) } }; // xz centre, 1/size of each field
+export const RIPPLE_GLSL = /* glsl */`
+uniform sampler2D tRip0, tRip1, tRipG; uniform vec4 uRip;
+struct Rip { vec2 g; float h; float curv; float gold; float line; }; // slope, height (m), crest curvature (1/m), poured gold 0..1, signed metres to the drawn stroke (9 = none)
+Rip ripples(vec2 xz){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y), a = smoothstep(.49, .33, m*uRip.z), b = smoothstep(.49, .38, m*uRip.w); Rip r = Rip(vec2(0), 0., 0., 0., 9.); if (b <= 0.) return r;
+  vec4 w = texture(tRip1, xz*uRip.w)*b, f = texture(tRip0, xz*uRip.z)*a; r.g = w.xy+f.xy; r.h = w.z+f.z; r.curv = w.w+f.w; vec2 gw = textureLod(tRipG, xz*uRip.w, 0.).zw, gf = textureLod(tRipG, xz*uRip.z, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; return r; }
+`;
+
+const LAP = /* glsl */`
+uniform int uN; ivec2 W(ivec2 p){ return (p+uN)%uN; }
+#define LAP9(S, p, ch) ((-20.*texelFetch(S,p,0).ch + 4.*(texelFetch(S,W(p+ivec2(1,0)),0).ch+texelFetch(S,W(p-ivec2(1,0)),0).ch+texelFetch(S,W(p+ivec2(0,1)),0).ch+texelFetch(S,W(p-ivec2(0,1)),0).ch) + texelFetch(S,W(p+ivec2(1,1)),0).ch+texelFetch(S,W(p-ivec2(1,1)),0).ch+texelFetch(S,W(p+ivec2(1,-1)),0).ch+texelFetch(S,W(p+ivec2(-1,1)),0).ch)/6.)
+`;
+const dcl = LV.map(l => `vec4(${l.dx}, ${l.c2}, ${l.b}, ${l.visc})`).join(','), dmp = LV.map(l => l.damp.toFixed(3)).join(',');
+
+export class Ripples {
+  constructor(engine) {
+    this.engine = engine; const N = this.N = engine.quality.id === 'low' ? 192 : 256; this.auto = true; this.focus = null; this.queue = new Float32Array(QUEUE * 8); this.n = 0; this.last = -1; this.pos = new THREE.Vector3(); this.walk = 0; this.side = 1; this.beat = 0; this.air = 0; this.fall = 0;
+    const st = () => rt(N, N, { count: 2, type: THREE.FloatType, ...NEAREST }); this.a = st(); this.b = st(); this.q = rt(N, N, { type: THREE.FloatType, format: THREE.RGFormat, ...NEAREST });
+    this.map = rt(N, N, { count: 3, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); [RIPPLE_U.tRip0.value, RIPPLE_U.tRip1.value, RIPPLE_U.tRipG.value] = this.map.textures; this.map.textures[2].generateMipmaps = false; this.map.textures[2].minFilter = THREE.LinearFilter;
+    const u = this.u = { tS0: { value: null }, tS1: { value: null }, tQ: { value: null }, uN: { value: N }, uBase: { value: new THREE.Vector4() }, uBaseP: { value: new THREE.Vector4() }, uK: { value: 0 }, uFade: { value: new THREE.Vector2() }, uDA: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }, uDB: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) } }; this.N = N;
+    this.lap = new Pass('ripple-lap', { uniforms: u, frag: `${LAP}uniform sampler2D tS0, tS1; const vec4 D[2] = vec4[2](${dcl}); void main(){ ivec2 p = ivec2(gl_FragCoord.xy); o = vec4(LAP9(tS0,p,x)/(D[0].x*D[0].x), LAP9(tS1,p,x)/(D[1].x*D[1].x), 0., 1.); }` });
+    this.step = new Pass('ripple-step', { uniforms: u, out: false, frag: /* glsl */`${LAP}
+      layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; uniform sampler2D tS0, tS1, tQ; uniform vec4 uBase, uBaseP, uDA[${MAX}], uDB[${MAX}]; uniform int uK; uniform vec2 uFade; const vec4 D[2] = vec4[2](${dcl}); const float DAMP[2] = float[2](${dmp});
+      // s: height, velocity, gold, stroke. Drops are capsules A→B: uDA = ax,az,bx,bz · uDB = radius, push (m/s), gold, 1 draws a stroke
+      vec4 cell(vec4 s, float lapH, float bi, float lapV, int L, vec2 base, vec2 baseP){ vec2 ij = floor(gl_FragCoord.xy); float n = float(uN), dx = D[L].x; vec2 c = base+mod(ij-base, n); if (any(notEqual(c, baseP+mod(ij-baseP, n)))) s = vec4(0,0,0,9);
+        vec2 p = (c+.5)*dx, e = abs(c+.5-base-n*.5)/(n*.5); float rim = smoothstep(.8, 1., max(e.x, e.y)); const float dt = 1./${HZ}.;
+        for (int i=0;i<${MAX};i++){ if (i >= uK) break; vec4 A = uDA[i], B = uDB[i]; vec2 ab = A.zw-A.xy, ap = p-A.xy; float l2 = dot(ab,ab), k = l2 > 1e-8 ? clamp(dot(ap,ab)/l2, 0., 1.) : 0.; float d = length(ap-ab*k), big = smoothstep(.4, 1., B.x), w = L == 0 ? 1.-big : big; float r = max(B.x, dx*1.7), x = d/r; s.y -= B.y*w*(1.-x*x)*exp(-x*x);
+          if (B.z > 0.){ float R = B.w > .5 ? max(.5, dx*3.) : max(B.x*3.2, dx*1.3); float g = B.z*smoothstep(R, R*.15, d); if (B.w > .5){ if (d < R && g >= s.z*.6) s.w = l2 > 1e-8 ? (ab.x*ap.y-ab.y*ap.x)/sqrt(l2) : 9.; } else if (g > s.z) s.w = 9.; s.z = max(s.z, g); } }
+        s.y += dt*(D[L].y*lapH - D[L].z*bi + D[L].w*lapV); s.y *= exp(-dt*(DAMP[L]+rim*22.)); s.x = (s.x+dt*s.y)*(1.-rim*.12); s.z *= uFade.x; s.z = max(0., s.z-uFade.y); if (s.z <= 0.) s.w = 9.; return s; }
+      void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec2 q = texelFetch(tQ, p, 0).xy; const vec2 i2 = vec2(${LV.map(l => (1 / l.dx / l.dx).toFixed(4)).join(',')});
+        o0 = cell(texelFetch(tS0,p,0), q.x, LAP9(tQ,p,x)*i2.x, LAP9(tS0,p,y)*i2.x, 0, uBase.xy, uBaseP.xy); o1 = cell(texelFetch(tS1,p,0), q.y, LAP9(tQ,p,y)*i2.y, LAP9(tS1,p,y)*i2.y, 1, uBase.zw, uBaseP.zw); }` });
+    this.bake = new Pass('ripple-map', { uniforms: u, out: false, frag: /* glsl */`${LAP}
+      layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; uniform sampler2D tS0, tS1;
+      #define SLOPE(S, dx) vec4((texelFetch(S,W(p+ivec2(1,0)),0).x-texelFetch(S,W(p-ivec2(1,0)),0).x)/(2.*dx), (texelFetch(S,W(p+ivec2(0,1)),0).x-texelFetch(S,W(p-ivec2(0,1)),0).x)/(2.*dx), texelFetch(S,p,0).x, -LAP9(S,p,x)/(dx*dx))
+      void main(){ ivec2 p = ivec2(gl_FragCoord.xy); o0 = SLOPE(tS0, ${LV[0].dx}); o1 = SLOPE(tS1, ${LV[1].dx}); o2 = vec4(texelFetch(tS0,p,0).zw, texelFetch(tS1,p,0).zw); }` });
+    this.clear();
+  }
+  clear() { const r = this.engine.renderer; for (const t of [this.a, this.b, this.map]) { r.setRenderTarget(t); r.setClearColor(0, 0); r.clear(true, false, false); } this.n = 0; this.last = -1; }
+  /** one touch: radius in metres, push in m/s (.1 a tear, .5 a foot, 2 a fall; negative lifts), gold 0..1 pours kintsugi light */
+  drop(pos, radius = .2, push = .4, gold = 0) { this.stroke(pos, pos, radius, push, gold, false); }
+  /** a moving touch from a to b. line: leaves a drawn stroke of gold */
+  stroke(a, b, radius, push, gold = 0, line = gold > 0) { if (this.n >= QUEUE) return; const q = this.queue, i = this.n++ * 8; q[i] = a.x; q[i + 1] = a.z; q[i + 2] = b.x; q[i + 3] = b.z; q[i + 4] = radius; q[i + 5] = push; q[i + 6] = gold; q[i + 7] = line ? 1 : 0; }
+  /** a foot. side: -1 left, 1 right. Animation may call this itself after setting ripples.auto = false */
+  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, .42 * power, Math.min(1, .75 * power)); }
+  /** what the Pilgrim does to the water in dt seconds while moving a → b */
+  touch(a, b, dt) {
+    const P = F.player; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
+    if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, .9, .35 * (1 - h / 3) * Math.min(1, d / 1.8)); return; } // skimming: the air we push
+    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .3, .5 + 1.6 * k, .5 + .5 * k); this.drop(b, 1.1, 1.8 * k); } this.air = 0; this.fall = 0;
+    if (P.state === 'surf' || v > 14) { const k = Math.min(1.25, v / 24); this.stroke(a, b, .24, 1.1 * k * Math.min(1, d / .48), .9, true); this.stroke(a, b, 1.05, 3.2 * k * Math.min(1, d / 2.1)); this.walk = 0; }
+    else if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
+    else if ((this.beat += dt) > 2.6) { this.beat = 0; this.drop(b, .22, .11); } // standing still, the heart still reaches the water
+  }
+  update() {
+    const p = this.focus || F.player?.pos; if (!p) return; const dt = this.last < 0 ? 0 : F.time - this.last; this.last = F.time; if (dt < 0 || this.pos.distanceTo(p) > 60) this.pos.copy(p);
+    const n = Math.min(F.test ? 100 : 4, Math.round(dt * 60)) || (dt > 0 ? 1 : 0); _q.copy(this.pos); // tests skip rendered frames: live through the gap
+    for (let i = 1; i <= n; i++) { _p.lerpVectors(_q, p, i / n); _a.copy(this.pos); if (dt / n < .1) this.touch(_a, _p, dt / n); this.pos.copy(_p); this.advance(); }
+    if (n) { const u = this.u, r = this.engine.renderer; [u.tS0.value, u.tS1.value] = this.a.textures; this.bake.render(r, this.map); } RIPPLE_U.uRip.value.set(this.pos.x, this.pos.z, 1 / (this.N * LV[0].dx), 1 / (this.N * LV[1].dx));
+  }
+  advance() {
+    const u = this.u, r = this.engine.renderer, N = this.N, B = u.uBase.value; u.uBaseP.value.copy(B); B.set(Math.floor(this.pos.x / LV[0].dx) - N / 2, Math.floor(this.pos.z / LV[0].dx) - N / 2, Math.floor(this.pos.x / LV[1].dx) - N / 2, Math.floor(this.pos.z / LV[1].dx) - N / 2); const k = Math.min(MAX, this.n), q = this.queue; for (let i = 0; i < k; i++) { u.uDA.value[i].fromArray(q, i * 8); u.uDB.value[i].fromArray(q, i * 8 + 4); } if (k) { q.copyWithin(0, k * 8, this.n * 8); this.n -= k; }
+    u.uFade.value.set(Math.exp(-1 / HZ / 2.2), .05 / HZ); for (let s = 0; s < 2; s++) { u.uK.value = s ? 0 : k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B); }
+  }
+}
