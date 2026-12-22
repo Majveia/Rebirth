@@ -7,7 +7,7 @@ import { Ripples, RIPPLE_U } from '../world/ripples.js';
 import { SHEET_VS, GLASS_FS, VEIL_FS } from '../glsl/water.js';
 
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) });
-export const GLASS = { mirrorGain: .96, breath: 1, inner: 1, dust: 1, gold: 1, ghost: .07, stretch: 1, through: 1, veil: [.010, 1.3, .00035, 16] };
+export const GLASS = { mirrorGain: .96, breath: 1, inner: 1, dust: 1, gold: 1, ghost: .07, stretch: 1, through: 1, veil: [.028, 1.4, .0005, 24] };
 
 export class WaterPass {
   constructor(engine) {

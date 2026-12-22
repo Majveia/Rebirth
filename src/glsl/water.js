@@ -95,9 +95,9 @@ void main(){
 
   // the reflection. k = how many pixels' worth of sky this pixel gathers (curved water gathers more, so stars dim into it instead of sparkling)
   vec3 R = reflect(rd, N); R = normalize(vec3(R.x, abs(R.y)+1e-5, R.z)); vec3 dx = dFdx(R), dy = dFdy(R); float k = clamp(sqrt(max(dot(dx,dx), dot(dy,dy)))/px, 1., 90.);
-  float spread = 2.*sqrt(sw.z+sq(.0016*uGlass2.y)*(1.-exp(-t*.004)))*uGlass2.y/px; int n = spread > 1.6 ? 5 : 1; vec4 mv, mv0 = vec4(0); vec3 refl = vec3(0); float W = 0., cov = 0.; vec2 az = normalize(rd.xz+1e-6);
-  for (int i=0;i<5;i++){ if (i >= n) break; float f = n > 1 ? (float(i)-2.)*.8 : 0., w = exp(-f*f*.5); vec2 gi = g + az*f*spread*px*.5; vec3 Ni = normalize(vec3(-gi.x, 1., -gi.y)), Ri = n > 1 ? reflect(rd, Ni) : R; Ri.y = abs(Ri.y)+1e-5;
-    vec4 m = solids(P, Ri, t, uv, bent+dot(sw.xy, sw.xy)*step(1e-9, dot(g,g))+f*f, mv); vec3 c = m.a > .995 ? m.rgb : skyR(normalize(Ri), n > 1 ? max(k, spread*.55) : k)*(1.-m.a)+m.rgb; refl += c*w; W += w; cov += m.a*w; if (n == 1 || i == 2) mv0 = mv; }
+  float spread = (.55*sqrt(sw.z)+.0016*(1.-exp(-t*.003)))*uGlass2.y/px; int n = spread > .4 ? 3 : 1; float jt = blueT(ivec2(gl_FragCoord.xy)).x-.5; vec4 mv, mv0 = vec4(0); vec3 refl = vec3(0); float W = 0., cov = 0.; vec2 az = normalize(rd.xz+1e-6);
+  for (int i=0;i<3;i++){ if (i >= n) break; float f = n > 1 ? (float(i)-1.+jt)*1.1 : 0., w = exp(-f*f*.6); vec2 gi = g + az*f*spread*px*.5; vec3 Ni = normalize(vec3(-gi.x, 1., -gi.y)), Ri = n > 1 ? reflect(rd, Ni) : R; Ri.y = abs(Ri.y)+1e-5;
+    vec4 m = solids(P, Ri, t, uv, bent+dot(sw.xy, sw.xy)*step(1e-9, dot(g,g))+f*f, mv); vec3 c = m.a > .995 ? m.rgb : skyR(normalize(Ri), n > 1 ? max(k, sqrt(1.+sq(spread*.42))) : k)*(1.-m.a)+m.rgb; refl += c*w; W += w; cov += m.a*w; if (n == 1 || i == 1) mv0 = mv; }
   refl /= W; cov /= W; float fr = .02+.98*pow5(1.-nv), F = mix(fr, 1., uGain);
   if (uGlass2.x > 0. && t < 120.){ vec4 u4; vec4 gh = solids(P-vec3(0,.16,0), R, t, uv, 1., u4); refl = refl*(1.-uGlass2.x*.3) + gh.rgb*uGlass2.x*exp(-t*.02); } // second face of the slab
 
