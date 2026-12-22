@@ -13,7 +13,7 @@ import { G, F } from '../core/globals.js';
 import { CLOUD_TRACE, CLOUD_SHADOW_MAP, CLOUD_MAP, CLOUD_LAND, MAX_TOWERS } from '../glsl/sky/clouds.js';
 export { CLOUD_SHADOW } from '../glsl/sky/clouds.js';
 
-const v4 = () => ({ value: new THREE.Vector4() }), BASE = { sea: 0, swell: 170, tower: 800, skin: 62, scale: 430, density: .042, erode: .55, billow: 2.6, ambient: 1, sun: 1, haze: 9000, storm: 0, wind: [6, 0, 2], far: 16000, clear: 1100 };
+const v4 = () => ({ value: new THREE.Vector4() }), BASE = { sea: 0, swell: 170, tower: 800, skin: 62, scale: 430, density: .080, erode: .68, billow: 2.9, ambient: 1, sun: 1, haze: 9000, storm: 0, wind: [6, 0, 2], far: 16000, clear: 1100 };
 G.uCloudL ||= v4(); G.uCloudS ||= v4(); G.uCloudW ||= v4(); G.uCloudM ||= v4(); G.tCloudShadow ||= { value: null }; G.tCloudMap ||= { value: null };
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 export class CloudPass {
@@ -33,7 +33,7 @@ export class CloudPass {
         vec4 q = uPrevVP*vec4(uCam+viewRay(vUV)*d, 1.); vec2 p = q.xy/q.w*.5+.5; bool bad = q.w < 0.||any(lessThan(p, vec2(0)))||any(greaterThan(p, vec2(1)))||uHalf.x < 0.; vec4 h = textureLod(tHist, p, 0.); o = bad ? m : mix(clamp(h, m-v*1.4, m+v*1.4), c, .085); }` });
     this.comp = new Pass('clouds-comp', { uniforms: this.u, blend: 'fog', frag: /* glsl */`uniform sampler2D tCur; uniform vec4 uHalf;
       void main(){ float z = linZ(vUV); vec2 R = abs(uHalf.xy), f = vUV*R-.5; ivec2 b = ivec2(floor(f)); vec2 r = fract(f); vec4 s = vec4(0); float W = 0.;
-        for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1,i>>1), ivec2(0), ivec2(R)-1); float w = ((i&1)==1?r.x:1.-r.x)*((i>>1)==1?r.y:1.-r.y)+.001; w /= 1.+abs(min(linZ((vec2(q)+.5)/R), 3e4)-min(z, 3e4))*.6/(1.+min(z, 3e4)*.05); s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; }` });
+        for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1,i>>1), ivec2(0), ivec2(R)-1); float w = ((i&1)==1?r.x:1.-r.x)*((i>>1)==1?r.y:1.-r.y)+.001; w /= 1.+sq((min(linZ((vec2(q)+.5)/R), 3e4)-min(z, 3e4))/(.3+min(z, 3e4)*.02)); /* light never leaks over an edge */ s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; }` });
     this.shadow = rt(256, 256); G.tCloudShadow.value = this.shadow.texture; this.shade = new Pass('clouds-shadow', { frag: CLOUD_SHADOW_MAP });
   }
   resize(w, h) {

@@ -19,10 +19,10 @@ vec3 skyNox(vec3 rd, float life, float detail){
 vec3 skyAurum(vec3 rd, float life, float detail){ vec3 c = skAir(rd), T = skAirT, s = uSunDir; float mu = dot(rd, s), px = 2.*uProjInfo.y*uRes.w; if (detail < .5 || rd.y < -.03) return c;
   float up = smoothstep(-.012, .004, rd.y), K = uAir.y*.10+.35; vec3 r = normalize(vec3(-s.z, 0., s.x)), u = cross(r, s);
   vec4 g = skGiant(rd, vec3(.4198,.1132,-.9005), .185, vec3(.3101,.9507,-.0031), s, px); vec3 b = g.rgb*K; float hide = g.a;
-  float go = smoothstep(.02, 1., life); vec3 m1 = normalize(s+r*.52*go+u*.03*go); vec4 m = skMoon(rd, m1, .0202, s, 3.1, px); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);
+  float go = smoothstep(.02, 1., life); vec3 m1 = normalize(s+r*.52*go+u*.03*go); vec4 m = skMoon(rd, m1, .0202, s, 3.1, px); float m0 = m.a*(1.-go)*(1.-go); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);   // while it covers the sun the moon is a hole in the sky
   m = skMoon(rd, vec3(.0524,.3894,-.9196), .0098, s, 8.7, px); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);
   if (life < .95) b += stars(rd, .9)*(1.-hide)*(1.-life);
-  c += b*T*up;
+  c = c*(1.-m0*.90*up)+b*T*up;
   float d = skSheet(rd, px); vec3 lit = uSunColor*(skHG(mu, .62)*.80+.075); c = c*(1.-d*.35)+lit*d*sqrt(T)*up;   // high dust catches the last light
   return c+skSun(rd, s, .0190, skSunT(), m1, 1.055, px)*up*(1.-d*.4); }
 
