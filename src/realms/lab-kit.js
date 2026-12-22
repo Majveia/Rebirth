@@ -8,6 +8,7 @@ import { Solid } from '../kit/geo.js';
 import { kitSurface } from '../kit/surf.js';
 
 const PIECES = {
+  sleeper: { water: 1, sun: [-.72, .36, .42], async build(c) { const { makeSleeper } = await import('../kit/sleeper.js'); const r = await makeSleeper(); c.scene.add(r.group); r.group.updateMatrixWorld(true); r.solids(c.world); c.person(14, 0, 62); c.person(-30, 0, 90); return r; } },
   ring: { water: 1, sun: [-.62, .30, .52], async build(c) { const { makeRing } = await import('../kit/ring.js'); const r = makeRing({ R: 100 }); r.group.position.set(0, 0, 0); c.scene.add(r.group); r.group.updateMatrixWorld(true); r.solids(c.world); c.person(88, 0, 12); c.person(20, 0, 60); return r; } },
 };
 /** a hooded figure, 1.85 m */
