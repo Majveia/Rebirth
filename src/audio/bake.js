@@ -129,9 +129,9 @@ export async function nearHall(sr, h) {
 
 /** the instruments that have been drawn so far. want() puts names at the head of the queue; pick() answers null until they are ready */
 export class Shelf {
-  constructor(sr, low) { this.sr = sr; this.low = low; this.z = {}; this.q = []; this.busy = null; this.bytes = 0; this.ms = 0; }
+  constructor(sr, low) { this.sr = sr; this.low = low; this.z = {}; this.q = []; this.busy = null; this.bytes = 0; this.ms = 0; this.hands = low ? 1 : max(1, min(3, (globalThis.navigator?.hardwareConcurrency || 2) >> 1)); }
   want(names) { for (const n of [...names].reverse()) if (!this.z[n] && SOUNDS[n]) { this.q = this.q.filter(x => x !== n); this.q.unshift(n); } return this.run(); }
-  run() { return this.busy ||= this.q.length ? this.work().finally(() => { this.busy = null; }) : null; }
+  run() { return this.busy ||= this.q.length ? Promise.all(Array.from({ length: this.hands }, () => this.work())).finally(() => { this.busy = null; }) : null; }
   async work() { while (this.q.length) { const n = this.now = this.q.shift(); if (!this.z[n]) try { await this.make(n); } catch (e) { console.warn('instrument', n, e.message); } } }
   async make(n) {
     const S = SOUNDS[n], T = performance.now(), zones = [], low = this.low, ch = low ? 1 : S.ch, sr = this.sr, roots = low && !S.ring && S.roots.length > 4 ? S.roots.filter((_, i) => !(i & 1)) : S.roots;

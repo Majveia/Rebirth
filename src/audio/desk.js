@@ -23,14 +23,14 @@ export const MIX = {
   crystal: { g: -16.6, send: .8 }, chime: { g: -17.3, send: .7 }, tine: { g: -16.1, send: .5 }, marimba: { g: -10.7, send: .35 }, piano: { g: -8.6, send: .32 }, harp: { g: -13.3, send: .45 }, oud: { g: -7.8, send: .3 }, spic: { g: -7.5, send: .28 }, bowed: { g: -14.2, send: .7 }, bell: { g: -8.8, send: .6 }, bowl: { g: -11.4, send: .6 },
   sub: { g: -19.3, send: 0 }, drum: { g: -0.2, send: .30 }, boom: { g: -4, send: .16 }, perc: { g: -2.7, send: .3 }, kick: { g: -7.9, send: .015 }, reese: { g: -2.4, send: .02 }, acid: { g: -15.8, send: .16, bus: 'pump' }, saws: { g: -9.2, send: .4, bus: 'pump' }, hats: { g: -3.8, send: .06 }, clap: { g: -2.4, send: .4 },
   air: { g: -12, send: .5 }, thread: { g: -19.2, send: .25 }, thunder: { g: -5.7, send: .3 }, shards: { g: -5.3, send: .5 },
-  fx: { g: -10, send: .28, bus: 'sfx' }, foot: { g: -17, send: .16, bus: 'sfx' }, wind: { g: -12, send: .06, bus: 'sfx' }, bed: { g: -12, send: .08, bus: 'sfx' }, sing: { g: -16, send: .5, bus: 'sfx' }, call: { g: -9, send: .7, bus: 'sfx' }, far: { g: -7, send: .8, bus: 'sfx' },
+  fx: { g: -10, send: .28, bus: 'sfx' }, foot: { g: -12, send: .16, bus: 'sfx' }, wind: { g: -12, send: .06, bus: 'sfx' }, bed: { g: -12, send: .08, bus: 'sfx' }, sing: { g: -16, send: .5, bus: 'sfx' }, call: { g: -9, send: .7, bus: 'sfx' }, far: { g: -7, send: .8, bus: 'sfx' },
 };
 
 /** strips (one per instrument) → music → tone → dip → duck → out ; effects go around the tone; the hall is shared */
 export class Stage {
   constructor(desk, hall = 'nave') {
     const c = desk.ctx; Object.assign(this, { desk, c, hall, live: new Set(), strips: {}, load: 0, most: 0, dead: false }); this.out = gain(c); this.level = new Env(this.out.gain, 1, c.currentTime); this.out.connect(desk.in); this.out.connect(desk.an);
-    this.music = gain(c); this.pump = gain(c); this.tone = lp(c, 18000); this.dip = eq(c, 'peaking', 1900, 0, .5); this.duck = gain(c); this.sfx = gain(c); this.pump.connect(this.music); chain(this.music, this.tone, this.dip, this.duck, this.out); this.sfx.connect(this.out);
+    this.music = gain(c); this.pump = gain(c); this.tone = lp(c, 18000); this.dip = eq(c, 'peaking', 1900, 0, .5); this.duck = gain(c); this.sfx = gain(c); this.pump.connect(this.music); chain(this.music, this.tone, eq(c, 'highshelf', 4800, 2.5), this.dip, this.duck, this.out); this.sfx.connect(this.out);
     this.wetIn = hp(c, 130); this.conv = c.createConvolver(); this.wet = gain(c, 1); chain(this.wetIn, this.conv, this.wet, this.tone);
     desk.hallOf(hall).then(h => { if (this.dead) return; this.conv.normalize = !h.far; this.conv.buffer = h.buf; if (h.far) { this.far = new AudioWorkletNode(c, 'rb-hall', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: h.far }); chain(this.wetIn, this.far, this.wet); } });
     if (desk.cloudy) { this.cloud = new AudioWorkletNode(c, 'rb-cloud', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.haze = gain(c, 0); chain(this.music, this.cloud, this.haze, this.wetIn); }

@@ -35,7 +35,7 @@ export class Audio {
   stopVoice() { const s = this.src; if (!s) return; this.src = null; const t = this.ctx.currentTime; this.lips.gain.setTargetAtTime(0, t, .012); try { s.stop(t + .08); } catch { /* already over */ } this.desk.speak(false); }
   // ---- every frame
   update(dt, camera, player) {
-    const film = F.director?.active || null; this.frames++; if (!this.shelf && !F.test && this.frames > 40) { this.shelf = new Shelf(48000, this.low); this.shelf.want(FIRST); } // while the gate is still closed, the instruments are already being built
+    const film = F.director?.active || null; if (!this.shelf && !F.test && ++this.frames > 4 && performance.now() - (this.born ||= performance.now()) > 700) { this.shelf = new Shelf(48000, this.low); this.shelf.want(FIRST); } // while the gate is still closed, the instruments are already being built
     if (!this.ready) { if (!F.test) G.uBeat.value = this.beat = F.time; return; } const now = this.ctx.currentTime, M = this.music, st = F.world?.story?.state || '', h = this.hero, p = player?.pos; this.desk.tick(now);
     if (this.src) { this.an.getFloatTimeDomainData(this.wave); let s = 0; for (const v of this.wave) s += v * v; this.voiceLevel = Math.min(1, Math.sqrt(s / 512) * 6); } else this.voiceLevel = 0;
     h.speed = film && !film.film?.soft ? 0 : player?.speed || 0; h.height = player?.height || 0; h.story = st; if (!M.reel && film?.id !== 'gate') { if (!M.state) M.mood(st === 'alive' ? 'alive' : this.want.state); else if (st === 'alive' && M.state === 'sleep') M.mood('alive'); }
