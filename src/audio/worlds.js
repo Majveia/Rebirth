@@ -56,7 +56,9 @@ const bloom = w => [
 ];
 export const section = (w, n, was = {}) => { const other = (a, x) => { const l = a.filter(y => y !== x); return pick(l.length ? l : a); }, kind = n % 4, full = kind === 2, thin = kind === 3, beds = w.beds.map(b => b[0]).sort(() => rnd() - .5).slice(0, thin ? 1 : full ? 3 : 2), lead = other(w.leads, was.lead); return { n, full, beds, lead, second: other(w.leads, lead), song: n ? thin ? 'call' : pick(['whole', 'whole', 'mirror', 'whole']) : 'whole', canon: full || kind === 1 && rnd() < .5, ground: thin || rnd() < .25, move: other(w.moves.map((_, j) => j), was.move), drum: full || kind === 1 || n > 4 && rnd() < .4, prog: other(w.songs, was.prog) }; };
 /** falling through the Eye: two and a half seconds of falling, then a passage nobody knows the length of */
-const fall = [[0, once((k, B) => {
+const fall = [
+  // one long breath under the whole passage: however long the next world takes to be born, and however long the page stands still for it, it is there
+  [0, (k, B) => { if (B.breath) return; B.breath = true; [[-12, 0], [-5, -.4], [0, .4]].forEach(([m, x]) => B.pad('strings', k.tonic + m, k.t, 60, { v: .3 * k.v, a: 4, r: 4, x, cut: 900 })); }],[0, once((k, B) => {
   const t = k.t; B.thread('fall', t, 6.6, 1, { a: 1.4, r: 1.6 }); B.sub(26, t, 7, .8, { a: .8, r: 2, from: 45, slide: 2.6 }); B.air(t, 2.5, { f: 260, f1: 5200, q: .6, v: .8, a: 2.3, r: .5 }); [50, 57, 62, 64, 69].forEach((m, j) => B.pad('choir', m - 5, t, 2.6, { v: .5, a: 1.8, r: 1.2, bend: 5 + j, cut: 3000, x: j / 2 - 1 }));
   B.hit('boom', 26, t + 2.5, .8); B.hit('shards', undefined, t + 2.5, .4); for (let j = 0; j < 6; j++) B.air(t + 2.5 + j * .72, .6, { f: j & 1 ? 700 : 3000, f1: j & 1 ? 3200 : 600, q: .8, v: .5, a: .25, r: .6, x: j & 1 ? -.9 : .9, x1: j & 1 ? .9 : -.9 });
 })], [0, drone([['glass', [62, 69, 76], .4], ['ooh', [50, 57], .4], ['sub', [38], .4]], 8)], [0, walk('crystal', 2, 74, 98, { v: .3, p: .5 })]];
