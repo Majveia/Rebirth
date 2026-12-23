@@ -9,7 +9,7 @@ export const nextRealm = id => { const i = ORDER.indexOf(id); return i < 0 ? 'dr
 export class Journey {
   constructor(ctx) {
     this.ctx = ctx; const { world, audio, ui, fx } = ctx; this.slow = 0; this.stop = 0; this.hush = 0;
-    world.on('realm', r => { audio.setRealm(r.id); audio.setLayers(0, world.story.bells.length); audio.state('sleep'); if (!this.busy && !F.test && r.id !== 'nox') { ui.realmTitle(r.name, r.title); this.say(r.id, 5); } });
+    world.on('realm', r => { audio.setRealm(r.id); audio.setLayers(0, world.story.bells.length); audio.state('sleep'); if (this.open && !this.busy && !F.test) this.greet(r); });
     world.on('bell', ({ bell, n, N }) => { audio.play('bell', { pos: bell.pos, note: bell.note ?? n - 1 }); audio.setLayers(n, N); fx.burst('goldDust', { pos: bell.pos, count: 400 }); ctx.rig.kick?.(.35); this.stop = .085; });
     world.on('tension', () => audio.state('tension'));
     world.on('silence', () => { audio.state('silence'); this.slow = 1.5; });
@@ -17,6 +17,8 @@ export class Journey {
     world.on('reborn', ({ id }) => { audio.state('alive'); if (!save.data.reborn.includes(id)) save.data.reborn.push(id); save.store(); if (id === 'nox') this.say('nox', 3); });
     world.on('dive', e => this.travel(e.to || nextRealm(world.realm.id)));
   }
+  /** name of the world, then its line. Not while the gate is still closed: main.js opens it */
+  greet(r = this.ctx.world.realm) { if (r.id === 'nox') return; this.ctx.ui.realmTitle(r.name, r.title); this.say(r.id, 5); }
   say(id, delay = 0) { const go = () => { const l = LINES[id]; if (!l) return; this.ctx.ui.subtitle(l.text, l.dur + 2.4, l.words); this.ctx.audio.say(id); }; delay ? setTimeout(go, delay * 1000) : go(); }
   async travel(id) { if (this.busy) return; this.busy = true; const { director, audio } = this.ctx; audio.state('dive'); const film = this.ctx.world.realm.id === 'omega' && id === 'nox' ? 'finale' : 'dive'; try { await director.play(film, { to: id, load: () => this.enter(id) }); if (this.ctx.world.realm.id !== id) await this.enter(id); } finally { this.busy = false; } }
   async enter(id) { const { world, player, rig, engine } = this.ctx; const g = engine.governor, say = this.ctx.progress; g.busy = (g.busy || 0) + 1; let r; try { say?.(.05); r = await world.load(id); player.spawn(r.spawn || [0, 0, 0], r.yaw || 0); rig.snap(); say?.(.3); if (!F.test) await engine.prewarm([], p => say?.(.3 + .7 * p)); } finally { g.busy--; g.rest(3); } save.data.realm = id; save.store(); return r; }

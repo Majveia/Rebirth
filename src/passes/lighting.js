@@ -46,7 +46,7 @@ export class LightingPass {
   /** compiled per realm: a realm may shape its light (core/room.js) */
   setRealm() {
     if (this.pass && this.was === room.glsl) return; this.was = room.glsl; this.pass?.dispose();
-    this.pass = new Pass('lighting', { uniforms: { ...this.u, ...GI_UNIFORMS }, frag: `${MODEL_DEFS}${GBUF_READ}${SH_EVAL}${FOG}${BRDF}${SHADOW_GLSL}${GI_GLSL}${ROOM_GLSL()}${SHADE}
+    this.pass = new Pass('lighting', { uniforms: { ...this.u, ...GI_UNIFORMS, ...room.uniforms }, frag: `${MODEL_DEFS}${GBUF_READ}${SH_EVAL}${FOG}${BRDF}${SHADOW_GLSL}${GI_GLSL}${ROOM_GLSL()}${SHADE}
       uniform sampler2D tAO, tRefl; uniform float uGI, uRefl;
       // short screen-space ray towards the light: grounds feet, grass, pebbles
       float contact(vec3 P, vec3 N, float z, float n){ float len = clamp(z*.035, .12, 1.6); vec3 ro = P + N*(.004+z*.0009); float sh = 1.; const int S = 10;
