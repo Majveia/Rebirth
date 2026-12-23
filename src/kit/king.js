@@ -11,7 +11,7 @@ import { textGLSL } from './glyphs.js';
 import { stone, bronze, veins, WORN, WOUND, DRIFTED, FORGE } from './stone.js';
 
 const DETAIL = /* glsl */`
-float l = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, gold = 0., halo = 0., near_ = smoothstep(.0, .9, vWound); bool deep_ = vTag.y < 1.5; vec3 p = vOP; float lips_ = 0.; bool bod = p.y < -15.;
+float l = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, gold = 0., halo = 0., near_ = smoothstep(.0, .9, vWound); bool deep_ = vTag.y < 1.5; vec3 p = vOP; float lips_ = 0., joint_ = 1.; bool bod = p.y < -15.;
 if (is(T_BREAK)) ${WOUND}
 else if (!is(T_CORE)) {
   ${WORN}
@@ -53,7 +53,7 @@ const Z = new THREE.Vector3(), AX = new THREE.Vector3(1, 0, 0), AY = new THREE.V
  */
 export async function makeKing({ height = 190, tilt = [-2, 0, 2.2], hold = Infinity, glow = [.10, 2.0, 7] } = {}) {
   const [flesh, metal] = await Promise.all([loadKit('king'), loadKit('king-gold')]), M = flesh.meta, H = metal.meta.halo, unit = height / (M.top - M.sand), E = { ...M.eye, open: .60 }, rig = new Rig(9, { same: true }), orb = new Rig(12, { same: true }), lids = new LidMotion({ hold, blink: 17 }), uU = { value: unit };
-  const surf = kitSurface({ name: 'king', mat: stone(), rig, glow, uniforms: { uU, uLid: lids.uLid }, vertexPars: lidGLSL(E), vertex: `vUV = vec2(position.y < -15. ? atan(position.x, position.z+1.)*20. : atan(position.x, position.z)*8., position.y); ${LID_VERTEX}`, pars: `uniform float uU; const float FOOT = ${glf(M.sand)}; ${lidGLSL(E)} ${textGLSL('HEM', 'ALL THAT SLEEPS IN GOLD IS ONLY WAITING TO BE SUNG AWAKE. ')}`, detail: DETAIL });
+  const surf = kitSurface({ name: 'king', mat: stone(), rig, glow, uniforms: { uU, uLid: lids.uLid }, vertexPars: lidGLSL(E), vertex: `vUV = vec2(position.y < -15. ? atan(position.x, position.z+1.)*20. : atan(position.x, position.z)*8., position.y); ${LID_VERTEX}`, pars: `uniform float uU; const float FOOT = ${glf(M.sand)}, SAND_ = .42; ${lidGLSL(E)} ${textGLSL('HEM', 'ALL THAT SLEEPS IN GOLD IS ONLY WAITING TO BE SUNG AWAKE. ')}`, detail: DETAIL });
   const gold = kitSurface({ name: 'king-gold', mat: bronze(), rig: orb, glow, uniforms: { uU }, varyings: 'float vGl', vertex: `vGl = 0.; { const float Y[5] = float[5](${metal.meta.tiers.map(t => glf(t[0] + .58))}), T[5] = float[5](${metal.meta.tiers.map(t => glf(t[2] - 1.16))}); int i = int(aTag.y+.5)-1; if (i >= 0 && i < 5) vGl = 1.-(position.y-Y[i])/T[i]; }`, pars: `uniform float uU; const vec2 HC = vec2(${glf(H.c[0])}, ${glf(H.c[1])}); ${textGLSL('CROWN', 'HE COUNTED EVERY STAR AND THEN HE COUNTED DOWN. ')}`, detail: CROWN });
   const group = new THREE.Group(), body = new THREE.Group(), eyes = makeEyes(E, lids.uLid, { outer: [.10, .035, .010], arms: [.62, .34, .09], heart: [1.3, .85, .42], white: [.30, .225, .15], shine: 1.5 }); group.add(body); body.scale.setScalar(unit); body.rotation.set(tilt[0] * RAD, tilt[1] * RAD, tilt[2] * RAD); body.position.set(0, M.sand * unit, 0).applyEuler(body.rotation).negate();
   const A = flesh.lods.map((g, i) => surfaceMesh(g, surf, { name: 'king' + i, cull: false })), B = metal.lods.map((g, i) => surfaceMesh(g, gold, { name: 'king-gold' + i, cull: false })); body.add(...A, ...B, eyes.mesh); const la = new Lod(A, [95 * unit, 420 * unit]), lb = new Lod(B, [80 * unit, 330 * unit]);

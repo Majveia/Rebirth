@@ -16,7 +16,7 @@ uniform float uU; uniform mat4 uTip[5], uFore, uPalm; uniform vec4 uNail[5], uLi
 float palmLine(vec2 x, out float t, out float w){ float m = 1e9; t = 0.; w = 0.; for (int i = 0; i < ${N - 1}; i++) { vec4 a = uLine[i], b = uLine[i+1]; if (b.w != a.w) continue; if (b.w < 0.) break; vec2 e = b.xy-a.xy, q = x-a.xy; float h = saturate(dot(q, e)/dot(e, e)); q -= e*h; float d = dot(q, q); if (d < m) { m = d; t = mix(a.z, b.z, h); w = a.w; } } return sqrt(m); }
 `.replace(' varying_', '');
 const DETAIL = (o) => /* glsl */`
-float l = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, gold = 0., halo = 0., near_ = smoothstep(.0, .9, vWound); bool deep_ = vTag.y < .5; vec3 p = vLP, f = (uFore*vec4(p, 1.)).xyz;
+float l = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, gold = 0., halo = 0., near_ = smoothstep(.35, 1., vWound)*.8, joint_ = ${o.sleeve ? '.45' : '1.'}; bool deep_ = vTag.y < .5; vec3 p = vLP, f = (uFore*vec4(p, 1.)).xyz;
 if (vTag.z > 200.) { // cuff, ring and hoops
   ${bronze(PX)} float glowing = 0., an = atan(f.x, f.z);
   if (is(T_GLYPH)) { float ax = an*3.6, gi = floor(ax); vec2 gq = vec2((ax-gi)*5.4-.7, (f.y+2.45+.44)/.88*6.); float gd = glyph(gq, CUFFAt(int(gi)), .40)*.15*uU, k = saturate(.5-gd/max(px, .05)); s.albedo = mix(s.albedo*.30, GOLD, k); s.rough = mix(.5, .25, k); glowing = k; }
@@ -25,20 +25,21 @@ if (vTag.z > 200.) { // cuff, ring and hoops
   if (is(T_RAIL)) { s.albedo = vec3(.02,.05,.16); s.metal = 0.; s.rough = .10; s.emissive += vec3(.10,.22,.60)*.5*(.03+l+.6*fr); }
   s.emissive += EMBER*glowing*(uGlow.x*.35+uGlow.y*.8*l+uGlow.z*fr);
 } else {
-if (is(T_BREAK)) ${WOUND}
+if (vBake.w > .13) ${WOUND} // by depth, not by tag: the edge of a break stays sharp however coarse the triangles are
 else {
+  ${o.sleeve ? 'float R = length(vec2(f.x, f.z/.9)); bool cloth = f.y < SLEEVE_+.05 && R > 4.5; if (cloth) joint_ = .22;' : ''}
   ${WORN}
   ${o.sleeve ? /* glsl */`
-  { float R = length(vec2(f.x, f.z/.9)); if (f.y < SLEEVE_+.05 && R > 4.8) { // cloth keeps a memory of its red
+  { if (cloth) { // cloth keeps a memory of its red
     float worn = smoothstep(.30, .72, vnoise(p*.55)*.6+vnoise(p*2.2)*.4+.25*(vBake.z-.5)), v = f.y-SLEEVE_; s.albedo = mix(s.albedo, s.albedo*vec3(.98,.42,.30), (.62-.40*worn)*(.75+.5*l)); if (v > -1.45) { gold = max(gold, max(ink(abs(v+.12)*uU-.035, .035, px), ink(abs(v+1.32)*uU-.035, .035, px))*.9); float ax = atan(f.x, f.z)*5.6, gi = floor(ax); vec2 gq = vec2((ax-gi)*5.4-.7, (v+1.16)/.88*6.); float gd = glyph(gq, CUFFAt(int(gi)), .40)*.15*uU; rel -= .05*(1.-smoothstep(-.05, .05, gd)); gold = max(gold, saturate(.5-gd/max(px, .04))*(.3+.7*l)); } } }` : ''}
   // the ends of the fingers: nails of alabaster in a thread of gold, and prints cut like the orbits of planets
   for (int i = 0; i < 5; i++) { vec3 q = (uTip[i]*vec4(p, 1.)).xyz; vec4 n = uNail[i]; if (dot(q.xz, q.xz) > 2.6 || q.y < -.5 || q.y > n.w*2.+.6) continue; float g = n.x/.67;
-    if (q.z < 0.) { vec2 b = abs(vec2(q.x, q.y-n.z))-n.xy+.66*n.x; float d = length(max(b, 0.))+min(max(b.x, b.y), 0.)-.66*n.x, in_ = 1.-smoothstep(-.03, .01, d), moon = 1.-smoothstep(.52, .60, length(vec2(q.x, (q.y-n.z+n.y)*1.15))/n.x); s.albedo = mix(s.albedo, vec3(.60,.485,.36)*(.82+.3*g1)*(1.+.3*moon), in_*.85); s.rough = mix(s.rough, .34, in_*.85); rel *= 1.-in_; gold = max(gold, ink(abs(d+.045)*uU-.022*uU, .022*uU, px)*.95*smoothstep(.75, .45, vnoise(p*2.3)-.35*l)); }
+    if (q.z < 0.) { vec2 b = abs(vec2(q.x, q.y-n.z))-n.xy+.66*n.x; float d = length(max(b, 0.))+min(max(b.x, b.y), 0.)-.66*n.x, in_ = 1.-smoothstep(-.03, .01, d), moon = 1.-smoothstep(.52, .60, length(vec2(q.x, (q.y-n.z+n.y)*1.15))/n.x); s.albedo = mix(s.albedo, vec3(.60,.485,.36)*(.82+.3*g1)*(1.+.3*moon), in_*.85); s.albedo *= 1.-.6*exp(-d*d*500.); s.rough = mix(s.rough, .30, in_*.85); rel *= 1.-in_; gold = max(gold, ink(abs(d+.045)*uU-.022*uU, .022*uU, px)*.95*smoothstep(.75, .45, vnoise(p*2.3)-.35*l)); }
     else { vec2 e = vec2(q.x, q.y-n.w)/g; e += .20*vec2(vnoise(p*1.1+float(i)*7.), vnoise(p*1.1+40.))-.10; float k = smoothstep(1.08, .84, length(e*vec2(1.22, .95))), ph = length(e*vec2(1.2, e.y > 0. ? 1. : .68))*5.5+(i == 1 || i == 3 ? atan(e.x, e.y)*.15915 : 0.), dm = abs(fract(ph)-.5)/6.2*g*uU, wd = .020*g*uU; if (k > 0.) { rel -= .06*uU*k*(1.-smoothstep(0., .055*g*uU, dm))*(1.-smoothstep(.06, .4, px)); gold = max(gold, ink(dm-wd, wd, px)*k*(.28+.72*l)*smoothstep(.72, .5, vnoise(p*1.9)-.4*l)); halo = max(halo, k*l*.10); } } }
   // the lines of the palm run full of gold as life comes, and a light keeps travelling down the line of life
-  { vec3 h = (uPalm*vec4(p, 1.)).xyz; if (h.z > .25 && h.y > .3 && h.y < 10.4 && vTag.y < .5) { float t, w, d = palmLine(h.xy, t, w); if (d < 1.) { float full = smoothstep(t-.12, t, .22+1.1*l), wd = .055*uU*(w < .5 ? 1.25 : 1.)*smoothstep(-.02, .16, t)*smoothstep(1.05, .78, t); gold = max(gold, ink(d*uU-wd, wd, px)*(.35+.65*full)); float run = w < .5 ? exp(-fract(t-uTime*.09)*5.) : .25; halo = max(halo, exp(-d*uU*1.6)*full*(.25*l+1.6*run*l)); } } }
+  { vec3 h = (uPalm*vec4(p, 1.)).xyz; if (h.z > .25 && h.y > .3 && h.y < 10.4 && vTag.y < .5) { float t, w, d = palmLine(h.xy, t, w); if (d < 1.) { float full = smoothstep(t-.12, t, .22+1.1*l), wd = .066*uU*(w < .5 ? 1.35 : 1.)*smoothstep(-.02, .16, t)*smoothstep(1.05, .78, t); gold = max(gold, ink(d*uU-wd, wd, px)*(.35+.65*full)); float run = w < .5 ? exp(-fract(t-uTime*.09)*5.) : .25; halo = max(halo, exp(-d*uU*1.6)*full*(.25*l+1.6*run*l)); } } }
   ${veins(o.vein)}
-  halo = max(halo, smoothstep(.72, 1., vWound)*.7*(.1+l)); if (vTag.y > .5) gold = max(gold, smoothstep(.93, .98, vWound));
+  halo = max(halo, smoothstep(.84, 1., vWound)*.6*(.1+l)); if (vTag.y > .5) gold = max(gold, smoothstep(.93, .98, vWound));
   ${DRIFTED}
 }
 ${FORGE}
@@ -47,7 +48,7 @@ ${FORGE}
 function handSurface(M, { name, unit, rig = null, glow, instanced = false, foot = 0, vein = 1 }) {
   const mats = a => a.map(e => new THREE.Matrix4().fromArray(e)), L = []; M.lines.forEach((P, w) => { const c = new THREE.CatmullRomCurve3(P.map(q => new THREE.Vector3(q[0], q[1], 0)), false, 'catmullrom', .5), n = (P.length - 1) * 3; for (let i = 0; i <= n; i++) { const q = c.getPoint(i / n); L.push(new THREE.Vector4(q.x, q.y, i / n, w)); } }); while (L.length < N) L.push(new THREE.Vector4(0, 0, 0, -1));
   return kitSurface({ name, mat: stone(MAP), rig, instanced, glow, varyings: 'vec3 vLP; vec3 vLN', vertex: 'vLP = position; vLN = normal;', uniforms: { uU: { value: unit }, uTip: { value: mats(M.tips) }, uFore: { value: mats([M.fore])[0] }, uPalm: { value: mats([M.palm])[0] }, uNail: { value: M.nails.map(n => new THREE.Vector4(...n)) }, uLine: { value: L } },
-    pars: `${PARS} const float FOOT = ${foot.toFixed(1)}, SLEEVE_ = ${(M.sleeve ?? -99).toFixed(2)}; ${textGLSL('CUFF', 'WHAT YOU HOLD LIGHTLY STAYS. ')}`, detail: DETAIL({ sleeve: M.sleeve !== null, vein }) });
+    pars: `${PARS} const float FOOT = ${foot.toFixed(1)}, SAND_ = .66, SLEEVE_ = ${(M.sleeve ?? -99).toFixed(2)}; ${textGLSL('CUFF', 'WHAT YOU HOLD LIGHTLY STAYS. ')}`, detail: DETAIL({ sleeve: M.sleeve !== null, vein }) });
 }
 /** a mesh without its loose parts, for rays and feet */
 const solid = g => { const c = g.clone(), ix = c.index, t = c.attributes.aTag, keep = []; for (let i = 0; i < ix.count; i += 3) if (t.getY(ix.getX(i)) < 1) keep.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)); c.setIndex(keep); return c; };

@@ -5,17 +5,17 @@ export const stone = (map = 'vec2 tu = vUV; float px = pxOf(vUV)*uU, axis_ = 1.;
 vec3 m = vOP*uU; float rel = 0., bend = vnoise(m*.031), st = vnoise(vec3(m.x*.02, m.y*.42+3.*bend, m.z*.02)), st2 = vnoise(vec3(m.x*.05, m.y*1.9+4.*bend, m.z*.05)), g1 = vnoise(m*2.3), g2 = vnoise(m*9.);
 s.albedo = mix(vec3(.37,.255,.17), vec3(.60,.475,.345), st*.6+st2*.4)*mix(.84, 1.08, g1)*mix(.93, 1.05, g2); s.rough = mix(.72, .94, g2);
 `;
-/** courses of blocks and the weather on them. needs p (units) */
+/** courses of blocks and the weather on them. needs p (units) and joint_ (0..1, how deep the joints are) */
 export const WORN = /* glsl */`
 { float fade_ = 1.-smoothstep(.06, .5, px); rel += (.10*st2+.07*g1+.020*g2)*fade_; float pit = smoothstep(.66, .80, vnoise(m*.9+11.)); rel -= .10*pit*fade_; s.albedo *= 1.-.16*pit;
   // courses of blocks, four metres high
-  float bh = 1.72, bw = 3.3, cy = p.y/bh+.05*gnoise(p.xz*.12), c = floor(cy), bu = tu.x/bw+.5*mod(c, 2.)+.3*hash12(vec2(c, 7.)), id = hash12(vec2(floor(bu), c)), j = min((.5-abs(fract(cy)-.5))*bh, (.5-abs(fract(bu)-.5))*bw+(1.-axis_)*9.)*uU, g = ink(j-.05, .05, px); s.albedo *= (.94+.12*id)*(1.-.5*g); rel -= .12*(1.-smoothstep(.02, .22, j))*fade_; s.N = normalize(s.N+(vec3(hash12(vec2(id, 1.)), hash12(vec2(id, 2.)), hash12(vec2(id, 3.)))-.5)*.022);
+  float bh = 1.72, bw = 3.3, cy = p.y/bh+.05*gnoise(p.xz*.12), c = floor(cy), bu = tu.x/bw+.5*mod(c, 2.)+.3*hash12(vec2(c, 7.)), id = mix(.5, hash12(vec2(floor(bu), c)), axis_), j = min((.5-abs(fract(cy)-.5))*bh, (.5-abs(fract(bu)-.5))*bw+(1.-axis_)*9.)*uU, g = ink(j-.05, .05, px); s.albedo *= (.94+.12*id)*(1.-.5*g*joint_); rel -= .12*joint_*(1.-smoothstep(.02, .22, j))*fade_; s.N = normalize(s.N+(vec3(hash12(vec2(id, 1.)), hash12(vec2(id, 2.)), hash12(vec2(id, 3.)))-.5)*.022);
   // dark varnish runs down from every ledge
-  float run = vnoise(vec3(tu.x*1.9, p.y*.10, 2.))*vnoise(vec3(tu.x*.6, p.y*.05, 9.)); s.albedo *= 1.-.42*smoothstep(.20, .62, run); }
+  float run = vnoise(vec3(tu.x*1.9, p.y*.10, 2.))*vnoise(vec3(tu.x*.6, p.y*.05, 9.)); s.albedo *= 1.-.42*axis_*smoothstep(.20, .62, run); }
 `;
-/** sand on every ledge, and climbing from the ground (FOOT = height of the sand line in units) */
+/** sand on every ledge, and climbing from the ground (FOOT = height of the sand line in units, SAND_ = steepness that still holds it: .42 a lot, .7 little) */
 export const DRIFTED = /* glsl */`
-{ float up_ = max(smoothstep(.42, .86, vN.y+.35*(1.-vBake.x)+.25*(vnoise(m*.5)-.5)), .85*(1.-smoothstep(1., 6., (p.y-FOOT)*uU+4.*vnoise(m*.3)))); s.albedo = mix(s.albedo, vec3(.50,.33,.185)*(.9+.2*g2), up_*.85); s.rough = mix(s.rough, .92, up_); gold *= 1.-up_*.8; if (up_ > .5) { rel = 0.; } }
+{ float up_ = max(smoothstep(SAND_, SAND_+.44, vN.y+.35*(1.-vBake.x)+.25*(vnoise(m*.5)-.5)), .85*(1.-smoothstep(1., 6., (p.y-FOOT)*uU+4.*vnoise(m*.3)))); s.albedo = mix(s.albedo, vec3(.50,.33,.185)*(.9+.2*g2), up_*.85); s.rough = mix(s.rough, .92, up_); gold *= 1.-up_*.8; if (up_ > .5) { rel = 0.; } }
 `;
 /** veins of gold. needs near_ (0..1 closeness to a wound), l (life), fr (front); adds to gold and halo */
 export const veins = (k = 1) => /* glsl */`
