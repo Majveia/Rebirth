@@ -91,10 +91,10 @@ export class Ripples {
     } RIPPLE_U.uTrailN.value = any > .01 ? LAGS.length : 0;
   }
   /** something that stands in the water, or drips into it, keeps it moving for ever. An ellipse: centre, direction of its long axis, half length, half width (metres), strength */
-  shore(x, z, ax, az, hx, hz, k = 1) { const s = { x, z, ax, az, hx, hz, k, d: 0 }; this.shores.push(s); return s; }
+  shore(x, z, ax, az, hx, hz, k = 1, show = null) { const s = { x, z, ax, az, hx, hz, k, show, d: 0 }; this.shores.push(s); return s; }
   pick() { // the four nearest to the eye are drawn
     const c = this.engine.camera.position, S = RIPPLE_U.uShore.value, K = RIPPLE_U.uShoreK.value; for (const s of this.shores) s.d = Math.hypot(s.x - c.x, s.z - c.z) - Math.max(s.hx, s.hz);
-    for (let i = 0; i < 4; i++) { let b = null; for (const s of this.shores) if (s.d < 40 && (!b || s.d < b.d)) b = s; if (b) { S[i].set(b.x, b.z, b.ax / b.hx, b.az / b.hx); K[i].set(1 / b.hz, b.k); b.d = 1e9; } else K[i].set(1, 0); }
+    for (let i = 0; i < 4; i++) { let b = null; for (const s of this.shores) if (s.d < 40 && s.show?.value !== 0 && (!b || s.d < b.d)) b = s; if (b) { S[i].set(b.x, b.z, b.ax / b.hx, b.az / b.hx); K[i].set(1 / b.hz, b.k * (b.show?.value ?? 1)); b.d = 1e9; } else K[i].set(1, 0); }
   }
   get awake() { return this.age.x < 14 || this.age.y < 16 || this.age.z < 9; }
   update() {

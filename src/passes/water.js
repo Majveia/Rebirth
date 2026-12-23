@@ -59,7 +59,7 @@ export class WaterPass {
       const g = o.geometry; if (!o.isMesh || !o.userData.mirror || o.isInstancedMesh || g.isInstancedBufferGeometry || !g.attributes.position) return; o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements, p = g.attributes.position; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i); if (Math.abs(e[1] * X + e[5] * Y + e[9] * Z + e[13] - y) < .35) { x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); } }
       const sx = Math.hypot(e[0], e[2]), sz = Math.hypot(e[8], e[10]), hx = Math.max((x1 - x0) / 2 * sx, .05), hz = Math.max((z1 - z0) / 2 * sz, .05); if (x1 < x0 || Math.max(hx, hz) > 45) return; const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; R.shore(e[0] * cx + e[8] * cz + e[12], e[2] * cx + e[10] * cz + e[14], e[0] / sx, e[2] / sx, hx, hz, .8);
-    }); for (const b of world.story?.bells || []) if (b.pos) R.shore(b.pos.x, b.pos.z, 1, 0, .06, .06, .7);
+    }); for (const b of world.story?.bells || []) if (b.pos) R.shore(b.pos.x, b.pos.z, 1, 0, .06, .06, .7, b.hush); // a string that still waits for its story makes no rings
   }
   /** what the water will look at: the remembered sky with all that lives beneath the glass, then sky and mirror shrunk in height, step by step, for the upright smear */
   pictures(m) {
