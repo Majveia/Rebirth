@@ -68,14 +68,14 @@ vec2 uvPrev(vec3 d){ vec4 c = uPrevVP*vec4(uPrevCam+d*1e4, 1.); return c.xy/c.w*
 // ---------------------------------------------------------------------------------------------------------------- the pictures water looks at
 /** the remembered sky as this camera meets it in the water, with everything that lives beneath the glass laid over it. a = light of the sky alone: stars are looked for only there. Outliers are cut here, before anything is blurred: no white lumps */
 export const HEAVEN_FS = sky => /* glsl */`${SKY(sky)}
-uniform sampler2D tBelow; uniform vec4 uPad; uniform float uMotes;
+uniform sampler2D tBelow; uniform vec4 uPad; uniform vec2 uDepths;
 // lights that drift at real depths under the glass: parallax tells the eye that there is no floor. They are part of the mirrored picture, so the water bends them too
 vec3 deepLights(vec3 rd){ const float DEPTH[4] = float[4](1.7, 14., .55, 5.); vec3 sum = vec3(0); float inv = 1./max(-rd.y, .02), px = 2.*uProjInfo.y*uRes.w;
   for (int i=0;i<4;i++){ float d = DEPTH[i], L = (uCam.y-uWaterY+d)*inv, cell = .55*d+.12, seed = float(i)*131.; vec2 q = (uCam.xz+rd.xz*L)/cell+vec2(.011,.007)*uTime/(1.+d*.1)*float(1+(i&1))+float(i)*17.3, id = floor(q); vec3 a = hash32(id+seed); if (a.z > .42) continue;
     vec2 f = q-id-.22-a.xy*.56; vec3 k = hash32(id+seed+57.); float r = .0035+.011*pow(k.x, 6.), w = max(L*px*.8/cell, r), n = dot(f, f);
     sum += (exp(-n/(w*w))*sq(r/w)+.00016*k.x*k.x/(n+.0022)*smoothstep(.2, .05, sqrt(n)))*mix(vec3(1.,.62,.28), vec3(.55,.75,1.), smoothstep(.35, .65, k.y))*(.55+.45*sin(uTime*(.4+k.z*1.3)+k.y*TAU))*exp(-d*inv*.006); }
   return sum*4.2; }
-void main(){ vec2 uv = (vUV-uPad.zw)/uPad.xy; vec3 rd = viewRay(uv); rRes = uRes; vec3 c = max(skyColor(vec3(rd.x, abs(rd.y)+1e-5, rd.z), uMirrorLife, 1.), vec3(0)); c *= min(1., 8./(lum(c)+1e-4)); if (uMotes > 0. && rd.y < -.004 && uCam.y > uWaterY) c += deepLights(rd)*uMotes; vec4 b = max(textureLod(tBelow, clamp(uv, .5*uRes.zw, 1.-.5*uRes.zw), 0.), vec4(0)); c *= 1.-saturate(b.a); b.rgb *= min(1., 8./(lum(b.rgb)+1e-4)); o = vec4(c+b.rgb, lum(c)); }`;
+void main(){ vec2 uv = (vUV-uPad.zw)/uPad.xy; vec3 rd = viewRay(uv); rRes = uRes; vec3 c = max(skyColor(vec3(rd.x, abs(rd.y)+1e-5, rd.z), uMirrorLife, 1.), vec3(0)); c *= min(1., 8./(lum(c)+1e-4)); if (uDepths.x > 0. && rd.y < -.004 && uCam.y > uWaterY) c += deepLights(rd)*uDepths.x; vec4 b = max(textureLod(tBelow, clamp(uv, .5*uRes.zw, 1.-.5*uRes.zw), 0.), vec4(0)); c *= 1.-saturate(b.a); b.rgb *= min(1., 8./(lum(b.rgb)+1e-4)); o = vec4(c+b.rgb, lum(c)); }`;
 
 /** halves two pictures in height only. rgb = average. Sky picture: a = the strongest star in the rows, which is what lets a star become a stroke without fading */
 export const PYRAMID_FS = /* glsl */`
@@ -122,18 +122,21 @@ const int TAPS = 3;
 #endif
 // ---- looks into the pictures. Calm water smears upright, never sideways: s = standard deviation in pixels along up. Taps lie closer in the middle, each reads a step of the pyramid at least as tall as its gap,
 // and j shifts them all by a part of that gap, another one every frame: the temporal filter sees a smooth brush, not seven points
+uniform vec2 uDepths; // how bright the lights in the deep are, how much of the mirrored sky was drawn
 const float Y[4] = float[4](0., .55, 1.2, 2.1), WY[4] = float[4](.208, .195, .144, .057), WS[4] = float[4](.50, .42, .28, .12); // where to look, weight of broad light, weight of stars
 vec4 row(sampler2D A, sampler2D B, vec2 q, int L){ vec4 k = uLv[L]; q.y = k.x+clamp(q.y, k.z, k.w)*k.y; return (L & 1) == 1 ? textureLod(A, q, 0.) : textureLod(B, q, 0.); }
-int stepFor(float s){ return clamp(int(ceil(log2(max(s*.7, .5)))), 1, 3); }
+// which step of the pyramid tap i reads: as the smear grows the taps change over one after the other, so no row of the picture shows a seam
+float fine(float s){ return log2(max(s*.7, .5))+.5; }
+int stepFor(float l, int i){ return clamp(int(l+fract(float(i+3)*.618034)), 1, 3)+(abs(i) > 2 ? 1 : 0); }
 vec3 raw(vec2 uv){ return textureLod(tHeaven, pad(uv), 0.).rgb; }
 // Catmull-Rom in five taps: where nothing smears, stars are points
 vec3 crisp(vec2 uv){ vec2 n = vec2(textureSize(tHeaven, 0)), p = pad(uv)*n, b = floor(p-.5)+.5, f = p-b, w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w = w1+w2, m = (b+w2/w)/n, a = (b-1.)/n, c = (b+2.)/n; vec4 k = vec4(w.x*w0.y, w0.x*w.y, w3.x*w.y, w.x*w3.y); float k0 = w.x*w.y;
   return max((textureLod(tHeaven, m, 0.).rgb*k0+textureLod(tHeaven, vec2(m.x, a.y), 0.).rgb*k.x+textureLod(tHeaven, vec2(a.x, m.y), 0.).rgb*k.y+textureLod(tHeaven, vec2(c.x, m.y), 0.).rgb*k.z+textureLod(tHeaven, vec2(m.x, c.y), 0.).rgb*k.w)/(k0+k.x+k.y+k.z+k.w), vec3(0)); }
 // broad light is averaged; a star keeps its strength and grows into a stroke, the brighter the longer
-vec3 heaven(vec2 uv, float s, vec2 up, float j, float stars){ float w = smoothstep(.45, 1.3, s), st = 0., su = 0.; vec3 c = w < 1. ? crisp(uv) : vec3(0), a = vec3(0); if (w <= 0.) return c; int L = stepFor(s); vec2 q = pad(uv), e = up*uRes.zw*uPad.xy*s;
-  for (int i=-TAPS;i<=TAPS;i++){ int n = abs(i); float y = (i < 0 ? -Y[n] : Y[n])+j*.45; vec4 v = row(tHeavenA, tHeavenB, q+e*y, n > 2 ? L+1 : L); a += v.rgb*WY[n]; su += v.a*WS[n]; st = max(st, v.a*(1./(1.+.76*y*y)-.06)); } return mix(c, a+mix(vec3(1), a/(lum(a)+1e-4), .6)*min(st, su)*stars, w); }
-vec4 strip(vec2 q, float s, vec2 up, float j){ float w = smoothstep(.45, 1.3, s); vec4 c = w < 1. ? solidAt(q) : vec4(0), a = vec4(0); if (w <= 0.) return c; int L = stepFor(s); vec2 e = up*uRes.zw*uPad.xy*s;
-  for (int i=-3;i<=3;i++){ int n = abs(i); a += row(tSolidA, tSolidB, q+e*((i < 0 ? -Y[n] : Y[n])+j*.35), n > 2 ? L+1 : L)*WY[n]; } return mix(c, a, w); }
+vec3 heaven(vec2 uv, float s, vec2 up, float j, float stars){ float w = smoothstep(.45, 1.3, s), st = 0., su = 0.; vec3 c = w < 1. ? crisp(uv) : vec3(0), a = vec3(0); if (w <= 0.) return c; float l = fine(s); vec2 q = pad(uv), e = up*uRes.zw*uPad.xy*s;
+  for (int i=-TAPS;i<=TAPS;i++){ int n = abs(i); float y = (i < 0 ? -Y[n] : Y[n])+j*.45; vec4 v = row(tHeavenA, tHeavenB, q+e*y, stepFor(l, i)); a += v.rgb*WY[n]; su += v.a*WS[n]; st = max(st, v.a*(1./(1.+.76*y*y)-.06)); } float k = min(st, su)*stars; k *= k/(k+.06); return mix(c, a+mix(vec3(1), a/(lum(a)+1e-4), .6)*k, w); } // faint stars sink into the black, or a thousand of them would hang there like a curtain
+vec4 strip(vec2 q, float s, vec2 up, float j){ float w = smoothstep(.45, 1.3, s); vec4 c = w < 1. ? solidAt(q) : vec4(0), a = vec4(0); if (w <= 0.) return c; float l = fine(s); vec2 e = up*uRes.zw*uPad.xy*s;
+  for (int i=-3;i<=3;i++){ int n = abs(i); a += row(tSolidA, tSolidB, q+e*((i < 0 ? -Y[n] : Y[n])+j*.35), stepFor(l, i))*WY[n]; } return mix(c, a, w); }
 vec2 scr(vec3 d){ vec4 c = uVPJ*vec4(d, 0.); return c.xy/max(c.w, 1e-4)*.5+.5; }
 
 // gold in a footprint: hairline seams that light where a foot has been, and close again from the outside in
@@ -162,7 +165,7 @@ void main(){
   vec2 at = scr(vec3(R.x, -R.y, R.z)), up = normalize(vec2(uCamRight.y, uCamUp.y+1e-3));
   // slopes finer than the pixel lean every way at once: from here they are an upright smear that grows with distance. It grows too where the surface curves (a pixel then covers J pixels of the picture) and where a lens saturated
   float J = abs(1.+2.*(sw.w+la.z)*T)+2.*lb.z*T-1., lost = min(length(gs-gb)*.2, .0035), s = min(sqrt(4.*(sw.z+lost*lost)*sq(uGlass.w)/(px*px) + sq(.3*max(J, 0.))), .028*uRes.y)*(1.-.7*op), j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+dot(uJitter*uRes.xy, vec2(3.7, 2.3)))-.5;
-  vec3 sky = heaven(at, s, up, j, 1.25*smoothstep(.002, .03, gz)); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); sky += op*(raw(w)*.35+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
+  vec3 sky = heaven(at, s, up, j, 1.15*smoothstep(.002, .03, gz)); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); w.y *= uDepths.y; sky += op*(max(raw(w)-row(tHeavenA, tHeavenB, pad(w), 4).rgb*1.3, vec3(0))*.6+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
   // strings and sparks store no distance, yet they are light: one look at the coarsest step says whether anything is there
   vec4 mv = vec4(0), m = mv; vec2 q = pad(uv); if (textureLod(tNear, q, 0.).x+dot(row(tSolidA, tSolidB, q, 4), vec4(1)) > 1e-5){ q = locate(P, rd, rp, rg, g0, t, T, uv, mv); m = strip(q, s*reach*.62, up, j); } float lean = -dot(g0, vd)*(1.-gz); vec3 refl = (m.rgb+sky*(1.-m.a))*(1.+clamp(lean*75., -.42, .5)*uGlass.y); // the far side of a swell leans down to the light over the horizon, its near side to the dark overhead
 
