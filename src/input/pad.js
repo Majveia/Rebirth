@@ -1,11 +1,12 @@
 // Gamepad, standard mapping. Left stick moves, right stick looks; A leaps, flaps and glides; right shoulder or trigger surfs, left folds the wings; X or Y calls.
-const { hypot, min, abs } = Math, sat = x => min(1, Math.max(0, x));
+const { hypot, min, max, abs, atan2, sin, cos, sign, PI } = Math, sat = x => min(1, Math.max(0, x));
 const stick = (x, y, dead, pow) => { const l = hypot(x, y); if (l < dead) return [0, 0]; const k = sat((l - dead) / (.94 - dead)) ** pow / l; return [x * k, y * k]; }; // radial dead zone, soft centre
+const ahead = ([x, y]) => { const l = hypot(x, y), a = atan2(x, -y), b = sign(a) * max(0, abs(a) - .07) * PI / (PI - .07); return [sin(b) * l, -cos(b) * l]; }; // nearly ahead is ahead: a thumb never points quite straight
 export class Pad {
   constructor(input) { Object.assign(this, { input, x: 0, y: 0, lx: 0, ly: 0, wheel: 0, jump: false, surge: false, dive: false, looking: false, any: false, was: [], spin: 0, rep: 0 }); }
   read(dt) {
     this.x = this.y = this.lx = this.ly = this.wheel = 0; this.jump = this.surge = this.dive = this.looking = this.any = false; let g = null; for (const p of navigator.getGamepads?.() || []) if (p?.connected && p.buttons.length > 9 && (!g || p.timestamp > g.timestamp)) g = p; if (!g) return; this.g = g;
-    const i = this.input, b = n => !!g.buttons[n]?.pressed || g.buttons[n]?.value > .35, hit = n => b(n) && !this.was[n], [mx, my] = stick(g.axes[0] || 0, g.axes[1] || 0, .16, 1.15), [rx, ry] = stick(g.axes[2] || 0, g.axes[3] || 0, .13, 1.7); this.any = g.buttons.some(q => q.pressed);
+    const i = this.input, b = n => !!g.buttons[n]?.pressed || g.buttons[n]?.value > .35, hit = n => b(n) && !this.was[n], [mx, my] = ahead(stick(g.axes[0] || 0, g.axes[1] || 0, .16, 1.15)), [rx, ry] = stick(g.axes[2] || 0, g.axes[3] || 0, .13, 1.7); this.any = g.buttons.some(q => q.pressed);
     if (this.any || mx || my || rx || ry) i.wake('pad');
     if (i.menu) { this.rep -= dt; const v = b(12) || my < -.5 ? 'up' : b(13) || my > .5 ? 'down' : b(14) || mx < -.5 ? 'left' : b(15) || mx > .5 ? 'right' : ''; if (!v) { this.rep = 0; this.dir = ''; } else if (this.rep <= 0) { this.rep = v === this.dir ? .13 : .34; this.dir = v; i.onAction?.(v); } if (hit(0)) i.onAction?.('ok'); if (hit(1)) i.onAction?.('back'); }
     else {
