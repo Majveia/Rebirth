@@ -24,10 +24,11 @@ export function step(dt, render = true) {
   input.poll(dt); player.update(w, rig.yaw); world.update(w); pilgrim.update(w, player); director.update(dt); rig.update(dt); fx.update(w); audio.update(dt, engine.camera, player); ui.update(dt); input.endFrame(); if (render) engine.render();
 }
 async function boot() {
-  const s = save.load(), asked = q.get('realm'); await journey.enter(asked || (s.seen ? s.realm : 'nox')); if (test) return;
-  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden) return; const dt = Math.min(.05, ms / 1000); step(dt); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
+  const s = save.load(), asked = q.get('realm'); await Promise.all([journey.enter(asked || (s.seen ? s.realm : 'nox')), pilgrim.ready]); if (test) return;
+  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); step(dt); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
   if (q.has('skip')) { addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
-  await ui.gate(); audio.unlock(); if (!asked && !s.seen) { await director.play('prologue'); save.data.seen = true; save.store(); }
+  const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock();
+  if (first) { await director.play('prologue'); save.data.seen = true; save.store(); } else await director.play('arrive');
 }
 const ready = boot();
 
@@ -49,5 +50,7 @@ window.RB = {
       if (render) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i % 4 === 3) await new Promise(r => setTimeout(r));
     }
   },
+  /** true: the live loop stands still and only run() moves time (films then count its steps instead of the clock) */
+  hold: false,
   shot: () => new Promise(r => canvas.toBlob(b => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }, 'image/png')),
 };

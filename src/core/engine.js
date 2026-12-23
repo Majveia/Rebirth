@@ -1,5 +1,6 @@
 // The frame graph. Owns the renderer, the shared targets and the order of passes.
 import * as THREE from 'three';
+import { setRoom } from './room.js';
 import { G, F } from './globals.js';
 import { Pass, rt, NEAREST } from './fsq.js';
 import { endFrameMatrices } from './surface.js';
@@ -56,7 +57,7 @@ export class Engine {
     this.t = { gbuf, hdr, hdrd, lin, depth, prevColor: this.passes.taa.b }; for (const p of ['mirror', 'ao', 'reflections', 'pathtrace', 'clouds', 'volumetric', 'water']) this.passes[p].resize(w, h); this.passes.taa.u.uReset.value = 1;
   }
   cut() { this.passes.taa.u.uReset.value = 1; this.passes.post.first = true; this._cut = true; }
-  setRealm(realm) { this.realm = realm; for (const p of ['env', 'background', 'clouds', 'water']) this.passes[p].setRealm(realm); this.passes.env.dirty = true; this.cut(); }
+  setRealm(realm) { this.realm = realm; setRoom(realm); for (const p of ['env', 'background', 'clouds', 'water', 'lighting']) this.passes[p].setRealm(realm); this.passes.env.dirty = true; this.cut(); }
   updateCamera() {
     const c = this.camera, g = G; c.updateMatrixWorld(true); c.updateProjectionMatrix(); const w = this.w, h = this.h; const first = this._cut || !this._had; this._had = true; this._cut = false;
     if (!first) { g.uPrevVP.value.copy(g.uVP.value); g.uPrevCam.value.copy(g.uCam.value); }
@@ -76,7 +77,7 @@ export class Engine {
     S('gbuffer', () => { r.setRenderTarget(t.gbuf); r.setClearColor(0, 0); r.clear(true, true, false); r.render(this.scene, this.camera); this.lin.material.uniforms.tD.value = t.depth; this.lin.render(r, t.lin); G.tDepth.value = t.lin.texture; });
     t.prevColor = p.taa.b; if (!S('pathtrace', () => p.pathtrace.render(t))) { S('ao', () => p.ao.render(t)); S('reflections', () => p.reflections.render(t)); S('lighting', () => p.lighting.render(t)); }
     S('sky', () => p.background.render(t)); S('clouds', () => p.clouds.render(t)); S('water', () => p.water.render(t)); S('volumetric', () => p.volumetric.render(t)); S('fx', () => { r.setRenderTarget(t.hdrd); r.render(this.fx, this.camera); });
-    let out = S('taa', () => p.taa.render(t)); out = S('lens', () => p.lens.render(out, t)); for (const h of this.hooks.post) h(this, out); S('post', () => p.post.render(out, this.outTarget || null)); endFrameMatrices(this.scene); F.frame++; if (this.prof) this.prof.frames = (this.prof.frames || 0) + 1;
+    let out = S('taa', () => p.taa.render(t)); out = S('lens', () => p.lens.render(out, t)); for (const h of this.hooks.post) out = h(this, out) || out; S('post', () => p.post.render(out, this.outTarget || null)); endFrameMatrices(this.scene); F.frame++; if (this.prof) this.prof.frames = (this.prof.frames || 0) + 1;
   }
   /** compile every shader that is reachable now, off the main thread where the driver allows it */
   async prewarm(extra = []) {
