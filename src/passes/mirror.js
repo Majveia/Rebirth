@@ -68,6 +68,8 @@ export class MirrorPass {
   }
   /** the picture the water looks at. Without a past (low tier) it still carries this frame's jitter */
   get picture() { return (this.past ? this.past[0] : this.target).textures[0]; }
+  /** the same picture for materials that take their textures before this frame's mirror is drawn: it will be written there */
+  get coming() { return (this.past ? this.past[1] : this.target)?.textures[0] || null; }
   /** mirror materials come from surface.js with colour only: add motion + distance, cast shadows, the nearest lamps, and highlights that do not sparkle */
   arm(m) {
     if (m.userData.armed) return; m.userData.armed = true; const U = Object.assign(m.uniforms, this.lamps); let v = m.vertexShader, rest = v;
@@ -79,7 +81,7 @@ export class MirrorPass {
     if (rest.includes('uMirrorPass > .5')) v = v.replace('vPrevClip = uPrevVP*vec4(PP, 1.)', 'vPrevClip = uPrevVP*vec4(P, 1.)'); if (v !== m.vertexShader) { m.vertexShader = v; m.needsUpdate = true; }
     if (m.fragmentShader.includes('oV_')) return; const lit = m.fragmentShader;
     m.fragmentShader = lit.replace(OUT, `${OUT} layout(location=1) out vec4 oV_; uniform vec4 uMLp[${LAMPS}], uMLc[${LAMPS}];\n${m.fragmentShader.includes('sunShadowFast') ? '' : SHADOW_GLSL}`)
-      .replace('sh = terrainSun(P)*shaftTint(P);', 'sh = terrainSun(P)*shaftTint(P)*sunShadowFast(P);')
+      .replace('sh = terrainSun(P)*shaftTint(P);', 'sh = terrainSun(P)*shaftTint(P)*sunShadowFast(P+N*.35+uSunDir*.25);')
       .replace(/Surface s = evalSurface\(V\);\s*o_ = vec4\((applyFog\(.*?\)), 1\.\); \}/, (_, c) => `Surface s = evalSurface(V); vec3 nx_ = dFdx(s.N), ny_ = dFdy(s.N); s.rough = clamp(sqrt(sqrt(saturate(pow(max(s.rough, .02), 4.)+min(.18, .25*(dot(nx_, nx_)+dot(ny_, ny_)))))), .03, 1.);\n  vec3 c_ = min(max(${c}, vec3(0)), vec3(6e4)); o_ = vec4(c_/(1.+max3(c_)), 1.); }`)
       .replace('return c + s.emissive; }', `for (int i=0;i<${LAMPS};i++){ if (uMLc[i].w < .5) break; vec3 l = uMLp[i].xyz-P; float q2 = dot(l,l), r2 = uMLp[i].w*uMLp[i].w; if (q2 < r2) c += (kd+f0*.3)*uMLc[i].rgb*saturate(dot(N,l)*inversesqrt(q2+1e-5))*sq(saturate(1.-sq(q2/r2)))/(q2+.04); }\n  return c + s.emissive; }`)
       .replace('void main(){ if (vWP.y', 'void main(){ oV_ = vec4((vClip.xy/vClip.w-vPrevClip.xy/vPrevClip.w)*.5, distance(uCam, vWP), 1.); if (vWP.y'); m.needsUpdate = true; if (!m.fragmentShader.includes('vec3 c_ =')) console.warn('mirror:', m.name, 'does not write folded light');
@@ -101,7 +103,7 @@ export class MirrorPass {
     // near plane = the water itself, so nothing from below leaks in, whatever its material. Only valid while the reflected eye is under water
     PM.copy(e.camera.projectionMatrix); PM.elements[8] -= G.uJitter.value.x * 2; PM.elements[9] -= G.uJitter.value.y * 2; PM.premultiply(S); if (G.uCam.value.y > y + .02) { const p = PM.elements; C.set(0, 1, 0, .03 - y).applyMatrix4(TM.copy(cam.matrixWorld).transpose()); Q.set((Math.sign(C.x) + p[8]) / p[0], (Math.sign(C.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); C.multiplyScalar(2 / C.dot(Q)); p[2] = C.x; p[6] = C.y; p[10] = C.z + 1; p[14] = C.w; }
     G.uVPJ.value.multiplyMatrices(PM, VM); flip(); G.uMirrorPass.value = 1; G.uRes.value.set(this.target.width, this.target.height, 1 / this.target.width, 1 / this.target.height); G.tDepth.value = this.far;
-    r.setRenderTarget(this.target); r.setClearColor(0, 0); r.clear(true, true, false); r.render(e.scene, cam); if (this.past) { r.setRenderTarget(this.glow); r.clear(true, false, false); r.render(e.fx, cam); }
+    r.setRenderTarget(this.target); r.setClearColor(0, 0); r.clear(true, true, false); r.render(e.scene, cam); if (this.past) { r.setRenderTarget(this.glow); r.clear(true, false, false); if (e.quality.id !== 'low') r.render(e.fx, cam); }
     flip(); G.uVPJ.value.copy(s.vpj); G.uVP.value.copy(s.vp); G.uPrevVP.value.copy(s.pvp); G.uRes.value.copy(s.res); G.uMirrorPass.value = 0; G.uLifeOverride.value = life; G.tEnv.value = env; G.tSH.value = sh; G.tDepth.value = dep; this._look();
     for (const o of list) o.material = o.userData._mat; for (const o of hidden) o.visible = true;
     for (const p of this.poses) for (let i = 0; i < p.q.value.length; i++) { p.pq.value[i].copy(p.q.value[i]); p.pt.value[i].copy(p.t.value[i]); }

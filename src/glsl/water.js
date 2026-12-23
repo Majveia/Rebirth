@@ -128,7 +128,7 @@ float lanes(vec2 p, float foot){ p += vec2(.5, .16)*uTime; float n = gnoise(p*ve
 #ifndef LOW
   n += gnoise(p*vec2(.017, .10)+7.3)*.75*exp(-sq(foot*.13)) + gnoise(p*vec2(.06, .34)+3.1)*.45*exp(-sq(foot*.44));
 #endif
-  return smoothstep(-.32, .55, n); }
+  return smoothstep(-.42, .70, n); }
 // xy = slope, z = variance of the slope that is not in it, w = curvature. A wave bends the picture while a pixel (foot metres deep) can hold it, and only a little: all of them together may stretch or squeeze it by half,
 // never fold it, or lines break into crumbs and the sky into bricks (T: see lens()). What a wave may not bend, it smears
 // The longest and the finest waves share one look: where one of them shows, the other cannot. blur = metres the eye cannot resolve in time and space: waves that pass too fast are left out, so at speed the mirror grows calm
@@ -201,7 +201,7 @@ void main(){
   vec2 at = scr(vec3(R.x, -R.y, R.z)), up = normalize(vec2(uCamRight.y, uCamUp.y+1e-3));
   // slopes finer than the pixel lean every way at once: from here they are an upright smear that grows with distance. It grows too where the surface curves (a pixel then covers J pixels of the picture) and where a lens saturated.
   // A lane of ripple draws light out into strokes, the calm beside it leaves points and lines as they are
-  float J = abs(1.+2.*(sw.w+la.z)*T)+2.*lb.z*T-1., lost = min(length(gs-gb)*.2, .0035), s = min(sqrt(4.*(sw.z+hr.z+lost*lost)*sq(uGlass.w)/(px*px) + sq(.3*max(J, 0.))), .028*uRes.y)*(1.-.7*op)*mix(.25, 2.1, lane), j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+dot(uJitter*uRes.xy, vec2(3.7, 2.3)))-.5;
+  float J = abs(1.+2.*(sw.w+la.z)*T)+2.*lb.z*T-1., lost = min(length(gs-gb)*.2, .0035), s = min(sqrt(4.*(sw.z+hr.z+lost*lost)*sq(uGlass.w)/(px*px) + sq(.3*max(J, 0.))), .028*uRes.y)*(1.-.7*op)*mix(.35, 1.8, lane), j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+dot(uJitter*uRes.xy, vec2(3.7, 2.3)))-.5;
   vec3 sky = heaven(at, s, up, j, 1.15*smoothstep(.002, .03, gz)); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); w.y *= uDepths.y; sky += op*(max(raw(w)-row(tHeavenA, tHeavenB, pad(w), 4).rgb*1.3, vec3(0))*.6+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
   // strings and sparks store no distance, yet they are light: one look at the coarsest step says whether anything is there
   vec4 mv = vec4(0), m = mv; vec2 q = padM(uv); if (textureLod(tNear, q, 0.).x+dot(row(tSolidA, tSolidB, q, 4), vec4(1)) > 1e-5){ q = locate(P, rd, rp, rg, g0, t, T, uv, mv); m = strip(q, s*reach*.62, up, j); }
@@ -225,7 +225,9 @@ void main(){
 
   c += waterExtra(P, N, -rd, t, F); c = mix(c, veilColor(rd), fogAmount(uCam, P)*(1.-.7*op)); float react = saturate(dot(gb, gb)*4e3)*.1+saturate(E*2.)*.2+wChurn*.3+saturate(rg.z+rg.w*2.)*(uTrailN > 0 ? .06 : .3);
   if (abs(is) < iw*12.){ c += vec3(1.,.56,.21)*iG*(thin(is, .012+.006*iR, aa)*6. + thin(is-iw*.8, .004+.002*iR, aa)*1.5 + exp(-abs(is)/iw*2.)*.22); react = max(react, .4*exp(-sq(is/iw))); }
-  if (cov < 1.){ c = mix(textureLod(tScene, uv, 0.).rgb, c, cov); if (cov < .5){ vec4 ps = uPrevVP*vec4(worldFrom(uv, z), 1.); put(c, react, here-(ps.xy/ps.w*.5+.5), z, 0.); return; } } // more land than water: it moves as land does
+  // where the land goes under by millimetres the ground still shows: a street drowns slowly, no mirror begins with a cut
+  float hold = cov*(uTerrain.z > .5 ? mix(smoothstep(0., .014, dep), 1., op) : 1.);
+  if (hold < .999){ c = mix(textureLod(tScene, uv, 0.).rgb, c, hold); if (hold < .5){ vec4 ps = uPrevVP*vec4(worldFrom(uv, z), 1.); put(c, react, here-(ps.xy/ps.w*.5+.5), z, 0.); return; } } // more land than water: it moves as land does
   put(c, react, vel, min(fz, 8e4)-min(.02, fz*1e-4)); }  // a hair nearer than the plane: the temporal filter then trusts our motion, not its own guess
 `;
 
@@ -302,9 +304,9 @@ void main(){ float z = linZ(vUV); if (z > 900.) discard; vec3 P = worldFrom(vUV,
     vec2 q = P.xz+N.xz*(h+.2); float near = uTerrain.z > .5 ? smoothstep(.02, .4, uWaterY-terrainH(q)) : 1.; add += a*uSunColor*uSunDir.y*web(q*1.1+N.zx*h*.4, lod+.5+h*.3)*exp(-h*.55)*saturate(1.-N.y)*near*uPool2.z*.30; }
   o = vec4(max(add, vec3(0)), mul); }`;
 
-/** black glass has a shore too: a dark wet band, five pixels wide and never higher than a hand, with a little sky in it. rgb is added, a multiplies what is there */
+/** black glass has a shore too: a dark wet band, five pixels wide and never higher than a hand, with the faintest sheen: more would draw an outline. rgb is added, a multiplies what is there */
 export const WET_FS = /* glsl */`uniform sampler2D gB; uniform samplerCube tEnvM; uniform float uMem;
 float up(vec2 d, float y){ vec2 u = vUV+d*uRes.zw; float z = linZ(u); return z > 9e4 ? 1e3 : abs(worldFrom(u, z).y-y); }
 void main(){ float z = linZ(vUV); if (z > 500. || uCam.y < uWaterY) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.08 || h > .4) discard;
   float g = length(vec2(min(up(vec2(1,0), P.y), up(vec2(-1,0), P.y)), min(up(vec2(0,1), P.y), up(vec2(0,-1), P.y)))), H = clamp(5.*g, .02, .24), w = smoothstep(H, H*.25, h); vec3 V = normalize(uCam-P), N = normalize(mix(octD(texelFetch(gB, ivec2(gl_FragCoord.xy), 0).xy), vec3(0,1,0), .6)), R = reflect(-V, N);
-  o = vec4(textureLod(tEnvM, vec3(R.x, abs(R.y), R.z), 2.).rgb*uMem*w*w*(.02+.5*pow5(1.-saturate(dot(N, V)))), 1.-.72*w); }`;
+  o = vec4(textureLod(tEnvM, vec3(R.x, abs(R.y), R.z), 2.).rgb*uMem*w*w*.05*pow5(1.-saturate(dot(N, V))), 1.-.78*w); }`;

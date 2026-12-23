@@ -3,7 +3,7 @@
 // The governor moves the inner resolution first, where nobody sees it; only when that is not enough does it give up output pixels.
 import { F } from './globals.js';
 export const TIERS = {
-  low:    { id: 'low',    maxOut: 1.55e6, inner: .52e6, scale: .62, minScale: .45, shadow: 1024, ao: true,  vol: 12, mirror: .4,  mirrorAA: 0, mirrorFine: 0,  flora: .35, particles: .4,  clouds: .5,  gi: 0, texture: 512 },
+  low:    { id: 'low',    maxOut: 1.55e6, inner: .52e6, scale: .62, minScale: .45, shadow: 1024, ao: true,  vol: 12, mirror: .4,  mirrorAA: 0, mirrorFine: 1,  flora: .35, particles: .4,  clouds: .5,  gi: 0, texture: 512 },
   medium: { id: 'medium', maxOut: 3.7e6,  inner: 1.3e6, scale: .67, minScale: .45, shadow: 1536, ao: true,  vol: 16, mirror: .5,  mirrorAA: 4, mirrorFine: 1,  flora: .6,  particles: .7,  clouds: .75, gi: 1, texture: 1024 },
   high:   { id: 'high',   maxOut: 8.3e6,  inner: 2.4e6, scale: .75, minScale: .45, shadow: 2048, ao: true,  vol: 20, mirror: .6,  mirrorAA: 4, mirrorFine: 1.34,  flora: 1,   particles: 1,   clouds: 1,   gi: 1, texture: 1024 },
   ultra:  { id: 'ultra',  maxOut: 8.3e6,  inner: 4.4e6, scale: .75, minScale: .5,  shadow: 2048, ao: true,  vol: 28, mirror: .75, mirrorAA: 4, mirrorFine: 1.5, flora: 1.4, particles: 1.5, clouds: 1.3, gi: 2, texture: 2048 },
