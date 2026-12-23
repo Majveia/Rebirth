@@ -6,9 +6,9 @@ import { makeSurface, surfaceMesh, makeFX } from '../../core/surface.js';
 import { rng } from '../../kit/geo.js';
 import { BUMP, SEAM } from './shapes.js';
 import { G, F } from '../../core/globals.js';
-import { dubins } from './road.js';
+import { Swimmer, ROAD as ROADS, LOOP, clamp, f } from './swimmer.js';
 
-const f = x => (x < 0 ? `(${(+x).toFixed(5)})` : (+x).toFixed(5)), v3 = a => `vec3(${a.map(f)})`, mod = (a, n) => ((a % n) + n) % n, PN = 512, DS = 2, LOOP = PN * DS, { max, min, hypot, exp, sin, cos, abs, sqrt, PI, acos, atan2 } = Math, clamp = (x, a, b) => min(b, max(a, x));
+const { max, min, hypot, exp, sin, cos, abs, sqrt, PI, acos, atan2 } = Math;
 /** the body in body lengths, nose 0 to tail 1: [s, height above the axis, depth below it, half width] */
 const BODY = [[0, .004, .006, .006], [.012, .013, .017, .020], [.04, .023, .034, .039], [.08, .033, .053, .058], [.14, .046, .074, .077], [.21, .060, .092, .091], [.29, .069, .101, .098], [.38, .072, .097, .098], [.48, .069, .083, .089], [.58, .060, .064, .073], [.68, .048, .047, .054], [.77, .037, .034, .036], [.85, .028, .026, .022], [.92, .021, .020, .013], [.97, .014, .013, .010], [1.0, .004, .004, .004]];
 export const body = s => { let i = 0; while (i < BODY.length - 2 && BODY[i + 1][0] < s) i++; const P = k => BODY[Math.min(BODY.length - 1, Math.max(0, k))], a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), t = Math.min(1, Math.max(0, (s - b[0]) / (c[0] - b[0]))); return [1, 2, 3].map(k => { const m1 = (c[k] - a[k]) / Math.max(c[0] - a[0], 1e-4) * (c[0] - b[0]), m2 = (d[k] - b[k]) / Math.max(d[0] - b[0], 1e-4) * (c[0] - b[0]), t2 = t * t, t3 = t2 * t; return Math.max(.001, (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * c[k] + (t3 - t2) * m2); }); };
@@ -27,28 +27,14 @@ function shape() {
   return g;
 }
 
-export const ROAD = /* glsl */`
-  uniform sampler2D tRoad; uniform vec4 uWhale; uniform vec3 uHue, uHue2; uniform float uBeatW, uSunk, uWake; // metres along the road now, a frame ago · size · beat of the tail, and how far it beat since the last frame
-  vec3 road(float u){ float x = mod(u, ${f(LOOP)})*${f(1 / DS)}, i = floor(x); return mix(texelFetch(tRoad, ivec2(int(i)%${PN}, 0), 0).xyz, texelFetch(tRoad, ivec2((int(i)+1)%${PN}, 0), 0).xyz, x-i); }
-  // the frame of the body where it stands on the road: x forward, y up, z right; it leans into its turns
-  mat3 stance(float u, out vec3 c){ float d = uWhale.z*.07; vec3 a = road(u-d), b = road(u+d), m = road(u); c = (a+b+m*2.)*.25; vec3 t = normalize(b-a), r = normalize(cross(t, vec3(0.,1.,0.))); float lean = clamp(dot(normalize(road(u+d*2.5)-m)-normalize(m-road(u-d*2.5)), r)*1.3, -.6, .6); vec3 q = cross(r, t); return mat3(t, q*cos(lean)+r*sin(lean), r*cos(lean)-q*sin(lean)); }
+export const ROAD = ROADS + /* glsl */`
   float stroke(float s, float ph){ return .038*pow(max(s, 0.), 1.7)*sin(TAU*(ph-s*.92))+.006*sin(TAU*(ph-.15)); }
   vec3 swim(vec3 l, vec2 w, float u0, float ph, out mat3 M){ vec3 c; M = stance(u0-l.x*uWhale.z, c); if (w.y > .5 && w.y < 1.5){ float k = w.x*w.x*(1.4-.4*w.x); l.y += (.070*sin(TAU*(ph*.5+.1-w.x*.10))+.018)*k; l.x += .030*k*cos(TAU*(ph*.5-.05)); l.z *= 1.-.05*k; } l.y += stroke(l.x, ph); return c+M*vec3(0., l.y, l.z)*uWhale.z; }`;
 
-export class Whale {
-  /** way: places it likes to pass, [x, y, z], again and again · or mind(whale): asked for the next place each time it has reached one, answers with whale.go(…)
-   *  from, dir: where it begins · glass: it may swim below the black mirror · posts: [[x, z, radius, height]…] to stay clear of · avoid(p, want): the realm's own rules
-   *  hue, hue2: the light on its edges and in its songs · pearl: a living stone instead of a night
-   *  lead: { whale, back, side, up } it keeps beside another, so many metres behind, to the right, above · still: it sleeps where it hangs, a stone, until life reaches it
-   *  low: how deep whoever rides it may take it · hears: how far away it can hear you */
-  constructor({ scene, fx, engine, world, audio, player, way = null, mind = null, from = null, dir = [0, 0, -1], size = 104, speed = 11.5, hue = [.30, .62, 1], hue2 = [1, .66, .28], glass = false, posts = [], avoid = null, pearl = false, lead = null, still = false, low = -1e4, hears = 520, shore = null, rock = null }) {
-    const D = this.D = new Float32Array(PN * 4), tex = this.tex = new THREE.DataTexture(D, PN, 1, THREE.RGBAFormat, THREE.FloatType), V = () => new THREE.Vector3();
-    Object.assign(this, { world, engine, audio, player, way, mind, glass, posts, avoid, size, speed, pace: speed, v: speed, fx, head: 0, laid: 0, t: 0, next: 6, pos: V(), head3: V(), p: V(), d: V(), bend: V(), goal: V(), reach: 40, left: 1e9, stop: -1, touched: -9, called: -99, steered: -9, tight: .85, lead, low, hears, shore, rock, pass: null, asleep: still, wake: still ? 0 : 1, shake: 0, out: { y: 0, normal: V().set(0, 1, 0), vel: V() }, a: V(), b: V(), W: V(), K: V(), n: 0, fT: V(), fR: V(), fQ: V(), fC: V(), fa: V(), fb: V(), fm: V() });
-    const u = this.u = { tRoad: { value: tex }, uWhale: { value: new THREE.Vector4(0, 0, size, 0) }, uSong: { value: 0 }, uGlow: { value: 1 }, uHue: { value: new THREE.Vector3(...hue) }, uHue2: { value: new THREE.Vector3(...hue2) }, uBeatW: { value: 0 }, uSunk: { value: 0 }, uWake: { value: this.wake } }, beat = this.beat = .145 * sqrt(104 / size);
-    if (way) { // it has been on its way for a while: swim in from three places back, and stop where it comes closest to where it should be seen first
-      const N = way.length, F0 = V().set(...(from || way[0])), near = way.reduce((m, q, i) => (F0.distanceTo(this.a.set(...q)) < F0.distanceTo(this.b.set(...way[m])) ? i : m), 0), i = (near + N - 3) % N, swim = n => { this.head = 0; this.stop = i; this.place(way[i], way[(i + 1) % N].map((x, j) => x - way[i][j])); this.go(way[(i + 1) % N]); let best = 1e9, at = 0; for (let k = 0; k < n; k++) { this.head += DS; while (this.laid < this.head + 40) this.lay(); const q = this.at(this.head, this.a).distanceTo(F0); if (q < best) { best = q; at = k + 1; } } return at; };
-      swim(swim(420)); this.u.uWhale.value.x = this.u.uWhale.value.y = this.head;
-    } else if (lead) { this.beside(0, this.a); this.place(this.a.toArray(), lead.whale.d.toArray()); } else { this.place(from, dir); mind?.(this); } if (still) this.v = 0;
+export class Whale extends Swimmer {
+  /** pearl: a living stone instead of a night · glass: it may swim below the black mirror. Everything else as for any swimmer */
+  constructor(o) {
+    super(o); const { scene, fx, engine, world, glass = false, pearl = false } = o, { u, size } = this;
     this.surf = makeSurface({ name: 'whale' + (pearl ? '-pearl' : '') + (glass ? '-glass' : ''), attributes: 'in vec2 aW;', varyings: 'vec3 vL; vec3 vT; vec3 vR; vec2 vW; float vF', uniforms: u, defines: { ...(pearl ? { PEARL: 1 } : {}), ...(glass ? { GLASS: 1 } : {}) }, vertexPars: ROAD, vertex: /* glsl */`mat3 M, M2; vec3 l = position; P = swim(l, aW, uWhale.x, uWhale.w, M); N = normalize(M*vec3(-normal.x, normal.y, normal.z)); vL = vec3(-l.x, l.y, l.z); vT = M[0]; vR = M[2]; vW = aW;
       #ifdef SHADOW_PASS
       PP = P;
@@ -118,34 +104,11 @@ export class Whale {
     this.dust = makeFX({ name: 'whale-dust', uniforms: u, attributes: 'in vec4 iD;', varyings: 'vec2 vQ; float vA; float vK', fragmentPars: 'uniform vec3 uHue, uHue2;', vertexPars: `${ROAD} uniform float uGlow;`, vertex: /* glsl */`float D = min(uWhale.z*4.4, ${f(LOOP - 330)}), o_ = iD.x*D, u0 = floor((uWhale.x-o_)/D)*D+o_, back = (uWhale.x-u0)/uWhale.z; float k = smoothstep(.25+.5*iD.y, .55+.5*iD.y, back)*smoothstep(4.4, 1.6, back); vec3 c; mat3 M = stance(u0, c); float an = iD.y*TAU, rr = uWhale.z*(.030+.075*iD.z+.022*back*iD.w); c += M*vec3(0., sin(an)*rr, cos(an)*rr*1.25)+vec3(uWind.x, -.12, uWind.y)*back*1.2+.8*vec3(sin(uTime*.31+iD.w*30.), sin(uTime*.23+iD.z*40.), cos(uTime*.27+iD.y*50.));
       float d = distance(uCam, c), px = d*uProjInfo.y*2.*uRes.w, sz = max(.05+.17*pow(iD.w, 6.), px*.9), tw = .55+.45*sin(uTime*(1.5+3.*iD.z)+iD.w*60.); vA = k*tw*min(1., sq(.10/sz)*3.+.10)*${glass ? '(step(.5, uMirrorPass) > 0. ? 1. : step(uWaterY-.3, c.y))' : 'step(uWaterY-.3, c.y)'}*uGlow*uWake; ${glass ? 'if (step(.5, uMirrorPass) > 0.) c.y = uWaterY+abs(c.y-uWaterY);' : ''} vQ = position.xy; vK = iD.z; P = vA < .004 ? vec3(0., -1e4, 0.) : c+(uCamRight*position.x+uCamUp*position.y)*sz;`,
       fragment: `float r = dot(vQ, vQ); float a = exp(-r*4.5)*(1.-r)*vA; if (a < .002) discard; o = vec4(mix(uHue, uHue2, smoothstep(.55, .75, vK))*a*3.2, 0.);` }); const dm = this.dm = new THREE.Mesh(g, this.dust); dm.frustumCulled = false; dm.name = 'whale-dust'; fx.add(dm);
-    this.mover = { ground: (x, z, y) => this.ground(x, z, y) }; world.movers.push(this.mover); this.update(0, 0);
+    void world; this.update(0, 0);
   }
   // ------------------------------------------------------------------ where it goes
-  /** put it down here, facing there: behind it the road lies straight */
-  place(p, dir) { this.p.set(...p); this.d.set(...dir).normalize(); this.bend.set(0, 0, 0); this.laid = Math.ceil((this.head + 40) / DS) * DS; this.p.addScaledVector(this.d, 40); const n = this.laid / DS; for (let i = 0; i < PN; i++) { const b = i * DS, j = mod(n - i, PN) * 4; this.D[j] = this.p.x - this.d.x * b; this.D[j + 1] = this.p.y - this.d.y * b; this.D[j + 2] = this.p.z - this.d.z * b; this.D[j + 3] = 1; } this.tex.needsUpdate = true; this.u.uWhale.value.y = this.u.uWhale.value.x = this.head; }
-  /** swim to a place. reach: how near is there · pace: metres a second · steep: how steeply it may climb (sine) · blind: nothing stands in the way */
-  go(p, { reach = 40, pace = this.speed, steep = .42, tight = .85, blind = false } = {}) { this.blind = blind; this.goal.set(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]); this.reach = reach; this.pace = pace; this.steep = steep; this.tight = tight; this.left = this.goal.distanceTo(this.p) * 2.4 + 260; return this; }
-  /** the lowest its spine may be over this spot: over land it clears it, in a lake it keeps its back dry */
-  floor(x, z) { const T = this.world.terrain, w = this.glass ? -1e4 : G.uWaterY.value, S = this.size; if (!T) return w > -1e3 ? w - .035 * S : -1e4; const h = T.heightAt(x, z), k = min(1, max(0, (w - h - 1) / 4)); return (h + .1 * S + 4) * (1 - k) + (w - .035 * S) * k; }
-  /** where it belongs, beside the one it follows, u metres farther on than its nose */
-  beside(u, o) { const { whale: w, back, side, up } = this.lead, K = this.K, s = w.head - back + u, t = this.t; if (s < w.laid - 4) { w.at(s, o); w.at(s - 4, K); K.subVectors(o, K).normalize(); } else { K.copy(w.d); o.copy(w.p).addScaledVector(w.d, s - w.laid); } const l = hypot(K.x, K.z) || 1, sd = side * (1 + .28 * sin(t * .11 + side)) / l; o.x -= K.z * sd; o.z += K.x * sd; o.y += up + (this.asleep ? 0 : 6 * sin(t * .17 + up)); return o; }
-  /** the frame of the body u metres along the road, as the shader has it: fT forward, fQ up, fR right, fC centre; answers how far it leans */
-  frame(u) { const { fT: T, fR: R, fQ: Q, fC: C, fa: a, fb: b, fm: m } = this, d = this.size * .07; this.at(u, m); this.at(u + d * 2.5, a).sub(m).normalize(); this.at(u - d * 2.5, b).sub(m).normalize(); T.addVectors(a, b); const bx = T.x, bz = T.z; this.at(u - d, a); this.at(u + d, b); C.copy(m).multiplyScalar(2).add(a).add(b).multiplyScalar(.25); T.subVectors(b, a).normalize(); const l = hypot(T.x, T.z) || 1; R.set(-T.z / l, 0, T.x / l); Q.crossVectors(R, T); return clamp((bx * R.x + bz * R.z) * 1.3, -.6, .6); }
   /** a place on its back, s body lengths behind the nose: x forward, y up. sink: metres into the skin */
   seat(s, M, sink = 0) { const S = this.size, L = this.frame(this.head - s * S), { fT: T, fR: R, fQ: Q, fC: C, fa: Y, fb: Z } = this; Y.copy(Q).multiplyScalar(cos(L)).addScaledVector(R, sin(L)); Z.copy(R).multiplyScalar(cos(L)).addScaledVector(Q, -sin(L)); return M.makeBasis(T, Y, Z).setPosition(C.addScaledVector(Y, (body(s)[0] + this.stroke(s, this.ph || 0) - .012 * sin(min(1, s / .5) * PI)) * S - sink)); }
-  /** two more metres of road */
-  lay() {
-    const { p, d, W, K, bend, goal, size: S } = this; if (this.lead) { this.beside(this.laid - this.head + 40, goal); this.left = 1e9; } W.subVectors(goal, p); let far = W.length(); this.left -= DS;
-    const plan = this.lead || this.ridden ? null : this.pass; if (plan) { const P = plan.P; while (plan.i < P.length - 1 && W.set(...P[plan.i]).distanceTo(p) < 30) plan.i++; goal.set(...P[plan.i]); W.subVectors(goal, p); far = W.length(); }
-    if (!this.lead && !this.ridden && (plan ? plan.i === plan.P.length - 1 && far < 40 : far < this.reach || this.left < 0)) { this.pass = null; this.tight = .85; this.steep = .42; if (this.way) { this.stop = (this.stop + 1) % this.way.length; this.go(this.way[(this.stop + 1) % this.way.length]); } else if (this.mind) this.mind(this); W.subVectors(goal, p); far = W.length(); }
-    W.multiplyScalar(1 / (far || 1)); const flat = hypot(d.x, d.z) || 1, fx = d.x / flat, fz = d.z / flat; let up = -9; for (const q of [12, 40, 80, 130]) { const need = (this.floor(p.x + fx * q, p.z + fz * q) - p.y) / q; if (q < 20 || need > .2) up = max(up, need); } if (up > W.y) W.y = up * 1.15 + .03; // it climbs late: it likes to be near things
-    if (!this.blind && !plan) for (const [x, z, r, h] of this.posts) { const ox = x - p.x, oz = z - p.z, on = ox * fx + oz * fz, R = r + .12 * S; if (abs(p.y) > h + .1 * S || on < -R || on > 260) continue; const side = ox * -fz + oz * fx; if (abs(side) < R) { const k = (1 - abs(side) / R) * min(1, 150 / max(on, 20)) * 1.6 * (side > 0 ? -1 : 1); W.x += -fz * k; W.z += fx * k; } }
-    if (!this.blind && !plan) this.avoid?.(p, W, d); const st = plan ? .5 : this.ridden ? .45 : this.steep, wl = hypot(W.x, W.z) || 1e-4, c0 = W.y / hypot(wl, W.y); if (abs(c0) > st) W.y = Math.sign(c0) * wl * st / sqrt(1 - st * st); W.normalize();
-    const c = W.dot(d); K.copy(W).addScaledVector(d, -c); let kl = K.length(); if (kl < .02 && c < 0) { K.set(-fz, 0, fx); kl = 1; } const turn = Math.atan2(kl, c), k = plan ? min(2 * sin(min(turn, 1.57)) / max(far, 14), 1 / (S * .48)) : min(turn / 38, 1 / (S * this.tight)); if (kl > 1e-5) K.multiplyScalar(k / kl); else K.set(0, 0, 0);
-    bend.lerp(K, 1 - exp(-DS / (S * .13))); d.addScaledVector(bend, DS).normalize(); p.addScaledVector(d, DS); this.laid += DS; const j = mod(this.laid / DS, PN) * 4; this.D[j] = p.x; this.D[j + 1] = p.y; this.D[j + 2] = p.z; this.tex.needsUpdate = true;
-  }
-  /** a point of the road, metres along it */
-  at(u, o = new THREE.Vector3()) { const D = this.D, x = mod(u, LOOP) / DS, i = Math.floor(x) % PN, j = (i + 1) % PN, k = x - Math.floor(x); return o.set(D[i * 4] + (D[j * 4] - D[i * 4]) * k, D[i * 4 + 1] + (D[j * 4 + 1] - D[i * 4 + 1]) * k, D[i * 4 + 2] + (D[j * 4 + 2] - D[i * 4 + 2]) * k); }
   stroke(s, ph) { return .038 * Math.max(s, 0) ** 1.7 * Math.sin(6.28318 * (ph - s * .92)) + .006 * Math.sin(6.28318 * (ph - .15)); }
   /** its back under (x, z), seen from height y */
   ground(x, z, y) {
@@ -159,21 +122,13 @@ export class Whale {
     return o;
   }
   update(dt, t) {
-    this.t = t; const v = this.u.uWhale.value, P = this.player, fx = F.fx, wy = G.uWaterY.value, wet = wy > -1e3; v.y = v.x;
-    // whoever stands on it steers with their eyes
-    const mine = !!P && P.kind === 'mover' && t - this.touched < .4; if (mine && this.lead) this.lead.whale.steered = t; const up = !this.lead && !this.asleep && (mine || t - this.steered < .4);
-    if (this.asleep && this.world.lifeAt(this.pos.x, this.pos.z) > .5 && (this.ready?.() ?? true)) this.rouse(); else if (!this.asleep && this.wake < 1) this.wake = min(1, this.wake + dt / 5); if (up !== !!this.ridden) { this.ridden = up; if (!up) { this.left = 0; } else this.world.emit('ride', this); }
-    if (up) { const q = this.engine.camera.getWorldDirection(this.W); this.goal.copy(this.p).addScaledVector(q, 170); this.goal.y += 14; const lo = max(this.floor(this.p.x, this.p.z), wet ? wy + 3 : this.low); this.goal.y = min(max(this.goal.y, lo), 190); if (hypot(this.p.x, this.p.z) > 1500) this.goal.set(0, this.p.y, 0); this.pace = this.speed * 1.7; this.tight = .62; }
-    if (up) this.pass = null; else if (this.pass) { const a = this.pass, q = hypot(this.pos.x - a.c.x, this.pos.z - a.c.z), S = this.size, k = clamp((q - .45 * S - 10) / (S + 40), 0, 1); this.called = t; this.pace = this.speed * (.46 + (q > 360 ? 2.3 : q > 200 ? 1.6 : 1.1) * k * k * (3 - 2 * k)); if (t - a.t > 130) { this.pass = null; this.left = 0; } } else if (this.t - this.called < 3) this.pace = this.speed; // it hurries, and then it takes its time
-    if (this.lead) { const w = this.lead.whale; this.beside(0, this.a).sub(this.head3); this.pace = w.v * clamp(1 + this.a.dot(this.d) / 70, .5, 1.7); }
-    this.v += ((this.asleep ? 0 : this.pace) - this.v) * min(1, dt * (.18 + .37 * this.wake)); this.u.uWake.value = this.wake; this.head += dt * this.v; while (this.laid < this.head + 40) this.lay();
-    v.x = this.head; if (!dt) v.y = v.x; const beats = dt * this.beat * (.55 + .45 * this.v / this.speed) * min(1, this.wake * 2.5); this.ph = (this.ph || 0) + beats; v.w = this.ph; this.u.uBeatW.value = beats; this.at(this.head - this.size * .45, this.pos); this.at(this.head, this.head3);
+    this.swim(dt, t); const v = this.u.uWhale.value, fx = F.fx, wy = G.uWaterY.value, wet = wy > -1e3, beats = dt * this.beat * (.55 + .45 * this.v / this.speed) * min(1, this.wake * 2.5); this.ph = (this.ph || 0) + beats; v.w = this.ph; this.u.uBeatW.value = beats;
     if (this.glass) { let top = -1e5; for (let i = 0; i <= 8; i++) top = max(top, this.at(this.head - i / 8 * this.size, this.a).y); this.u.uSunk.value = top + .2 * this.size < wy ? 1 : 0; }
     if (dt > 0 && fx && wet) this.water(dt, fx, wy); if (dt > 0 && fx && this.shake > 0) this.crumble(dt, fx);
     const s = this.u.uSong, near = this.glass && this.pos.y < wy ? .5 : 1, awake = this.world.lifeAt(this.pos.x, this.pos.z) > .5; s.value *= Math.exp(-dt * .28); if (dt > 0 && t > this.next && !this.asleep && (awake || near < 1)) { this.next = t + (awake ? 26 : 34) + 14 * Math.sin(t * 7.1); s.value = 1; this.audio?.play?.('whale', { pos: this.head3, gain: near, deep: near < 1 }); }
   }
   /** it was a stone, and people had built on it */
-  rouse() { this.asleep = false; if (this.t < 1) { this.wake = 1; this.v = this.pace; return; } this.shake = 5; this.next = this.t + (this.lead ? 3.4 : 1.1); this.world.emit('rouse', this); }
+  stir() { this.shake = 5; this.next = this.t + (this.lead ? 3.4 : 1.1); }
   crumble(dt, fx) { this.shake -= dt; const S = this.size, k = min(1, this.shake / 3), a = this.a, c = [.50, .46, .42]; const from = () => { const s = .03 + .87 * Math.random(), f = PI * (1 + Math.random()), [h, l, w] = body(s), low = Math.random() < .75; this.at(this.head - s * S, a); const z = cos(f) * w * S * 1.02, y = low ? sin(f) * l * S : h * S * .6; a.x -= this.d.z * z; a.z += this.d.x * z; a.y += y; };
     for (let n = fx.owed('crumb' + S, 9 * S * k, dt); n-- > 0;) { from(); const q = .6 + .7 * Math.random(); fx.put(4, a.x, a.y, a.z, this.d.x * this.v + (Math.random() - .5) * 2, -1 - 3 * Math.random(), this.d.z * this.v + (Math.random() - .5) * 2, 2 + 3 * Math.random(), .02 + .16 * Math.random() ** 5, .10, 9.8, c.map(x => x * q), null); }
     for (let n = fx.owed('dust' + S, .42 * S * k, dt); n-- > 0;) { from(); fx.put(3, a.x, a.y - 1, a.z, (Math.random() - .5) * 1.5, -1.6 - 2 * Math.random(), (Math.random() - .5) * 1.5, 3 + 3 * Math.random(), S * (.012 + .03 * Math.random()), .5, .7, [.74, .66, .58], null); } }
@@ -183,19 +138,12 @@ export class Whale {
     this.at(this.head, a); for (let i = 1; i <= 14; i++) { const s1 = i / 14 * .96; this.at(this.head - s1 * S, b); if ((a.y - wy) * (b.y - wy) < 0) { const k = (wy - a.y) / (b.y - a.y), s = (i - 1 + k) / 14 * .96, [h, , w] = body(s), l = hypot(a.x - b.x, a.z - b.z) || 1; if (!this.world.terrain || this.world.terrain.heightAt(a.x, a.z) < wy) fx.shed({ x: a.x + (b.x - a.x) * k, y: wy, z: a.z + (b.z - a.z) * k, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l, w: w * S, h: h * S, v: this.v * abs(a.y - b.y) / (S * .069), rise: this.d.y > 0, dt }); } a.copy(b); }
     if (this.wetting === undefined) this.wetting = 0; if (this.head3.y > wy && this.at(this.head - S * .9, b).y < wy) this.wetting = 6; if (this.wetting > 0) { this.wetting -= dt; const k = min(1, this.wetting / 4); for (let n = fx.owed('run', 1300 * k, dt); n-- > 0;) { const s = Math.random() ** .8 * .8, side = Math.random() < .5 ? 1 : -1; this.at(this.head - s * S, a); if (a.y < wy + 2) continue; const [, l, w] = body(s), fin = Math.random() < .28 && s > .2 && s < .34, sx = -this.d.z * side, sz = this.d.x * side, out = fin ? w + .26 * Math.random() : w * (.45 + .5 * Math.random()), u = this.v * .55; fx.put(2, a.x + sx * out * S, a.y - l * S * (fin ? .3 : .7), a.z + sz * out * S, this.d.x * u + sx, this.d.y * u * .5, this.d.z * u + sz, 2 + 2.4 * Math.random(), S * (.0006 + .0022 * Math.random() ** 3), .12, 9.8, fx.spray(), wy); } } // what it carried up with it falls from its belly and its fins in curtains
   }
-  /** somebody sings to it: it sings back, if it is near enough to hear, comes in fast, and passes slowly at their side: its back where their feet are, one leap away.
-   * A realm whose land hangs in the air tells it where the rock is: shore(p, x, z) → { off, side, over } for somebody at p seen from direction x, z · rock(x, y, z, r) */
-  answer(p) {
-    if (this.asleep || this.ridden || p.distanceTo(this.pos) > this.hears) return; this.next = min(this.next, this.t + 1.6); if (this.pass && this.t - this.pass.t < 90 && p.distanceTo(this.pass.c) < 30) return; this.called = this.t;
-    const S = this.size, o = this.p, a0 = atan2(this.d.z, this.d.x), wy = G.uWaterY.value, deep = this.glass && this.world.lifeAt(p.x, p.z) < .5, run = .9 * S, flat = p.y - .07 * S - .4; let best = null;
-    for (let i = 0; i < 24; i++) { const a = a0 + i / 12 * PI, ux = cos(a), uz = sin(a), L = this.shore?.(p, -ux, -uz); for (const side of L ? [L.side] : [1, -1]) {
-      const off = deep ? 0 : L ? L.off : this.glass ? .078 * S + 1.4 : .15 * S, x = p.x + uz * side * off, z = p.z - ux * side * off; let y = deep ? wy - 15 : this.glass ? wy - .07 * S + 2.4 : L?.over ? p.y + .1 * S + 5 : flat; if (!this.glass && !L) for (let k = -2; k <= 2; k++) y = max(y, this.floor(x + ux * run * k / 2, z + uz * run * k / 2));
-      for (const e of [0, 80, 200]) for (const bow of this.rock ? [0, 42, -42, 90] : [0]) { const q = dubins(o.x + cos(a0) * e, o.z + sin(a0) * e, a0, x - ux * run, z - uz * run, a, .72 * S), len = e + q.len, ease = u => o.y + (y - o.y) * (u = min(1, u / (len * .94 + 1)), u * u * (3 - 2 * u)) + bow * sin(PI * u) ** 2; let cost = len + abs(bow) * .8 + max(0, abs(y - o.y) / .27 - len) * 5 + max(0, y - flat - 12) * 6; if (best && cost >= best.cost) continue;
-        const P = []; let u = e, hit = 0; if (e) P.push([o.x + cos(a0) * e * .5, ease(e * .5), o.z + sin(a0) * e * .5]); q.trace(9, (X, Z) => { u += 9; P.push([X, ease(u), Z]); }); for (let k = -run; k <= run * 1.3; k += 9) P.push([x + ux * k, y, z + uz * k]);
-        for (const [X, Y, Z] of P) if (this.rock?.(X, Y, Z, .085 * S) || this.posts.some(([a, b, r, h]) => Y < h + .1 * S && hypot(X - a, Z - b) < r + .08 * S)) hit++; cost += hit * 260; if (!best || cost < best.cost) best = { cost, P, len }; } } }
-    this.pass = { c: p.clone(), t: this.t, P: best.P, i: 0 };
+  /** where it could pass somebody at p, coming from there. shore(p, x, z) → { off, side, over }: a realm whose land hangs in the air says how far out the rock reaches */
+  berths(p, ux, uz, run) {
+    const S = this.size, wy = G.uWaterY.value, deep = this.glass && this.world.lifeAt(p.x, p.z) < .5, flat = p.y - .07 * S - .4, L = this.shore?.(p, -ux, -uz); return (L ? [L.side] : [1, -1]).map(side => {
+      const off = deep ? 0 : L ? L.off : this.glass ? .078 * S + 1.4 : .15 * S, x = p.x + uz * side * off, z = p.z - ux * side * off; let y = deep ? wy - 15 : this.glass ? wy - .07 * S + 2.4 : L?.over ? p.y + .1 * S + 5 : flat; if (!this.glass && !L) for (let k = -2; k <= 2; k++) y = max(y, this.floor(x + ux * run * k / 2, z + uz * run * k / 2)); return [x, y, z, max(0, y - flat - 12) * 6]; });
   }
   /** its breath: beside its flanks the air rises, for a while, for whoever has sung to it. Metres a second */
   lift(p) { if (this.asleep || this.t - this.called > 40) return 0; const S = this.size, a = this.a; let best = 1e9, top = 0, w = 0; for (let i = 0; i < 9; i++) { const s = .16 + .06 * i; this.at(this.head - s * S, a); const d = hypot(p.x - a.x, p.z - a.z); if (d < best) { const b = body(s); best = d; top = a.y + b[0] * S; w = b[2] * S; } } return 15 * clamp((w + 18 - best) / 9, 0, 1) * clamp((top + 4 - p.y) / 4, 0, 1) * clamp((p.y - top + 75) / 10, 0, 1); }
-  dispose() { this.surf.dispose(); this.dust.dispose(); this.tex.dispose(); const i = this.world.movers.indexOf(this.mover); if (i >= 0) this.world.movers.splice(i, 1); }
+  dispose() { this.surf.dispose(); this.dust.dispose(); super.dispose(); }
 }
