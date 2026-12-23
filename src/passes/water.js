@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, F } from '../core/globals.js';
 import { rt, Pass, NEAREST } from '../core/fsq.js';
 import { Ripples, RIPPLE_U } from '../world/ripples.js';
-import { SHEET_VS, GLASS_FS, HEAVEN_FS, CALM_FS, NEAR_FS, SWELL_FS, LIGHT_FS, VEIL_FS, POOL_FS, SHORE_FS, WET_FS } from '../glsl/water.js';
+import { SHEET_VS, GLASS_FS, HEAVEN_FS, CALM_FS, NEAR_FS, SWELL_FS, LIGHT_FS, VEIL_FS, POOL_FS, SHORE_FS, WET_FS, BANK } from '../glsl/water.js';
 
 G.uOpen ||= { value: 0 }; // 0 black glass … 1 no glass: an iris runs from the Pilgrim to the horizon and the deep galaxy is seen directly
 export const BELOW = 5;   // render layer of things that live beneath the glass: they are drawn into it, so everything that bends the glass bends them
@@ -27,7 +27,7 @@ export class WaterPass {
     this.tri = new THREE.BufferGeometry(); this.tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     // colour + "this is pure light" flag, and depth, as they are before water: the sheet looks at one while it writes the other
     this.copy = new Pass('water-grab', { out: false, uniforms: { tS: { value: null }, gD: { value: null } }, frag: 'layout(location=0) out vec4 a; layout(location=1) out vec4 b; uniform sampler2D tS, gD; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); a = vec4(texelFetch(tS, p, 0).rgb, step(5.5, texelFetch(gD, p, 0).w)); b = vec4(texelFetch(tDepth, p, 0).x); }' });
-    const g = { gA: { value: null }, gB: { value: null } }; this.light = new Pass('water-light', { blend: 'add', uniforms: { ...this.u, ...g, tSH: { value: null } }, frag: LIGHT_FS }); this.shore = new Pass('water-shore', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: SHORE_FS }); this.wet = new Pass('water-wet', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: WET_FS }); this.veil = new Pass('water-veil', { blend: 'over', uniforms: this.u, frag: VEIL_FS });
+    const g = { gA: { value: null }, gB: { value: null } }; this.light = new Pass('water-light', { blend: 'add', uniforms: { ...this.u, ...g, tSH: { value: null } }, frag: LIGHT_FS }); this.shore = new Pass('water-shore', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: SHORE_FS }); this.veil = new Pass('water-veil', { blend: 'over', uniforms: this.u, frag: VEIL_FS });
     this.swell = [0, 1].map(() => rt(128, 128, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.waves = new Pass('water-swell', { frag: SWELL_FS });
     this.still = new Pass('water-calm', { uniforms: { tA: { value: null }, uRows: { value: 0 } }, frag: CALM_FS }); this.heaven = null; this.swung = -1;
     this.gather = new Pass('water-near', { uniforms: { tA: { value: null }, tB: { value: null }, uCell: v3() }, frag: NEAR_FS });
@@ -43,10 +43,12 @@ export class WaterPass {
     const k = this.params = { ...this.params, ...p }, u = this.u; u.uGain.value = k.mirrorGain; u.uDepths.value.x = k.motes; u.uMem.value = k.memory ?? 1; u.uGlass.value.set(k.gold, k.crest, k.through, k.smear); u.uSwell.value.fromArray(k.swell).multiplyScalar(k.breath); u.uVeil.value.fromArray(k.veil); u.uBounce.value.fromArray(k.bounce); u.uDeep.value.fromArray(k.deep || [0, 0, 0]); u.uShallow.value.fromArray(k.shallow || [0, .02, .03]); if (k.absorb) u.uAbsorb.value.set(k.absorb[0], k.absorb[1], k.absorb[2], k.absorb[3] ?? .3); u.uPool.value.set(k.chop ?? 0, k.size ?? 1, k.rain ?? 0, k.foam ?? 0); u.uPool2.value.set(k.flow?.[0] ?? 0, k.flow?.[1] ?? 0, k.caustics ?? 0, k.wet ?? 0); if (k.y !== undefined) G.uWaterY.value = k.y;
   }
   setRealm(realm) {
-    const w = realm.water, mirror = this.engine.passes.mirror; if (this.mesh) { this.scene.remove(this.mesh); this.mesh.material.dispose(); this.mesh = null; } this.enabled = !!w; mirror.enabled = !!w && w.mirror !== false; G.uWaterY.value = w ? w.y ?? 0 : -1e4; G.uOpen.value = 0; this.heaven?.dispose(); this.heaven = null; this.ripples.clear(); this.ripples.shores.length = 0; this.live = null; if (!w) return;
+    const w = realm.water, mirror = this.engine.passes.mirror; if (this.mesh) { this.scene.remove(this.mesh); this.mesh.material.dispose(); this.mesh = null; } this.enabled = !!w; mirror.enabled = !!w && w.mirror !== false; G.uWaterY.value = w ? w.y ?? 0 : -1e4; G.uOpen.value = 0; this.heaven?.dispose(); this.wet?.dispose(); this.heaven = this.wet = null; this.ripples.clear(); this.ripples.shores.length = 0; this.live = null; if (!w) return;
     this.mode = w.mode || (realm.walkWater ? 'glass' : 'pool'); this.params = {}; this.set({ ...GLASS, ...(this.mode === 'glass' ? {} : POOL), ...w, y: w.y ?? 0 }); const life = this.u.uMirrorLife.value = w.mirrorLife ?? 1; mirror.setRealm(realm, { life, sharp: this.mode === 'glass' }); this.u.uSunDirM.value.copy(mirror.look.sunDir); this.u.uSunColorM.value.copy(mirror.look.sunColor); this.u.uPad.value = mirror.pad;
     if (this.mode === 'glass') this.heaven = new Pass('water-heaven', { uniforms: { ...this.u, ...(realm.skyUniforms || {}) }, frag: HEAVEN_FS(realm.skyGLSL) });
-    const mat = new THREE.RawShaderMaterial({ name: 'water-' + this.mode, glslVersion: THREE.GLSL3, uniforms: { ...G, ...this.u, ...(realm.skyUniforms || {}) }, defines: this.engine.quality.id === 'low' ? { LOW: 1 } : {}, depthFunc: THREE.AlwaysDepth, vertexShader: SHEET_VS, fragmentShader: this.mode === 'glass' ? GLASS_FS(realm.waterGLSL) : POOL_FS(realm.skyGLSL, realm.waterGLSL) }); this.mesh = new THREE.Mesh(this.tri, mat); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
+    // a bank of earth is dark and wet where glass begins. A street is wet everywhere: a margin there would only be a black bar
+    const land = realm.land, bank = this.mode === 'glass' && land && (land.rough ?? 1) > .45 ? BANK(land.detail) : '', lu = bank ? land.uniforms || {} : {}; if (bank) this.wet = new Pass('water-wet', { blend: 'fog', uniforms: { ...this.u, ...lu, gB: this.light.uniforms.gB }, frag: WET_FS(bank) });
+    const mat = new THREE.RawShaderMaterial({ name: 'water-' + this.mode, glslVersion: THREE.GLSL3, uniforms: { ...G, ...this.u, ...lu, ...(realm.skyUniforms || {}) }, defines: this.engine.quality.id === 'low' ? { LOW: 1 } : {}, depthFunc: THREE.AlwaysDepth, vertexShader: SHEET_VS, fragmentShader: this.mode === 'glass' ? GLASS_FS(realm.waterGLSL, bank) : POOL_FS(realm.skyGLSL, realm.waterGLSL) }); this.mesh = new THREE.Mesh(this.tri, mat); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
   }
   /** how near solids are to the water, for glass and pool alike */
   nearness(m) {
@@ -73,7 +75,7 @@ export class WaterPass {
   }
   render(t) {
     if (!this.enabled) return; if (F.world?.live && F.world.live !== this.live) { this.live = F.world.live; this.shores(F.world); } const e = this.engine, r = e.renderer, u = this.u, m = e.passes.mirror, c = this.copy.uniforms, glass = this.mode === 'glass', light = glass ? this.light : this.shore, l = light.uniforms; this.ripples.sea = glass; this.ripples.update(); u.tEnvM.value = m.sky; u.tMirror.value = m.picture; u.tMirrorV.value = m.target.textures[1]; u.uSettled.value = m.past ? 1 : 0;
-    [l.gA.value, l.gB.value] = t.gbuf.textures; if (glass) l.tSH.value = m.sh; light.render(r, t.hdr); if (glass && G.uTerrain.value.z > .5) this.wet.render(r, t.hdr);
+    [l.gA.value, l.gB.value] = t.gbuf.textures; if (glass) l.tSH.value = m.sh; light.render(r, t.hdr); this.wet?.render(r, t.hdr);
     this.nearness(m); if (glass) this.pictures(m);
     c.tS.value = t.hdr.texture; c.gD.value = t.gbuf.textures[3]; this.copy.render(r, this.grab); u.tScene.value = this.grab.textures[0];
     G.tDepth.value = this.grab.textures[1]; r.setRenderTarget(this.sheet); r.render(this.scene, e.camera); G.tDepth.value = t.lin.texture; if (glass) this.veil.render(r, t.hdr);
