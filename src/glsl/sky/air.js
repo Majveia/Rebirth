@@ -38,8 +38,9 @@ vec3 skAir(vec3 rd){ vec2 h = rd.xz/max(length(rd.xz), 1e-5), s = uSunDir.xz/max
   vec2 u = (vec2(sqrt(az), .5+.5*sign(e)*sqrt(abs(e)))*(N-1.)+.5)/N; u.y *= .5; vec4 R = textureLod(tAir, u, 0.), D = textureLod(tAir, u+vec2(0., .5), 0.); skAirT = vec3(R.a, sqrt(R.a*D.a), D.a);
   float mu = dot(rd, uSunDir); return R.rgb + D.rgb*(.80*skHG(mu, uAir.x)+.20*skHG(mu, uAir.x*.35)); }
 vec3 skSunT(){ return texelFetch(tAir, ivec2(0), 0).rgb; }   // colour of the sun seen through the air
-// sheets of fine dust or ice combed out by the wind, very high. 0..1
-float skSheet(vec3 rd, float px){ float h = max(rd.y, 0.)+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, vec2(-w.y, w.x))); float l = log2(max(px*64./(h*h), 1e-4));
+// sheets of fine dust or ice combed out by the wind, very high. 0..1. more = how much further they spread
+float skSheet(vec3 rd, float px, float more){ float h = max(rd.y, 0.)+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, vec2(-w.y, w.x))); float l = log2(max(px*64./(h*h), 1e-4));
   vec2 b = textureLod(tNoise3, vec3(q*vec2(.030, .045), .31), 0.).wy-.5; float a0 = textureLod(tNoise3, vec3(q*vec2(.022, .16)+b*.22, .17), max(0., l-2.6)).w, a1 = textureLod(tNoise3, vec3(q*vec2(.07, .62)+b*.7, .53), max(0., l-.7)).w, a2 = textureLod(tNoise3, vec3(q*vec2(.21, 2.1)+b*1.9, .77), max(0., l+1.)).w, a3 = textureLod(tNoise3, vec3(q*vec2(.47, 6.1)+b*4.+a2*.12, .21), max(0., l+2.6)).w;
-  return smoothstep(.45, .74, a0)*smoothstep(.40, .78, a1*.46+a2*.34+a3*.24+(a0-.5)*.5)*smoothstep(.0, .12, rd.y); }
+  return smoothstep(.45-more*.20, .74-more*.06, a0)*smoothstep(.40-more*.05, .78-more*.03, a1*.46+a2*.34+a3*.24+(a0-.5)*.5)*smoothstep(.0, .12, rd.y); }
+float skSheet(vec3 rd, float px){ return skSheet(rd, px, 0.); }
 `;
