@@ -48,7 +48,7 @@ export const STREET = /* glsl */`
   // ---- the mirror in the ground
 #ifndef MIRROR_FRAG
   if (!drowned && up > .5){ vec2 uv = gl_FragCoord.xy*uRes.zw; vec3 rr = rainRings(p, px); float nv = saturate(V.y), F = .025+.975*pow5(1.-nv); vec2 g = rr.xy*.9+(1.-wet)*vec2(s.N.x, s.N.z)*.55+vec2(gnoise(p*1.3+uTime*.35), gnoise(p*1.3-uTime*.31+7.))*.0045*wet; vec3 N2 = normalize(vec3(g.x, 1., g.y)), Rf = reflect(-V, N2); vec4 bn = blueT(ivec2(gl_FragCoord.xy));
-    vec2 bend = vec2(dot(vec3(g.x, 0., g.y), uCamRight), dot(vec3(g.x, 0., g.y), uCamFwd)*.8)*(.42/max(.4, uProjInfo.y*2.)); float damp = (1.-wet)*(1.-gold*.6); vec3 m = wetMirror(uv, bend, mix(.004, .085+.05*fg, damp), dist, vec3(Rf.x, abs(Rf.y), Rf.z), bn); float k = mix(F*mix(.42, .30, fg)+.012, F*.92+.055, wet); em += min(m, vec3(40.))*k*(1.-.35*gold)*(1.+rr.z*.0); em += vec3(.5,.55,.65)*rr.z*wet*.05; s.ao = mix(.55, .15, wet); }
+    vec2 bend = vec2(dot(vec3(g.x, 0., g.y), uCamRight), dot(vec3(g.x, 0., g.y), uCamFwd)*.8)*(.42/max(.4, uProjInfo.y*2.)); float damp = (1.-wet)*(1.-gold*.6); vec3 m = wetMirror(uv, bend, mix(.004, .085+.05*fg, damp), dist, vec3(Rf.x, abs(Rf.y), Rf.z), bn); float k = mix(F*mix(.42, .30, fg)+.012, F*.92+.055, wet); em += min(m, vec3(40.))*k*(1.-.35*gold)*(1.+rr.z*.0); em += vec3(.5,.55,.65)*rr.z*wet*.05; s.ao = mix(.22, .08, wet); }
 #endif
   s.emissive = em;
 `.replaceAll('fine_(px)', 'saturate(.05/px)');
