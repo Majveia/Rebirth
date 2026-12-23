@@ -49,6 +49,7 @@ export function meadow(R, look) {
   const S = (LN, d) => LN; void S;
   return {
     spawn: [0, 0, SP[1]], yaw: 0, water: { y: 0, mode: 'glass' }, walkWater: true, places: { LK, TR, SP }, path, riv,
+    road: { at: [[190, 56, -122], [128, 22, -122], [60, 0, -106], [0, -3.4, -98], [-52, -2.6, -94], [-88, 7, -70], [-122, 34, -22], [-150, 78, 120], [-92, 112, 286], [28, 128, 352], [168, 140, 268], [248, 150, 64], [214, 168, -200], [96, 192, -520], [-50, 204, -650], [-226, 184, -520], [-214, 150, -260], [-60, 140, -40], [110, 122, 60], [236, 96, -60]], from: M.night ? [30, 200, -600] : [70, 1, -106] },
     feet: { land: 'stepMoss', water: 'stepGlass', solid: 'stepStone' }, bed: [[420, .7, .22], [5200, .5, .06]],
     land: { size: SIZE, res: 2048, spacing: .4, albedo: M.tip.map(x => x * .5), rough: .9, glsl: LAND, surfacePars: GUST + SHAPE + COLOR + `float cover_(vec2 p){ float e = textureLod(tNoise2, p*.21, 0.).x; return smoothstep(.55, 2.3, pathD(p)+1.5*(e-.5)); }`,
       surface: /* glsl */`vec2 p = vWP.xz; float al = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow; float gu = gustAt(p, uTime)*al, far = smoothstep(30., 260., dist), wetb = smoothstep(1.6, .1, vWP.y-uWaterY), cv = cover_(p)*(1.-wetb)*smoothstep(1.15, .6, length(T_.yz)); vec3 g = grassColor(p, mix(.18, .70, far), vec3(.5), al)*(1.+.30*gu*far); float m = textureLod(tNoise2, p*.31, 0.).z, n = texture(tNoise2, p*.9).z; vec3 e = mix(vec3(.085,.070,.055), vec3(.19,.155,.115), m)*(.7+.6*n); e = mix(e, vec3(lum(e))*vec3(.9,.95,1.), .7*(1.-al)); e = mix(e, e*.40, wetb);

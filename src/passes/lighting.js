@@ -54,7 +54,7 @@ export class LightingPass {
         return sh; }
       void main(){
         ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4){ o = vec4(0); return; }
-        GB g = readG(px); vec3 P = worldFrom(vUV, z), V = normalize(uCam-P); if (g.model == M_UNLIT){ o = vec4(applyFog(g.emissive, uCam, P), 0.); return; }
+        GB g = readG(px); vec3 P = worldFrom(vUV, z), V = normalize(uCam-P); if (g.model == M_UNLIT){ o = vec4(mix(applyFog(g.emissive, uCam, P), g.emissive, g.param), 0.); return; } // param: how little the haze between us and it matters
         vec4 bn = blueT(px);
         // joint-bilateral upsample of half-res AO + bounce
         vec4 ag = vec4(0); float aw = 0.; vec2 hs = vec2(textureSize(tAO, 0)); vec2 f = vUV*hs-.5; ivec2 b = ivec2(floor(f)); vec2 fr = fract(f);
