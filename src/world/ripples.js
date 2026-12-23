@@ -24,9 +24,9 @@ Rip ripples(vec2 xz, float aa){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y
   vec2 pw = xz*uRip.w, pf = xz*uRip.z; vec4 w = uRipOn.y <= 0. ? vec4(0) : (aa < .3 ? cubic(tRip1, pw) : textureLod(tRip1, pw, log2(aa*2.5)))*b, f = a*uRipOn.x <= 0. ? vec4(0) : (aa < .06 ? cubic(tRip0, pf) : textureLod(tRip0, pf, log2(aa*14.)))*a; r.s = vec4(f.xy, w.xy); r.cv = vec2(f.w, w.w); r.h = w.z+f.z;
   if (uRipOn.z > 0.){ vec2 gw = textureLod(tRipG, pw, 0.).zw, gf = textureLod(tRipG, pf, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; } return r; }
 vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
-// A mirror of curvature c folds the picture of things farther than 1/2c. A wave may squeeze and stretch what it mirrors, like a lens, but it saturates before it folds much: lines stay lines. T = optical distance:
+// A mirror of curvature c folds the picture of things farther than 1/2c. A wave may squeeze and stretch what it mirrors, like a lens, but it saturates long before it folds anything (a pixel or two for things far away): lines stay lines, gold never turns to crumbs. T = optical distance:
 // for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D). xy = the slope that bends, z = the curvature left in it
-vec3 lens(Rip r, float T){ vec2 k = 1./(1.+2.*T*vec2(length(vec2(r.cv.x, 16.*length(r.s.xy))), length(vec2(r.cv.y, 2.*length(r.s.zw))))); return vec3(r.s.xy*k.x+r.s.zw*k.y, dot(r.cv, k)); }
+vec3 lens(Rip r, float T){ vec2 k = 1./(1.+5.*T*vec2(length(vec2(r.cv.x, 16.*length(r.s.xy))), length(vec2(r.cv.y, 2.*length(r.s.zw))))); return vec3(r.s.xy*k.x+r.s.zw*k.y, dot(r.cv, k)); }
 vec2 bend(Rip r, float T){ return lens(r, T).xy; }
 // thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
 float crests(Rip r, float aa){ vec2 c = max(r.cv, vec2(1e-4)), w = vec2(.0045, .015), k = max(w, vec2(aa*.8)), x = min(vec2(length(r.s.xy), length(r.s.zw))/c/k, vec2(9.)); return dot(exp(-x*x)*w/k*smoothstep(vec2(.05,.008), vec2(.85,.15), c), vec2(1., .8)); }
@@ -53,7 +53,7 @@ export class Ripples {
       vec4 cell(vec4 s, float lapH, float bi, float lapV, int L, vec2 base, vec2 baseP){ vec2 ij = floor(gl_FragCoord.xy); float n = float(uN), dx = D[L].x; vec2 c = base+mod(ij-base, n); if (any(notEqual(c, baseP+mod(ij-baseP, n)))) s = vec4(0,0,0,9);
         vec2 p = (c+.5)*dx, e = abs(c+.5-base-n*.5)/(n*.5); float rim = smoothstep(.72, .95, max(e.x, e.y)); const float dt = 1./${HZ}.;
         for (int i=0;i<${MAX};i++){ if (i >= uK) break; vec4 A = uDA[i], B = uDB[i]; vec2 ab = A.zw-A.xy, ap = p-A.xy; float l2 = dot(ab,ab), k = l2 > 1e-8 ? clamp(dot(ap,ab)/l2, 0., 1.) : 0.; float d = length(ap-ab*k), big = smoothstep(.4, 1., B.x), w = L == 0 ? 1.-big : big; float r = max(B.x, dx*1.7), x = d/r; s.y -= B.y*w*(1.-x*x)*exp(-x*x);
-          if (B.z > 0.){ float R = B.w > .5 ? max(.5, dx*3.) : max(B.x*3.2, dx*1.3); float g = B.z*smoothstep(R, R*.15, d); if (B.w > .5){ if (d < R && g >= s.z*.6) s.w = l2 > 1e-8 ? (ab.x*ap.y-ab.y*ap.x)/sqrt(l2) : 9.; } else if (g > s.z) s.w = 9.; s.z = max(s.z, g); } }
+          if (B.z > 0.){ float R = B.w > .5 ? max(.5, dx*3.) : max(B.x*2.1, dx*1.3); float g = B.z*smoothstep(R, R*.15, d); if (B.w > .5){ if (d < R && g >= s.z*.6) s.w = l2 > 1e-8 ? (ab.x*ap.y-ab.y*ap.x)/sqrt(l2) : 9.; } else if (g > s.z) s.w = 9.; s.z = max(s.z, g); } }
         s.y += dt*(D[L].y*lapH - D[L].z*bi + D[L].w*lapV); s.y *= exp(-dt*(DAMP[L]+rim*22.)); s.x = (s.x+dt*s.y)*(1.-rim*.12); s.z *= uFade.x; s.z = max(0., s.z-uFade.y); if (s.z <= 0.) s.w = 9.; vec2 k = c-base; return min(min(k.x, k.y), n-1.-max(k.x, k.y)) < 10. ? vec4(0,0,0,9) : s; } // a still margin: what the moving window uncovers next is always clean
       void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec2 q = texelFetch(tQ, p, 0).xy; const vec2 i2 = vec2(${LV.map(l => (1 / l.dx / l.dx).toFixed(4)).join(',')});
         o0 = cell(texelFetch(tS0,p,0), q.x, LAP9(tQ,p,x)*i2.x, LAP9(tS0,p,y)*i2.x, 0, uBase.xy, uBaseP.xy); o1 = cell(texelFetch(tS1,p,0), q.y, LAP9(tQ,p,y)*i2.y, LAP9(tS1,p,y)*i2.y, 1, uBase.zw, uBaseP.zw); }` });
@@ -75,19 +75,19 @@ export class Ripples {
   touch(a, b, dt) {
     const P = F.player; this.cut = 0; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
     if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, 1, .2 * (1 - h / 3) * Math.min(1, d / 2)); return; } // skimming: the air we push
-    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .22, .5 + 1.1 * k, .5 + .4 * k); this.drop(b, 1.1, 1.4 * k); } this.air = 0; this.fall = 0;
+    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .22, .5 + 1.1 * k, .35 + .35 * k); this.drop(b, 1.1, 1.4 * k); } this.air = 0; this.fall = 0;
     if (P.state === 'surf' || v > 14) { this.cut = Math.min(1, v / 22); this.walk = 0; } // the wake is drawn from his path, not simulated: a clean V at any speed, and glass between its arms
-    else if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
+    else if (v > .5) { this.cut = -.9 * Math.min(1, Math.max(0, (v - 4.5) / 5)); this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
     else { const n = Math.floor((this.beat += dt) / .62); if (n !== this.pulse) { this.pulse = n; const k = PULSE[n % PULSE.length]; if (k) this.drop(b, .12, k); } } // standing still, the heart still reaches the water: three rings, a rest
   }
-  /** the path: x, z, time, how deep he cuts */
+  /** the path: x, z, time, how deep he cuts (surfing), or below zero how hard he runs */
   mark(p) { const h = this.path, i = (this.head = (this.head + 1) % PATH) * 4; h[i] = p.x; h[i + 1] = p.z; h[i + 2] = this.clock; h[i + 3] = this.cut; }
   still(p) { const h = this.path; for (let i = 0; i < PATH; i++) { h[i * 4] = p.x; h[i * 4 + 1] = p.z; h[i * 4 + 2] = this.clock - (PATH - 1 - i) / 60; h[i * 4 + 3] = 0; } this.head = PATH - 1; }
   trail() {
     const h = this.path, T = RIPPLE_U.uTrail.value, end = LAGS[LAGS.length - 1]; let i = this.head, left = PATH - 1, any = 0;
     for (let k = 0; k < LAGS.length; k++) {
       const at = this.clock - LAGS[k]; while (left > 0 && h[i * 4 + 2] > at) { i = (i + PATH - 1) % PATH; left--; } const a = i * 4, b = (i === this.head ? i : (i + 1) % PATH) * 4, d = h[b + 2] - h[a + 2], u = d > 1e-5 ? Math.min(1, Math.max(0, (at - h[a + 2]) / d)) : 0;
-      const w = (h[a + 3] + (h[b + 3] - h[a + 3]) * u) * Math.pow(1 - LAGS[k] / end, 1.4); T[k].set(h[a] + (h[b] - h[a]) * u, h[a + 1] + (h[b + 1] - h[a + 1]) * u, LAGS[k], w); any = Math.max(any, w);
+      const w = (h[a + 3] + (h[b + 3] - h[a + 3]) * u) * Math.pow(1 - LAGS[k] / end, 1.4); T[k].set(h[a] + (h[b] - h[a]) * u, h[a + 1] + (h[b + 1] - h[a + 1]) * u, LAGS[k], w); any = Math.max(any, Math.abs(w));
     } RIPPLE_U.uTrailN.value = any > .01 ? LAGS.length : 0;
   }
   /** something that stands in the water, or drips into it, keeps it moving for ever. An ellipse: centre, direction of its long axis, half length, half width (metres), strength */
@@ -106,6 +106,6 @@ export class Ripples {
   }
   advance() {
     const u = this.u, r = this.engine.renderer, N = this.N, B = u.uBase.value; u.uBaseP.value.copy(B); B.set(Math.floor(this.pos.x / LV[0].dx) - N / 2, Math.floor(this.pos.z / LV[0].dx) - N / 2, Math.floor(this.pos.x / LV[1].dx) - N / 2, Math.floor(this.pos.z / LV[1].dx) - N / 2); const k = Math.min(MAX, this.n), q = this.queue; for (let i = 0; i < k; i++) { u.uDA.value[i].fromArray(q, i * 8); u.uDB.value[i].fromArray(q, i * 8 + 4); } if (k) { q.copyWithin(0, k * 8, this.n * 8); this.n -= k; }
-    u.uFade.value.set(Math.exp(-1 / HZ / 3.6), .03 / HZ); u.uK.value = k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B);
+    u.uFade.value.set(Math.exp(-1 / HZ / 1.8), .05 / HZ); u.uK.value = k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B);
   }
 }
