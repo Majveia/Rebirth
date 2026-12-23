@@ -24,7 +24,7 @@ const FRAG = below => /* glsl */`
   float dn = dot(rd, uAxis), tp = dot(S, uAxis)/dn; if (tp > 0. && uLines > 0.){ vec3 p = rd*tp-S; float rho = length(p), foot = px*tp/max(abs(dn), .06); vec3 e1 = normalize(cross(uAxis, vec3(0,0,1))), e2 = cross(uAxis, e1); float ph = atan(dot(p, e2), dot(p, e1));
     for (int i = 0; i < 5; i++){ float R = uW[i].x, d = abs(rho-R), w = max(foot*.6, .7); float l = w*w/(d*d+w*w); l *= l; float lead = fract((ph-uW[i].y)/TAU); // brightest just behind its world
       float N = 180.+60.*float(i), tick = abs(fract(ph*N/TAU)-.5)*TAU*R/N, tl = R*.012+(mod(floor(ph*N/TAU), 5.) < .5 ? R*.014 : 0.); float tk = smoothstep(foot*1.1, foot*.2, tick)*step(R, rho)*step(rho, R+tl)*saturate(2.2-foot/(TAU*R/N)*4.);
-      c += vec3(1.,.56,.18)*(l*(.16+1.5*exp(-(1.-lead)*5.))+tk*.22)*uLines*(.35+.65*uW[i].w)*min(1., .8/foot*2.+.35); } }
+      c += vec3(1.,.56,.18)*(l*(.16+1.5*exp(-(1.-lead)*5.))+tk*.22)*uLines*(.35+.65*uW[i].w)*min(1., .8/foot*2.+.35)*smoothstep(.02, .10, abs(dn)); } } // seen from the side an orbit is only a line across the sky: there it is not drawn
   // worlds
   for (int i = 0; i < 5; i++){ vec4 W = uW[i]; vec3 e1 = normalize(cross(uAxis, vec3(0,0,1))), e2 = cross(uAxis, e1); vec3 C = S+(e1*cos(W.y)+e2*sin(W.y))*W.x; float r = W.z, b0 = dot(C, rd); if (b0 < 0.) continue; float b = sqrt(max(0., dot(C, C)-b0*b0)), foot = px*b0; if (b > r*7.) continue; vec3 L = normalize(S-C);
     float edge = saturate((r-b)/foot+.5), wk = W.w; vec3 glow, air, near = rd*b0-C; 
