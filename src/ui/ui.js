@@ -1,9 +1,9 @@
-// Everything 2D, and as little of it as possible: the gate, the narrator's words, one-word whispers, names of worlds, the menu, the photograph.
+// Everything 2D, and as little of it as possible: the gate, the narrator's words, signs of light that teach a gesture once, names of worlds, the menu, the photograph.
 //
 //   await ui.gate(first)               the door; resolves on the first press, which is also the moment sound may start
 //   ui.subtitle(text, seconds, words)  words[i] = the second word i is spoken: it blooms with the voice. ('' clears)
 //   ui.realmTitle(name, title)         the name of a world, once, high in the picture
-//   ui.hint(id)                        a whisper by the hero: move look surge jump glide dive call free. They mostly find their own moment
+//   ui.hint(id)                        a sign of light: move look surge jump glide dive call free. They mostly find their own moment
 //   ui.fade(to, seconds, color)        a plain curtain · ui.busy() = the screen belongs to someone else (film, menu, photograph, gate)
 import { Menu } from './menu.js';
 import { Photo } from './photo.js';
@@ -20,7 +20,7 @@ export class UI {
   gate(first) {
     const { input, audio } = this.ctx, g = el('div', first ? 'gate' : 'gate back', `<h1 aria-label="Rebirth">${letters('REBIRTH')}</h1><button type="button">${first ? 'begin' : 'continue'}</button><small>${EARS}<span>headphones</span></small>`); this.root.append(g); input.menu = true; void g.offsetWidth; g.classList.add('here');
     return new Promise(done => {
-      const go = e => { if (this.gating !== go || e?.type === 'keydown' && (e.repeat || /^(Shift|Control|Alt|Meta|Tab|CapsLock|F\d+)$/.test(e.key))) return; this.gating = null; removeEventListener('pointerup', go); removeEventListener('keydown', go); audio.unlock?.()?.catch?.(() => {}); input.menu = false; input.drop(); g.classList.add('gone'); document.activeElement?.blur?.(); setTimeout(() => g.remove(), 1500); done(); };
+      const go = e => { if (this.gating !== go || e?.type === 'keydown' && (e.repeat || /^(Shift|Control|Alt|Meta|Tab|CapsLock|F\d+)$/.test(e.key))) return; this.gating = null; removeEventListener('pointerup', go); removeEventListener('keydown', go); audio.unlock?.()?.catch?.(() => {}); input.menu = false; input.drop(); if (e?.pointerType !== 'touch' && input.device === 'mouse') input.capture(true); g.classList.add('gone'); document.activeElement?.blur?.(); setTimeout(() => g.remove(), 1500); done(); };
       this.gating = go; addEventListener('pointerup', go); addEventListener('keydown', go); g.querySelector('button').addEventListener('click', go);
     });
   }
