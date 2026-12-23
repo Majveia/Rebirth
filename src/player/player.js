@@ -9,7 +9,7 @@
 //   flow 0..1 steady running · wing 0..1 cloak open · tuck 0..1 wings folded · carve -1..1 edge pressure (+ left) · skim 0..1 low and fast
 //   height metres above ground · kind land|water|solid|mover|void · normal under the feet · stride gait cycles (a foot lands every .5)
 //   wall (normal while wall-running) · rail (while grinding) · free (realm reborn: flight costs nothing) · perfect (1 after a perfect landing, fades)
-// Events: world.on('hero', e): e.type = jump flap open land launch surf carve step skim rail wall updraft empty · e.pos e.speed e.kind + details
+// Events: world.on('hero', e): e.type = jump flap open land launch surf carve step skim rail wall vault updraft empty · e.pos e.speed e.kind + details
 // Realms may offer: world.movers · live.updraft(pos) → m/s up or Vector3 · live.rails = [[Vector3, …], …] · realm.voidY
 // Films: player.puppet = { pos, vel, yaw, state, pitch?, roll? } takes the body; setting it to null hands control back with that velocity.
 //        player.launch(pos, vel, 'glide' | 'dive' | 'air') throws the Pilgrim; a launched glide holds itself until you touch something.
@@ -105,7 +105,7 @@ export class Player {
 
   onGround(h) {
     const { v, I, normal: n } = this; let sp = v.length(); const hold = I.heavy, fast = sp > (this.surfing ? 15 : 18); this.surfing = hold || fast; this.tAir = 0; this.ran = 0;
-    const e = I.m > .04 ? wrap(I.yaw - (sp > .4 ? atan2(-v.x, -v.z) : this.sYaw)) : 0; sp = max(0, this.surfing ? this.surf(h, sp, e, hold) : this.run(h, sp, e)); const l = v.length(); if (l > 1e-5) v.multiplyScalar(sp / l); this.dodge(h, sp); if (this.veer) rot(v, n, this.veer * h);
+    const e = I.m > .04 ? wrap(I.yaw - (sp > .4 ? atan2(-v.x, -v.z) : this.sYaw)) : 0; sp = max(0, this.surfing ? this.surf(h, sp, e, hold) : this.run(h, sp, e)); const l = v.length(); if (l > 1e-5) v.multiplyScalar(sp / l); if (this.dodge(h, sp)) return; if (this.veer) rot(v, n, this.veer * h);
     if (n.y < .64 && !hold) { const k = ramp(.64, .45, n.y) * 28 * h; v.x += n.x * n.y * k; v.y += (n.y * n.y - 1) * k; v.z += n.z * n.y * k; } // too steep to stand: slide, never stick
     if (this.tJump > 0) return this.jump(); this.follow(h);
   }
@@ -209,12 +209,16 @@ export class Player {
   dodge(h, sp) {
     const S = this.world.solids, { p, v, I } = this; if (!S.bvh || sp < 7 || this.vault) { this.veer = this.veerTo = this.side = 0; return; }
     if ((this.tLook -= h) <= 0) {
-      this.tLook = .03; const far = 2.5 + sp * .62, x = v.x / sp, y = v.y / sp, z = v.z / sp, y0 = p.y + .95, ray = (a, w) => { const c = cos(a), s = sin(a), dx = x * c + z * s, dz = z * c - x * s, hit = S.raycast(p.x - dz * w, y0 + (w ? 0 : .72), p.z + dx * w, dx, y, dz, far, false); return hit && hit.normal.y < .55 ? hit.distance : Infinity; }, free = a => min(ray(a, .42), ray(a, -.42), ray(a, 0)), d = free(0);
+      this.tLook = .03; const far = 2.5 + sp * .62, x = v.x / sp, y = v.y / sp, z = v.z / sp, y0 = p.y + .95; if (this.grounded && (I.m > .3 || this.surfing)) { // a ledge up to the chest: be over it when you get there
+        const q = S.raycast(p.x, p.y + .57, p.z, x, y, z, sp * .19 + .45, false); if (q && q.normal.y < .55) { const r = q.distance + .4, top = this.world.groundAt(p.x + x * r, p.z + z * r, p.y + .6) - p.y; if (top > .5 && top < 1.35) return this.hop(top, max((q.distance - .4) / sp, .05)); }
+      }
+      const ray = (a, w) => { const c = cos(a), s = sin(a), dx = x * c + z * s, dz = z * c - x * s, hit = S.raycast(p.x - dz * w, y0 + (w ? 0 : .72), p.z + dx * w, dx, y, dz, far, false); return hit && hit.normal.y < .55 ? hit.distance : Infinity; }, free = a => min(ray(a, .42), ray(a, -.42), ray(a, 0)), d = free(0);
       const top = d < far ? this.world.groundAt(p.x + x * (d + .5), p.z + z * (d + .5), p.y + .6) - p.y : 0; if (d > far || top > .3 && top < 1.35) this.veerTo = this.side = 0; // nothing there, or low enough to vault
       else { const e = I.m > .3 ? wrap(I.yaw - atan2(-x, -z)) : 0, first = this.side || (abs(e) > .12 ? sign(e) : ray(.5, 0) >= ray(-.5, 0) ? 1 : -1); let best = first * BEND.at(-1), far_ = d; seek: for (const a of BEND) for (const s of [first, -first]) { const f = free(a * s); if (f > far_) { far_ = f; best = a * s; if (f === Infinity) break seek; } } this.side = sign(best); this.veerTo = clamp((best + .06 * this.side) / (max(d - .7, .4) / sp * .7), -7, 7); }
     }
     this.veer += (this.veerTo - this.veer) * ease(16, h); if (abs(this.veer) < 1e-3) this.veer = 0;
   }
+  hop(top, t) { const { p, v } = this; v.add(this.carry); this.carry.set(0, 0, 0); this.exit.copy(p); this.out.set(v.x, 0, v.z).normalize(); v.y = min(10, (top + .12) / t + .5 * TUNE.gravity * t); this.grounded = false; this.tAir = 0; this.cut = this.plunge = false; this.tCoyote = -1; this.tLeap = .2; this.say('vault'); return true; }
   /** walls turn you, they never stop you: what you brought goes along them */
   bump(n) {
     const l = hypot(n.x, n.z) || 1, x = n.x / l, z = n.z / l, { v, p, I } = this, vn = v.x * x + v.z * z; if (vn > -.05) return; const sp = hypot(v.x, v.z); v.x -= x * vn; v.z -= z * vn; const sl = hypot(v.x, v.z), graze = sl / max(sp, .1); this.wallN.set(x, 0, z);
@@ -239,7 +243,7 @@ export class Player {
   // ------------------------------------------------------------------ never lost, never stuck
   floor() { const w = this.world, r = w.realm; return r?.voidY ?? (w.terrain || r?.walkWater ? -1e9 : this.safe.y - 42); }
   fallen() {
-    const { p, v } = this; if (hypot(p.x - this.exit.x, p.z - this.exit.z) > 90) { // far from any edge: the deep breathes out and you fly on
+    const { p, v } = this, home = this.world.realm?.spawn; if (home && this.safe.y < this.floor() + 8) this.safe.set(...home); if (hypot(p.x - this.safe.x, p.z - this.safe.z) > 110) { // far from any edge: the deep breathes out and you fly on
       const S = this.world.solids, top = max(this.safe.y + 20, this.floor() + 150), rise = top - p.y, yaw = hypot(v.x, v.z) > 1 ? atan2(-v.x, -v.z) : this.sYaw; let go = yaw; if (S.bvh) for (const a of [0, .4, -.4, .8, -.8, 1.4, -1.4, 2.2, -2.2, 3.1]) { const x = -sin(yaw + a) * .42, z = -cos(yaw + a) * .42, l = hypot(x, 1, z); if (!S.raycast(p.x, p.y, p.z, x / l, 1 / l, z / l, rise * 1.2 + 12, false)) { go = yaw + a; break; } }
       this.saved = { t: 0, fly: true, top, yaw: go }; this.wing = 1; this.say('updraft'); return;
     }
@@ -255,7 +259,7 @@ export class Player {
     const { p, v, I, world: w } = this, sp = this.rel = hypot(v.x, v.z); this.skim += ((!this.grounded && this.wing > .5 && this.height < 2.6 && sp > 13 ? 1 : 0) - this.skim) * ease(5, h); if (this.skim > .6 && !this.wasSkim) { this.wasSkim = true; this.say('skim'); } else if (this.skim < .2) this.wasSkim = false;
     let gain = this.free ? 2 : this.grounded ? (this.surfing ? .5 : .36) : this.skim * .3 + (this.air.y > 1 ? .3 : this.wing > .5 ? .045 : 0); const st = w.story, bells = st?.bells || []; for (let j = 0; j < bells.length; j++) { const b = bells[j], d = b.pos.distanceToSquared(p); if (d > 900) continue; gain += .8; if (!b.rung && st.state === 'sleep' && this.vel.lengthSq() > 36 && st.ring) { const r = 1.2 * (b.size || w.live?.bells?.[j]?.size || 2.6) + .5, y = p.y + .9 - b.pos.y; if (hypot(b.pos.x - p.x, y, b.pos.z - p.z) < r) st.ring(b); } break; } this.energy = sat(this.energy + gain * h);
     if (this.deep || this.kind === 'water' && this.grounded && !w.realm?.walkWater) this.sink = mix(this.sink, sp > 11 || I.heavy ? 0 : .95, ease(3, h)); else this.sink = 0;
-    if (this.grounded && !this.rail) { this.height = 0; if ((this.tSafe -= h) < 0 && this.kind !== 'mover' && this.normal.y > .75 && !this.deep) { this.tSafe = .35; this.safe.copy(this.next || (this.next = p.clone())); this.next.copy(p); } } else this.height = max(0, p.y - (this.rail ? w.groundAt(p.x, p.z, p.y - 1) : this.ground.y));
+    if (this.grounded && !this.rail) { this.height = 0; if ((this.tSafe -= h) < 0 && this.kind !== 'mover' && this.normal.y > .75 && !this.deep && p.y > this.floor() + 8) { this.tSafe = .35; this.safe.copy(this.next || (this.next = p.clone())); this.next.copy(p); } } else this.height = max(0, p.y - (this.rail ? w.groundAt(p.x, p.z, p.y - 1) : this.ground.y));
     if (I.m > .5 && !this.saved && p.distanceToSquared(this.was.p) < (1.1 * h) ** 2) { if ((this.stuck += h) > .8) { this.stuck = 0; v.x += this.wallN.x * 4 - sin(this.sYaw) * 1; v.z += this.wallN.z * 4 - cos(this.sYaw) * 1; v.y = 8; this.grounded = false; this.tAir = 0; if (++this.hops > 3) { this.hops = 0; this.exit.copy(p); this.out.copy(this.wallN); this.fallen(); } } } else { this.stuck = max(0, this.stuck - h * 2); if (sp > 5) this.hops = 0; }
     if (!(p.x + p.y + p.z + v.x + v.y + v.z < 1e9)) { p.copy(this.safe); p.y += 2; v.set(0, 0, 0); this.grounded = false; }
   }
