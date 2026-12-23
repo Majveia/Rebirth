@@ -16,7 +16,7 @@ const tap = async (x = w / 2, y = h / 2) => mobile ? p.touchscreen.tap(x, y) : p
 const until = async (test, max = 90) => { for (let i = 0; i < max * 2; i++) { if (await p.evaluate(test)) return true; await p.evaluate(() => RB.run(15, 1 / 30, false)); } errors.push('test: waited in vain for ' + test); return false; };   // time passes without pictures
 for (const s of steps) {
   if (s === 'gate') { await shot('gate'); await tap(); await wait(4); await shot('begun'); }
-  if (s === 'prologue') for (const t of [10, 20, 32, 45, 51, 58, 61, 68]) { await until(`!RB.director.active || RB.director.active.t > ${t}`); await wait(4); await shot('pro' + t); }
+  if (s === 'prologue') for (const t of (arg('at', '10,20,32,45,51,58,61,68')).split(',').map(Number)) { await until(`!RB.director.active || RB.director.active.t > ${t - .55}`); await p.evaluate(() => RB.run(8, 1 / 20, true)); await shot('pro' + t); }
   if (s === 'skip') { await p.evaluate(() => RB.director.skip()); await until('!RB.director.active'); await wait(1.5); await shot('free'); }
   if (s === 'walk') { await p.keyboard.down('KeyW'); await wait(4); await shot('walk'); await p.keyboard.down('ShiftLeft'); await wait(4); await p.keyboard.press('Space'); await wait(1); await shot('surge'); await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft'); await p.keyboard.press('KeyE'); await wait(1.5); await shot('call'); }
   if (s === 'climax') { await p.evaluate(() => RB.world.story.awaken()); await until("RB.director.active?.id === 'reveal'"); await p.evaluate(() => RB.run(60, 1 / 30, false)); await wait(5); await shot('wave'); await until("RB.world.story.state === 'alive' && !RB.director.active"); await wait(4); await shot('alive'); }
