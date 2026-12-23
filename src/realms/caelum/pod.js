@@ -7,9 +7,9 @@ import { Whale, body, ROAD } from '../parts/whale.js';
 import { arch, block, column, merge, stone } from '../parts/stone.js';
 
 const { sin, cos, hypot, min, max, sqrt, PI } = Math, E = new THREE.Euler(), Q = new THREE.Quaternion(), at = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)).clone(), new THREE.Vector3(s, s, s));
-const NOSE = [104, -18, -424], HEAD = [.93, .07, -.36], SEAT = .335;
+const NOSE = [58, -18, -424], HEAD = [.93, .07, -.36], SEAT = .335;
 /** where they like to pass, once they swim: over the broken road, down into the clouds, up along the garden, round the pearl, past the stair */
-const WAY = [[330, 40, -640], [214, 128, -900], [30, 168, -1040], [-190, 128, -930], [-236, 66, -760], [-150, 30, -540], [-20, 42, -330], [6, 52, -90], [30, 58, 90], [190, 20, 190], [330, -96, 90], [430, -128, -90], [420, -40, -300], [410, 70, -470]];
+const WAY = [[240, 44, -680], [214, 128, -900], [30, 168, -1040], [-190, 128, -930], [-236, 66, -760], [-150, 30, -540], [-20, 42, -330], [6, 52, -90], [30, 58, 90], [190, 20, 190], [330, -96, 90], [430, -128, -90], [420, -40, -300], [410, 70, -470]];
 
 /** tall grass and flowers that stay on a swimming back. A = place on the skin in body lengths, height · B = chance */
 function garden(w, { from = .17, to = .60, count = 6000, half = .62, flowers = false }) {
@@ -35,7 +35,7 @@ export class Pod {
     const all = { ...k, pearl: true, still: true, posts, avoid, low: -62, hears: 760, hue: [.55, .72, 1], hue2: [1, .62, .26] };
     this.mother = new Whale({ ...all, size: 132, speed: 13, from: NOSE, dir: HEAD, way: null, mind: w => { this.i = ((this.i ?? -1) + 1) % WAY.length; w.go(WAY[this.i], { reach: 60 }); } });
     this.aunt = new Whale({ ...all, size: 94, speed: 13, lead: { whale: this.mother, back: 58, side: -86, up: 27 } });
-    let n = 0; this.calf = new Whale({ ...all, size: 40, speed: 12, from: [58, -44, -352], dir: [.96, .10, -.26], mind: w => { // round its mother, close to her eye, and round again
+    let n = 0; this.calf = new Whale({ ...all, size: 40, speed: 12, from: [12, -44, -352], dir: [.96, .10, -.26], mind: w => { // round its mother, close to her eye, and round again
       const m = this.mother, c = m.at(m.head - m.size * .38, w.a), a = n++ * .95; w.go([c.x + 74 * cos(a), c.y + 6 + 26 * sin(a * .7), c.z + 58 * sin(a)], { reach: 24, pace: 11 + 5 * (n % 3 === 0), steep: .6, tight: .8 }); } });
     this.all = [this.mother, this.aunt, this.calf]; this.call = world.on('call', p => { this.mother.answer(p); this.calf.answer(p); });
     let bell = false; this.offs = [this.call, world.on('bell', () => { if (!bell) { bell = true; this.stir = 2.5; } }), world.on('rouse', w => { if (w === this.mother) this.calf.lead = { whale: this.mother, back: 40, side: 42, up: -5 }; })];
