@@ -12,8 +12,8 @@ import * as THREE from 'three';
  */
 export const GRADE_DEFAULT = { exposure: 1, autoMin: .6, autoMax: 1.8, autoKey: .16, bloom: .07, bloomRadius: .6, halation: .35, streak: .3, ghosts: .25, starburst: .5, contrast: 1, saturation: 1, toe: 1, lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], shadows: [1, 1, 1], mids: [1, 1, 1], highlights: [1, 1, 1], vignette: .22, grain: .3, sharpen: .5, chroma: 0, clarity: .14, dof: 0, focus: 0, shutter: 1 / 240 };
 
-// ---- film. Most of it works on the brightest channel: the other two keep their place between it and the darkest one (so the hue holds, exactly, at any
-// exposure) while the darkest rises, slowly: gold stays gold until it blinds. A share works per channel, as emulsion does, and bends dim fire through orange;
+// ---- film. Most of it works on the brightest channel: the other two keep their place between it and the darkest one (so the hue holds) while the
+// darkest rises, slowly: gold stays gold until it blinds. A share works per channel, as emulsion does, and bends dim fire through orange;
 // that share fades where things get bright. A trace of dye crosstalk first, or pure primaries would never leave the gamut corner.
 const LEAK = [[0, .018, .012], [.030, 0, .040], [.008, .015, 0]], IN = LEAK.map((r, i) => r.map((v, j) => i === j ? 1 - r[0] - r[1] - r[2] : v));
 const mat = m => `mat3(${[0, 1, 2].flatMap(c => [0, 1, 2].map(r => m[r][c].toFixed(6))).join(',')})`;
@@ -21,7 +21,8 @@ export const DISPLAY_GLSL = /* glsl */`
 // mid grey .18 → .19, slope 1.38, peak P (1 = SDR white), a shoulder that keeps climbing. Power toe: reaches zero, never lifts
 vec4 filmCurve(vec4 x, float P){ vec4 y = pow(x, vec4(1.7)); return P*y/(y+.0542*(P/.19-1.)); }
 vec3 film(vec3 c, float P, float toe){ c = c*c/(c+.0018*toe+1e-7); c = max(${mat(IN)}*c, vec3(1e-7)); float n = max3(c), k = n/sqrt(P); vec4 t = filmCurve(vec4(c, n), P); vec3 r = c/n; float m = min(r.x, min(r.y, r.z)), e = max(1.35/(1.+k/20.), mix(.78, .28, smoothstep(25., 150., k))), q = pow(m, e);
-  return mix(t.w*(q+(r-m)*(1.-q)/max(1.-m, 1e-4)), t.rgb, mix(.4, .03, smoothstep(.15, 2.5, k))); }
+  r = pow(max(r-m, vec3(0))/max(1.-m, 1e-4), vec3(mix(1., .65, smoothstep(.3, 2.5, k)))); // only the middle channel feels this: orange climbs through gold, not through salmon
+  return mix(t.w*(q+r*(1.-q)), t.rgb, mix(.4, .03, smoothstep(.15, 2.5, k))); }
 vec3 oetf(vec3 c){ return mix(c*12.92, 1.055*pow(max(c, vec3(1e-6)), vec3(1./2.4))-.055, step(vec3(.0031308), c)); }
 // P3 light on an sRGB panel: only the outermost saturation is squeezed (distance from the brightest channel), hue and black untouched
 vec3 toSRGB(vec3 c){ c = mat3(1.2249,-.0420,-.0197, -.2247,1.0419,-.0786, 0.,0.,1.0979)*c; float a = max3(c); if (a <= 0.) return vec3(0);
