@@ -1,5 +1,5 @@
 // Renders the sound of the game without a sound card, for measuring. Nothing is served, nothing stays running.
-// node tools/audio/render.mjs prologue arc:nox alive:vesper [--out dir] [--plain (no worklet)] [--low] [--sec 60] [--fps 30] [--stems]
+// node tools/audio/render.mjs prologue arc:nox alive:vesper bench [--out dir] [--plain (no worklet)] [--low] [--sec 60] [--fps 30] [--stems]
 import { chromium } from 'playwright';
 import { build } from 'vite';
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-requ
 try { for (const job of jobs) {
   const c = await b.newContext({ acceptDownloads: true }), p = await c.newPage(); p.on('console', m => { if (m.type() === 'log' && has('say')) console.log('   ', m.text()); if (['error', 'warning'].includes(m.type())) { bad++; console.log(' ', m.type(), m.text().slice(0, 300)); } }); p.on('pageerror', e => { bad++; console.log('  page', e.message.slice(0, 300)); });
   await p.route('http://localhost/**', r => { const f = /voice\/(\w+\.mp3)/.exec(r.request().url()); return f ? r.fulfill({ body: fs.readFileSync(path.join(ROOT, 'public/voice', f[1])), contentType: 'audio/mpeg' }) : r.fulfill({ body: '<!doctype html><title>sound</title>', contentType: 'text/html' }); }); await p.goto('http://localhost/'); await p.addScriptTag({ content: code });
+  if (job === 'bench') { console.log('percent of one core:', JSON.stringify(await p.evaluate(() => window.bench()))); await c.close(); continue; }
   const [scene, realm, next] = job.split(':'), dog = setInterval(async () => console.log('  still busy with', job, '·', await Promise.race([p.evaluate(() => window.rig?.state()), new Promise(r => setTimeout(r, 3000, 'the page does not answer: a loop without an end'))]).catch(e => e.message)), 45e3), o = await p.evaluate(x => window.renderScene(x), { scene, realm: realm || 'nox', next, sec: +arg('sec', 0) || undefined, fps: +arg('fps', 30), plain: has('plain'), low: has('low'), say: has('say'), without: arg('without', '').split(',') }), name = job.replace(/:/g, '-') + (has('plain') ? '-plain' : '') + (has('low') ? '-low' : '');
   clearInterval(dog); for (const [i, s] of [[0, ''], ...(has('stems') || o.say.length ? [[2, '.music'], [4, '.voice']] : []), ...(['fx', 'arc'].includes(scene) ? [[6, '.sfx']] : [])]) { const w = p.waitForEvent('download'); await p.evaluate(([i, n]) => window.saveStem(i, n), [i, name + s + '.wav']); await (await w).saveAs(path.join(out, name + s + '.wav')); }
   fs.writeFileSync(path.join(out, name + '.json'), JSON.stringify(o)); const { trace, log, cue, say, ...show } = o; console.log(name, JSON.stringify(show)); await c.close();

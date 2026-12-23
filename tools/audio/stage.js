@@ -2,7 +2,8 @@
 import { F, G } from '../../src/core/globals.js';
 import { Audio } from '../../src/audio/audio.js';
 import { WORLDS, worldOf } from '../../src/audio/worlds.js';
-import { SOUNDS } from '../../src/audio/bake.js';
+import { SOUNDS, HALLS, nearHall, bakeHall, whiteNoise } from '../../src/audio/bake.js';
+import code from '../../src/audio/worklet.js?raw';
 import { CUE } from '../../src/audio/films.js';
 import { LINES } from '../../src/cine/lines.js';
 const SAY = { prologue: [[2.9, 'p01'], [8.9, 'p02'], [11.2, 'p03'], [16.6, 'p04'], [20.2, 'p05'], [24, 'p06'], [28.6, 'p07'], [32.6, 'p08'], [39.2, 'p09'], [45.6, 'p10'], [48.6, 'p11'], [53.2, 'p12'], [55.9, 'p13'], [62.6, 'p14'], [70, 'p15']], finale: [[3.2, 'f01'], [17.6, 'f02'], [25, 'f03']] };
@@ -34,6 +35,11 @@ const SCENES = {
   fx: { sec: 64, run(g, t) { const L = ['step', 'step', 'jump', 'flap', 'surge', 'land', 'chime', 'call', 'open', 'launch', 'skim', 'rail', 'vault', 'updraft', 'empty', 'ring', 'shard', 'gold', 'dive', 'whale', 'ui', 'tick', 'bell', 'wave', 'eye']; L.forEach((n, i) => { if (t >= 2 + i * 2.4) g.once('fx' + i, () => { g.log.push([+t.toFixed(2), n]); g.audio.play(n, { pos: P(3, 1, -8), gain: n === 'land' ? 1.1 : n === 'chime' ? .5 : undefined, surface: 'water', note: 0, n: 3 }); }); }); } },
 };
 let ctxNow = () => 0; const breathe = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+/** what each heavy part costs by itself, in percent of one core */
+window.bench = async (sr = 48000, sec = 30) => {
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), near = await nearHall(sr, HALLS.nave), whole = await bakeHall(sr, HALLS.nave), out = {};
+  for (const [name, o] of [['nothing'], ['rb-master', {}], ['rb-cloud', {}], ['rb-hall', near.far], ['first second, drawn', near.buf], ['whole hall, drawn', whole], ['nothing ']]) { const c = new OfflineAudioContext(2, sr * sec, sr), s = c.createBufferSource(), g = c.createGain(); await c.audioWorklet.addModule(url); s.buffer = whiteNoise(sr); s.loop = true; g.gain.value = .2; s.connect(g); let n = g; if (name.startsWith('rb')) n = new AudioWorkletNode(c, name, { outputChannelCount: [2], processorOptions: o }); else if (o) { n = c.createConvolver(); n.buffer = o; } if (n !== g) g.connect(n); n.connect(c.destination); s.start(); const t = performance.now(); await c.startRendering(); out[name] = +((performance.now() - t) / sec / 10).toFixed(2); } return out;
+};
 window.renderScene = async ({ scene, realm = 'nox', next, sec, rate = 48000, fps = 30, plain = false, low = false, warm = true, without = [], say = false }) => {
   const S = SCENES[scene], R = S.realm || realm, len = sec || S.sec, on = {}, world = { waves: [], live: {}, story: { state: 'sleep', bells: [] }, realm: { id: R }, on: (e, f) => (on[e] ||= []).push(f), fire: (e, d) => (on[e] || []).forEach(f => f(d)) }, player = { pos: P(), vel: P(), speed: 0, height: 0, state: 'idle', grounded: true, kind: 'water' };
   F.world = world; F.player = player; F.director = { active: null }; F.engine = { quality: { id: low ? 'low' : 'high' } }; F.test = false; const ctx = new OfflineAudioContext({ numberOfChannels: 8, length: Math.ceil(len * rate), sampleRate: rate }), audio = new Audio({ world, player }); ctxNow = () => ctx.currentTime; audio.setRealm(R); if (scene === 'cal') { const o = audio.open.bind(audio); audio.open = async (...a) => { await o(...a); audio.shelf.forget = () => {}; audio.hands.update = () => {}; }; } audio.setLayers(0, 4); audio.state('sleep'); const long = []; new PerformanceObserver(l => long.push(...l.getEntries().map(e => Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); const t0 = performance.now(), rig = window.rig = { at: 'unlock', state: () => `${rig.at} | queue ${audio.shelf?.q.length} busy ${!!audio.shelf?.busy} drawing ${audio.shelf?.now} | context ${ctx.state} ${ctx.currentTime.toFixed(2)} | halls ${Object.keys(audio.desk?.halls || {})}` }; await audio.unlock(ctx, { worklet: !plain }); rig.at = 'drawing';

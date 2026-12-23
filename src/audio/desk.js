@@ -29,7 +29,7 @@ export const MIX = {
 /** strips (one per instrument) → music → tone → dip → duck → out ; effects go around the tone; the hall is shared */
 export class Stage {
   constructor(desk, hall = 'nave') {
-    const c = desk.ctx; Object.assign(this, { desk, c, hall, live: new Set(), strips: {}, load: 0, most: 0, dead: false }); this.out = gain(c); this.level = new Env(this.out.gain, 1, c.currentTime); this.out.connect(desk.in); this.out.connect(desk.an);
+    const c = desk.ctx; Object.assign(this, { desk, c, hall, live: new Set(), strips: {}, load: 0, most: 0, dead: false, deep: 1 }); this.out = gain(c); this.level = new Env(this.out.gain, 1, c.currentTime); this.out.connect(desk.in); this.out.connect(desk.an);
     this.music = gain(c); this.pump = gain(c); this.tone = lp(c, 18000); this.dip = eq(c, 'peaking', 1900, 0, .5); this.duck = gain(c); this.sfx = gain(c); this.pump.connect(this.music); chain(this.music, this.tone, eq(c, 'highshelf', 4800, 2.5), this.dip, this.duck, this.out); this.sfx.connect(this.out);
     this.wetIn = hp(c, 130); this.conv = c.createConvolver(); this.wet = gain(c, 1); chain(this.wetIn, this.conv, this.wet, this.tone);
     desk.hallOf(hall).then(h => { if (this.dead) return; this.conv.normalize = !h.far; this.conv.buffer = h.buf; if (h.far) { this.far = new AudioWorkletNode(c, 'rb-hall', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: h.far }); chain(this.wetIn, this.far, this.wet); } });
@@ -37,7 +37,7 @@ export class Stage {
     desk.rooms.add(this); if (desk.spoken) this.bow(1, 0);
   }
   strip(name) { if (this.strips[name]) return this.strips[name]; const m = MIX[name] || MIX.fx, c = this.c, s = this.strips[name] = gain(c, db(m.g)); s.connect(m.bus === 'sfx' ? this.sfx : m.bus === 'pump' ? this.pump : this.music); if (m.send) chain(s, gain(c, m.send), this.wetIn); return s; }
-  /** make room for the voice: down, and out of the way of the consonants */
+  /** make room for the voice: down, and out of the way of the consonants. deep: more than usual, where the room is still ringing */
   bow(k, T = .25) { const t = this.c.currentTime, s = Math.max(.01, T / 3); this.duck.gain.setTargetAtTime(db(-7.5 * k), t, s); this.sfx.gain.setTargetAtTime(db(-4 * k), t, s); this.dip.gain.setTargetAtTime(-4.5 * k, t, s); }
   keep(srcs, end, cost = 1) { const v = { srcs, end, cost }; this.live.add(v); this.load += cost; if (this.load > this.most) this.most = this.load; return v; }
   /** is there a hand free? Ornaments (v small) stop asking long before the things that carry the music */
@@ -63,9 +63,9 @@ export class Desk {
     this.lfo = [4.83, 5.37, 5.71, 6.19].map(f => { const o = c.createOscillator(); o.frequency.value = f; o.start(); return o; }); this.booth(); if (!this.low) { this.ears = c.createPanner(); this.ears.panningModel = 'HRTF'; } // asks for the shape of a head now, so that the first bell already has a place
   }
   /** the narrator: close, dark, a little tape; she leaves a short plate behind her and a long faint nave */
-  booth() { const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 14; comp.ratio.value = 2.4; comp.attack.value = .008; comp.release.value = .18; this.voiceIn = gain(c); this.voiceOut = gain(c, db(-2.2)); this.voiceEnd = chain(this.voiceIn, hp(c, 72), eq(c, 'lowshelf', 180, 2.2), eq(c, 'peaking', 3300, 1.5, .8), eq(c, 'highshelf', 7000, -4), comp, curve(c, x => Math.tanh(1.25 * x) / 1.25, '2x'), this.voiceOut); this.voiceOut.connect(this.in); const plate = c.createConvolver(); bakeHall(c.sampleRate, { sec: 1.3, pre: .012, rise: .01, t: [.6, .9, 1.2, 1.1, .8, .5], g: [.1, .5, 1, 1, .7, .3], early: [[.007, .5, -.5], [.013, .4, .6]] }).then(b => { plate.buffer = b; }); const back = gain(c); this.plate = new Env(back.gain, 1, c.currentTime); chain(this.voiceOut, hp(c, 260), gain(c, .16), plate, back, this.in); this.nave = chain(this.voiceOut, hp(c, 320), gain(c, .09)); }
+  booth() { const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 14; comp.ratio.value = 2.4; comp.attack.value = .008; comp.release.value = .18; this.voiceIn = gain(c); this.voiceOut = gain(c, db(-3)); this.voiceEnd = chain(this.voiceIn, hp(c, 72), eq(c, 'lowshelf', 180, 2.2), eq(c, 'peaking', 3300, 1.5, .8), eq(c, 'highshelf', 7000, -4), comp, curve(c, x => Math.tanh(1.25 * x) / 1.25, '2x'), this.voiceOut); this.voiceOut.connect(this.in); const plate = c.createConvolver(); bakeHall(c.sampleRate, { sec: 1.3, pre: .012, rise: .01, t: [.6, .9, 1.2, 1.1, .8, .5], g: [.1, .5, 1, 1, .7, .3], early: [[.007, .5, -.5], [.013, .4, .6]] }).then(b => { plate.buffer = b; }); const back = gain(c); this.plate = new Env(back.gain, 1, c.currentTime); chain(this.voiceOut, hp(c, 260), gain(c, .16), plate, back, this.in); this.nave = chain(this.voiceOut, hp(c, 320), gain(c, .09)); }
   /** the narrator speaks: every room makes way, and the one in front lends her its echo */
-  speak(on) { if (this.spoken === on) return; this.spoken = on; for (const r of this.rooms) r.bow(on ? 1 : 0, on ? .22 : 1.3); }
+  speak(on) { if (this.spoken === on) return; this.spoken = on; for (const r of this.rooms) r.bow(on ? r.deep : 0, on ? .22 : 1.3); }
   lend(stage) { this.nave.disconnect(); this.nave.connect(stage.wetIn); }
   /** true nothing from t to u: even the plate behind the voice is shut */
   still(t, u) { this.plate.go(t, [.012, 0], [Math.max(.03, u - t), 0], [Math.max(.05, u - t) + .05, 1]); }

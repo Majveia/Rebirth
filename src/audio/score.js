@@ -4,7 +4,7 @@ import { Stage, clamp } from './desk.js';
 import { Band } from './players.js';
 import { worldOf, section, CREST } from './worlds.js';
 import { Reel } from './films.js';
-const LOOK = .38, LOUD = { sleep: .72, tension: .66, wave: 1, alive: .92, dive: .9 };
+const LOOK = .38, LOUD = { sleep: .67, tension: .54, wave: 1, alive: .92, dive: .9 };
 export class Score {
   constructor(desk) { Object.assign(this, { desk, c: desk.ctx, id: 'nox', w: worldOf('nox'), n: 0, N: 4, level: 0, state: '', e: 0, h: 0, count: 0, marks: [[0, 0]], heard: [], next: 0, spb: 1, b: 0, k0: 0, parts: [], scene: '', reel: null, tt: 0, rung: new Set(), rebase: -1 }); this.heard.push([0, this.w.prog[0]]); }
   // ---- what the story says
