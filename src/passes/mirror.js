@@ -103,7 +103,7 @@ export class MirrorPass {
     // near plane = the water itself, so nothing from below leaks in, whatever its material. Only valid while the reflected eye is under water
     PM.copy(e.camera.projectionMatrix); PM.elements[8] -= G.uJitter.value.x * 2; PM.elements[9] -= G.uJitter.value.y * 2; PM.premultiply(S); if (G.uCam.value.y > y + .02) { const p = PM.elements; C.set(0, 1, 0, .03 - y).applyMatrix4(TM.copy(cam.matrixWorld).transpose()); Q.set((Math.sign(C.x) + p[8]) / p[0], (Math.sign(C.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); C.multiplyScalar(2 / C.dot(Q)); p[2] = C.x; p[6] = C.y; p[10] = C.z + 1; p[14] = C.w; }
     G.uVPJ.value.multiplyMatrices(PM, VM); flip(); G.uMirrorPass.value = 1; G.uRes.value.set(this.target.width, this.target.height, 1 / this.target.width, 1 / this.target.height); G.tDepth.value = this.far;
-    r.setRenderTarget(this.target); r.setClearColor(0, 0); r.clear(true, true, false); r.render(e.scene, cam); if (this.past) { r.setRenderTarget(this.glow); r.clear(true, false, false); if (e.quality.id !== 'low') r.render(e.fx, cam); }
+    r.setRenderTarget(this.target); r.setClearColor(0, 0); r.clear(true, true, false); r.render(e.scene, cam); if (this.past) { r.setRenderTarget(this.glow); r.clear(true, false, false); r.render(e.fx, cam); }
     flip(); G.uVPJ.value.copy(s.vpj); G.uVP.value.copy(s.vp); G.uPrevVP.value.copy(s.pvp); G.uRes.value.copy(s.res); G.uMirrorPass.value = 0; G.uLifeOverride.value = life; G.tEnv.value = env; G.tSH.value = sh; G.tDepth.value = dep; this._look();
     for (const o of list) o.material = o.userData._mat; for (const o of hidden) o.visible = true;
     for (const p of this.poses) for (let i = 0; i < p.q.value.length; i++) { p.pq.value[i].copy(p.q.value[i]); p.pt.value[i].copy(p.t.value[i]); }
