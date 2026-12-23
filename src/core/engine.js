@@ -4,7 +4,7 @@ import { setRoom } from './room.js';
 import { G, F } from './globals.js';
 import { Pass, rt, NEAREST } from './fsq.js';
 import { endFrameMatrices } from './surface.js';
-import { TIERS, guessTier, Governor } from './quality.js';
+import { TIERS, guessTier, scaleFor, Governor } from './quality.js';
 import { initNoise } from './noise.js';
 import { EnvPass } from '../passes/env.js';
 import { ShadowPass } from '../passes/shadows.js';
@@ -43,9 +43,11 @@ export class Engine {
   }
   setTier(id, apply = true) { this.quality = F.quality = { ...(TIERS[id] || TIERS.high) }; this.scale = this.quality.scale; if (apply && this.W) { this.passes.shadows.setSize(this.quality.shadow); this.passes.mirror.scale = this.quality.mirror; this.resize(this.cssW, this.cssH, this.dpr); } }
   setScale(s) { this.scale = s; this.resizeInternal(); }
+  /** 0..5: how many steps of output pixels are given up (governor only) */
+  setThrift(n) { this.thrift = n; this.resize(this.cssW, this.cssH, this.dpr); }
   resize(w, h, dpr = 1) {
-    this.cssW = w; this.cssH = h; this.dpr = dpr; let W = Math.round(w * dpr), H = Math.round(h * dpr); const k = F.test ? 1 : Math.min(1, Math.sqrt(this.quality.maxOut / (W * H))); W = Math.max(2, Math.round(W * k)); H = Math.max(2, Math.round(H * k)); if (W === this.W && H === this.H) return;
-    this.W = W; this.H = H; this.renderer.setSize(W, H, false); this.camera.aspect = W / H; G.uOutRes.value.set(W, H, 1 / W, 1 / H); this.passes.taa.resize(W, H); this.passes.lens.resize(W, H); this.passes.post.resize(W, H); this.resizeInternal();
+    this.cssW = w; this.cssH = h; this.dpr = dpr; let W = Math.round(w * dpr), H = Math.round(h * dpr); const k = F.test ? 1 : Math.sqrt(Math.min(1, this.quality.maxOut / (W * H)) * Math.max(.7 ** (this.thrift || 0), Math.min(1, 1.6e5 / (W * H)))); W = Math.max(2, Math.round(W * k)); H = Math.max(2, Math.round(H * k)); if (W === this.W && H === this.H) return;
+    this.W = W; this.H = H; if (!F.test) { const q = this.quality, full = this.scale > q.scale - .005; q.scale = scaleFor(q, W, H); this.scale = full ? q.scale : Math.min(this.scale, q.scale); } this.renderer.setSize(W, H, false); this.camera.aspect = W / H; G.uOutRes.value.set(W, H, 1 / W, 1 / H); this.passes.taa.resize(W, H); this.passes.lens.resize(W, H); this.passes.post.resize(W, H); this.resizeInternal();
   }
   resizeInternal() {
     const w = Math.max(2, Math.round(this.W * this.scale)), h = Math.max(2, Math.round(this.H * this.scale)); if (this.t && this.w === w && this.h === h) return; this.w = w; this.h = h; const t = this.t; if (t) { t.gbuf.dispose(); t.hdr.dispose(); t.hdrd.dispose(); t.lin.dispose(); t.depth.dispose(); }
@@ -80,10 +82,15 @@ export class Engine {
     let out = S('taa', () => p.taa.render(t)); out = S('lens', () => p.lens.render(out, t)); for (const h of this.hooks.post) out = h(this, out) || out; S('post', () => p.post.render(out, this.outTarget || null)); endFrameMatrices(this.scene); F.frame++; if (this.prof) this.prof.frames = (this.prof.frames || 0) + 1;
   }
   /** compile every shader that is reachable now, off the main thread where the driver allows it */
-  async prewarm(extra = []) {
+  async prewarm(extra = [], progress) {
     const s = new THREE.Scene(), seen = new Set(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); const add = m => { if (m && m.isMaterial && !seen.has(m)) { seen.add(m); s.add(new THREE.Mesh(g, m)); } };
     for (const p of [this, ...Object.values(this.passes)]) for (const v of Object.values(p)) { if (v instanceof Pass) add(v.material); else if (v?.isScene && v !== this.scene && v !== this.fx) v.traverse(o => add(o.material)); }
     for (const root of [this.scene, this.fx]) root.traverse(o => { add(o.material); const u = o.userData.surf; if (u) { add(u.shadowMaterial); if (this.passes.mirror.enabled) add(u.mirrorMaterial); } }); extra.forEach(add);
-    await this.renderer.compileAsync(s, this.camera); return seen.size;
+    const mats = [...this.renderer.compile(s, this.camera)], P = this.renderer.properties, N = mats.length || 1; await new Promise(ok => { const look = () => { const left = mats.filter(m => { const p = P.get(m).currentProgram; return p && !p.isReady(); }).length; progress?.(1 - left / N); if (left) setTimeout(look, 40); else ok(); }; look(); }); this.touch(); return seen.size;
+  }
+  /** draw everything once out of sight, even what is still hidden: drivers build their last pieces at the first draw, and that must not happen in the middle of a film */
+  touch() {
+    if (!this.realm || !this.t) return; const was = [], out = this.outTarget; for (const root of [this.scene, this.fx]) root.traverse(o => { if (o === root) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); this.outTarget = this.blind ||= rt(4, 4);
+    try { this.render(); } catch (e) { console.warn('touch', e); } finally { this.outTarget = out; for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } this.cut(); }
   }
 }

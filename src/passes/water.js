@@ -9,7 +9,7 @@ G.uOpen ||= { value: 0 }; // 0 black glass … 1 no glass: an iris runs from the
 export const BELOW = 5;   // render layer of things that live beneath the glass: they are drawn into it, so everything that bends the glass bends them
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) });
 /** black glass that is water after all. swell: rms slope of the waves 20 to 70 m long, 6 to 20 m, 2 to 6 m, and of everything finer; smear: how far slopes too fine to see draw light upright; gold: footprints; crest: light on wave edges */
-export const GLASS = { mirrorGain: .9, memory: 1, breath: 1, motes: 1, swell: [.0020, .0028, .0030, .0052], smear: 1, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4] };
+export const GLASS = { mirrorGain: .9, memory: 1, breath: 1, motes: 1, swell: [.0032, .0046, .0048, .0050], smear: .14, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4] };
 
 /** living water. deep/shallow: colour of the water itself under white light; absorb: per metre, r g b + how cloudy; chop 0..1; size of the waves (m); flow (m/s); rain, foam, caustics 0..1; wet: height of the dark band (m) */
 export const POOL = { deep: [.003, .045, .068], shallow: [.02, .15, .17], absorb: [.55, .15, .075, .10], chop: .5, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .42, veil: [0, 0, 0, 24] };
