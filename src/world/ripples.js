@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import { Pass, rt, NEAREST } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
 
-const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: .6, b: .0045, visc: .005, damp: .45 }, { dx: .4, c2: 14, b: 6, visc: .06, damp: .3 }];
-const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _t = new THREE.Vector3(), _a = new THREE.Vector3();
+const MAX = 24, HZ = 60, LV = [{ dx: .07, c2: .22, b: .00025, visc: .0014, damp: .32 }, { dx: .4, c2: 46, b: 1.6, visc: .06, damp: .35 }];
+const PATH = 320, LAGS = [0, .04, .1, .18, .29, .44, .65, .95, 1.4, 2.2]; // steps of the path that are remembered; the wake is drawn through the places where he was so many seconds ago
+const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3();
 
 /** merge RIPPLE_U into any material that includes RIPPLE_GLSL */
-export const RIPPLE_U = { uRipOn: { value: new THREE.Vector3() }, tRip0: { value: null }, tRip1: { value: null }, tRipG: { value: null }, uRip: { value: new THREE.Vector4(0, 0, 1 / 18, 1 / 100) } }; // xz centre, 1/size of each field
+export const RIPPLE_U = { uRipOn: { value: new THREE.Vector3() }, tRip0: { value: null }, tRip1: { value: null }, tRipG: { value: null }, uRip: { value: new THREE.Vector4(0, 0, 1 / 18, 1 / 100) },
+  uTrail: { value: LAGS.map(() => new THREE.Vector4()) }, uTrailN: { value: 0 }, uShore: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uShoreK: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) } }; // xz centre, 1/size of each field
 export const RIPPLE_GLSL = /* glsl */`
 uniform sampler2D tRip0, tRip1, tRipG; uniform vec4 uRip;
 struct Rip { vec4 s; vec2 cv; float h, gold, line; }; // slope of the fine field (xy) and the wide one (zw), their crest curvature (1/m), height (m), poured gold 0..1, signed metres to the drawn stroke (9 = none)
@@ -22,9 +24,10 @@ Rip ripples(vec2 xz, float aa){ vec2 d = abs(xz-uRip.xy); float m = max(d.x, d.y
   vec2 pw = xz*uRip.w, pf = xz*uRip.z; vec4 w = uRipOn.y <= 0. ? vec4(0) : (aa < .3 ? cubic(tRip1, pw) : textureLod(tRip1, pw, log2(aa*2.5)))*b, f = a*uRipOn.x <= 0. ? vec4(0) : (aa < .06 ? cubic(tRip0, pf) : textureLod(tRip0, pf, log2(aa*14.)))*a; r.s = vec4(f.xy, w.xy); r.cv = vec2(f.w, w.w); r.h = w.z+f.z;
   if (uRipOn.z > 0.){ vec2 gw = textureLod(tRipG, pw, 0.).zw, gf = textureLod(tRipG, pf, 0.).xy; r.gold = mix(gw.x*b, gf.x, a); r.line = a > .5 ? gf.y : gw.y; } return r; }
 vec2 slope(Rip r){ return r.s.xy+r.s.zw; }
-// A mirror of curvature c tears the picture of things farther than 1/2c. This slope bends, but is held well short of tearing. T = optical distance:
-// for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D)
-vec2 bend(Rip r, float T){ float a = length(vec2(r.cv.x, 11.*length(r.s.xy))), b = length(vec2(r.cv.y, 1.8*length(r.s.zw))); return r.s.xy/(1.+7.*a*T) + r.s.zw/(1.+7.*b*T); }
+// A mirror of curvature c folds the picture of things farther than 1/2c. A wave may squeeze and stretch what it mirrors, like a lens, but it saturates before it folds much: lines stay lines. T = optical distance:
+// for the sky t*t/h (t metres away, seen from height h), for a thing D metres beyond the glass that times D/(t+D). xy = the slope that bends, z = the curvature left in it
+vec3 lens(Rip r, float T){ vec2 k = 1./(1.+2.*T*vec2(length(vec2(r.cv.x, 16.*length(r.s.xy))), length(vec2(r.cv.y, 2.*length(r.s.zw))))); return vec3(r.s.xy*k.x+r.s.zw*k.y, dot(r.cv, k)); }
+vec2 bend(Rip r, float T){ return lens(r, T).xy; }
 // thin light exactly on the crests: distance to a crest = slope / curvature. aa = metres per pixel
 float crests(Rip r, float aa){ vec2 c = max(r.cv, vec2(1e-4)), w = vec2(.0045, .015), k = max(w, vec2(aa*.8)), x = min(vec2(length(r.s.xy), length(r.s.zw))/c/k, vec2(9.)); return dot(exp(-x*x)*w/k*smoothstep(vec2(.05,.008), vec2(.85,.15), c), vec2(1., .8)); }
 `;
@@ -35,9 +38,11 @@ uniform int uN; ivec2 W(ivec2 p){ return (p+uN)%uN; }
 `;
 const dcl = LV.map(l => `vec4(${l.dx}, ${l.c2}, ${l.b}, ${l.visc})`).join(','), dmp = LV.map(l => l.damp.toFixed(3)).join(',');
 
+const PULSE = [.42, .30, .18, 0, 0]; // pushes of one heartbeat, .62 s apart: rings a hand's width from each other
+
 export class Ripples {
   constructor(engine) {
-    this.engine = engine; const N = this.N = engine.quality.id === 'low' ? 192 : 256; this.auto = true; this.focus = null; this.queue = new Float32Array(QUEUE * 8); this.n = 0; this.last = -1; this.pos = new THREE.Vector3(); this.walk = 0; this.side = 1; this.beat = 0; this.air = 0; this.fall = 0; this.glide = 0; this.skating = false; this.tip = new THREE.Vector3(); this.age = new THREE.Vector3(1e3, 1e3, 1e3); this.asleep = false; // age: seconds since the fine field, the wide field and the gold were touched
+    this.engine = engine; const N = this.N = engine.quality.id === 'low' ? 192 : 256; this.auto = true; this.focus = null; this.queue = new Float32Array(QUEUE * 8); this.n = 0; this.last = -1; this.pos = new THREE.Vector3(); this.walk = 0; this.side = 1; this.beat = 0; this.air = 0; this.fall = 0; this.pulse = -1; this.path = new Float32Array(PATH * 4); this.head = 0; this.clock = 0; this.cut = 0; this.shores = []; this.age = new THREE.Vector3(1e3, 1e3, 1e3); this.asleep = false; // age: seconds since the fine field, the wide field and the gold were touched
     const st = () => rt(N, N, { count: 2, type: THREE.FloatType, ...NEAREST }); this.a = st(); this.b = st(); this.q = rt(N, N, { type: THREE.FloatType, format: THREE.RGFormat, ...NEAREST });
     this.map = rt(N, N, { count: 3, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }); [RIPPLE_U.tRip0.value, RIPPLE_U.tRip1.value, RIPPLE_U.tRipG.value] = this.map.textures; this.map.textures[2].generateMipmaps = false; this.map.textures[2].minFilter = THREE.LinearFilter;
     const u = this.u = { tS0: { value: null }, tS1: { value: null }, tQ: { value: null }, uN: { value: N }, uBase: { value: new THREE.Vector4() }, uBaseP: { value: new THREE.Vector4() }, uK: { value: 0 }, uFade: { value: new THREE.Vector2() }, uDA: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }, uDB: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) } }; this.N = N;
@@ -65,29 +70,42 @@ export class Ripples {
   /** a moving touch from a to b. line: leaves a drawn stroke of gold */
   stroke(a, b, radius, push, gold = 0, line = gold > 0) { if (this.n >= QUEUE) return; const t = this.age; if (radius < 1) t.x = 0; if (radius > .4) t.y = 0; if (gold > 0) t.z = 0; const q = this.queue, i = this.n++ * 8; q[i] = a.x; q[i + 1] = a.z; q[i + 2] = b.x; q[i + 3] = b.z; q[i + 4] = radius; q[i + 5] = push; q[i + 6] = gold; q[i + 7] = line ? 1 : 0; }
   /** a foot. side: -1 left, 1 right. Animation may call this itself after setting ripples.auto = false */
-  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, 1.15 * power, Math.min(1, .8 * power)); }
+  footstep(pos, yaw = 0, side = 1, power = 1) { _f.set(pos.x + Math.cos(yaw) * .13 * side, 0, pos.z - Math.sin(yaw) * .13 * side); this.drop(_f, .13, .62 * power, Math.min(1, .75 * power)); }
   /** what the Pilgrim does to the water in dt seconds while moving a → b */
   touch(a, b, dt) {
-    const P = F.player; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
-    if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, .9, .35 * (1 - h / 3) * Math.min(1, d / 1.8)); return; } // skimming: the air we push
-    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .3, 1.2 + 3 * k, .6 + .4 * k); this.drop(b, 1.1, 2.6 * k); } this.air = 0; this.fall = 0;
-    if (P.state === 'surf' || v > 14) { // gliding is skating: the weight sways from edge to edge, so the groove is drawn like a brush line, pressed and lifted
-      const k = Math.min(1.25, v / 24), f = (this.glide += d) * .8, sway = Math.sin(f) * .30 * k, press = .25 + .75 * Math.cos(f) ** 2; _t.set(b.x + (b.z - a.z) / d * sway, 0, b.z - (b.x - a.x) / d * sway); if (!this.skating) this.tip.copy(a);
-      this.stroke(this.tip, _t, .2, .27 * k * press * Math.min(1, d / .4), .5 + .4 * press, true); this.stroke(this.tip, _t, 1.05, 1.15 * k * press * Math.min(1, d / 2.1)); this.tip.copy(_t); this.skating = true; this.walk = 0; return; }
-    this.skating = false;
-    if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
-    else if ((this.beat += dt) > 2.6) { this.beat = 0; this.drop(b, .22, .34); } // standing still, the heart still reaches the water
+    const P = F.player; this.cut = 0; if (!P || !this.auto) return; const h = b.y - G.uWaterY.value, on = P.grounded && Math.abs(h) < .35, d = Math.hypot(b.x - a.x, b.z - a.z), v = d / Math.max(dt, 1e-4);
+    if (!on) { this.air += dt; this.fall = Math.min(this.fall, P.vel.y, (b.y - a.y) / Math.max(dt, 1e-4)); if (h > 0 && h < 3 && v > 9) this.stroke(a, b, 1, .2 * (1 - h / 3) * Math.min(1, d / 2)); return; } // skimming: the air we push
+    if (this.air > .12) { const k = Math.min(1, -this.fall / 14); this.drop(b, .22, .5 + 1.1 * k, .5 + .4 * k); this.drop(b, 1.1, 1.4 * k); } this.air = 0; this.fall = 0;
+    if (P.state === 'surf' || v > 14) { this.cut = Math.min(1, v / 22); this.walk = 0; } // the wake is drawn from his path, not simulated: a clean V at any speed, and glass between its arms
+    else if (v > .5) { this.walk += d; const stride = .62 + v * .13; if (this.walk > stride) { this.walk %= stride; this.side *= -1; this.footstep(b, P.yaw, this.side, .6 + v * .06); } this.beat = 0; }
+    else { const n = Math.floor((this.beat += dt) / .62); if (n !== this.pulse) { this.pulse = n; const k = PULSE[n % PULSE.length]; if (k) this.drop(b, .12, k); } } // standing still, the heart still reaches the water: three rings, a rest
+  }
+  /** the path: x, z, time, how deep he cuts */
+  mark(p) { const h = this.path, i = (this.head = (this.head + 1) % PATH) * 4; h[i] = p.x; h[i + 1] = p.z; h[i + 2] = this.clock; h[i + 3] = this.cut; }
+  still(p) { const h = this.path; for (let i = 0; i < PATH; i++) { h[i * 4] = p.x; h[i * 4 + 1] = p.z; h[i * 4 + 2] = this.clock - (PATH - 1 - i) / 60; h[i * 4 + 3] = 0; } this.head = PATH - 1; }
+  trail() {
+    const h = this.path, T = RIPPLE_U.uTrail.value, end = LAGS[LAGS.length - 1]; let i = this.head, left = PATH - 1, any = 0;
+    for (let k = 0; k < LAGS.length; k++) {
+      const at = this.clock - LAGS[k]; while (left > 0 && h[i * 4 + 2] > at) { i = (i + PATH - 1) % PATH; left--; } const a = i * 4, b = (i === this.head ? i : (i + 1) % PATH) * 4, d = h[b + 2] - h[a + 2], u = d > 1e-5 ? Math.min(1, Math.max(0, (at - h[a + 2]) / d)) : 0;
+      const w = (h[a + 3] + (h[b + 3] - h[a + 3]) * u) * Math.pow(1 - LAGS[k] / end, 1.4); T[k].set(h[a] + (h[b] - h[a]) * u, h[a + 1] + (h[b + 1] - h[a + 1]) * u, LAGS[k], w); any = Math.max(any, w);
+    } RIPPLE_U.uTrailN.value = any > .01 ? LAGS.length : 0;
+  }
+  /** something that stands in the water, or drips into it, keeps it moving for ever. An ellipse: centre, direction of its long axis, half length, half width (metres), strength */
+  shore(x, z, ax, az, hx, hz, k = 1, show = null) { const s = { x, z, ax, az, hx, hz, k, show, d: 0 }; this.shores.push(s); return s; }
+  pick() { // the four nearest to the eye are drawn
+    const c = this.engine.camera.position, S = RIPPLE_U.uShore.value, K = RIPPLE_U.uShoreK.value; for (const s of this.shores) s.d = Math.hypot(s.x - c.x, s.z - c.z) - Math.max(s.hx, s.hz);
+    for (let i = 0; i < 4; i++) { let b = null; for (const s of this.shores) if (s.d < 40 && s.show?.value !== 0 && (!b || s.d < b.d)) b = s; if (b) { S[i].set(b.x, b.z, b.ax / b.hx, b.az / b.hx); K[i].set(1 / b.hz, b.k * (b.show?.value ?? 1)); b.d = 1e9; } else K[i].set(1, 0); }
   }
   get awake() { return this.age.x < 14 || this.age.y < 16 || this.age.z < 9; }
   update() {
-    const p = this.focus || F.player?.pos; if (!p) return; const dt = this.last < 0 ? 0 : F.time - this.last; this.last = F.time; if (dt < 0 || this.pos.distanceTo(p) > Math.max(3, 90 * dt)) this.pos.copy(p); // set down elsewhere: that is no stroke
+    const p = this.focus || F.player?.pos; if (!p) return; const dt = this.last < 0 ? 0 : F.time - this.last; this.last = F.time; if (dt < 0 || this.pos.distanceTo(p) > Math.max(3, 90 * dt)) { this.pos.copy(p); this.still(p); } // set down elsewhere: that is no stroke
     const n = Math.min(F.test ? 100 : 4, Math.round(dt * 60)) || (dt > 0 ? 1 : 0); _q.copy(this.pos); // tests skip rendered frames: live through the gap
-    for (let i = 1; i <= n; i++) { _p.lerpVectors(_q, p, i / n); _a.copy(this.pos); if (dt / n < .1) this.touch(_a, _p, dt / n); this.pos.copy(_p); this.age.addScalar(dt / n); if (this.awake) { this.asleep = false; this.advance(); } }
+    for (let i = 1; i <= n; i++) { _p.lerpVectors(_q, p, i / n); _a.copy(this.pos); this.clock += dt / n; if (dt / n < .1) this.touch(_a, _p, dt / n); this.mark(_p); this.pos.copy(_p); this.age.addScalar(dt / n); if (this.awake) { this.asleep = false; this.advance(); } }
     if (!this.awake && !this.asleep) { this.asleep = true; this.wipe(); } const t = this.age; RIPPLE_U.uRipOn.value.set(t.x < 14 ? 1 : 0, t.y < 16 ? 1 : 0, t.z < 9 ? 1 : 0); // untouched water costs nothing
-    if (n && !this.asleep) { const u = this.u, r = this.engine.renderer; [u.tS0.value, u.tS1.value] = this.a.textures; this.bake.render(r, this.map); } RIPPLE_U.uRip.value.set(this.pos.x, this.pos.z, 1 / (this.N * LV[0].dx), 1 / (this.N * LV[1].dx));
+    if (n && !this.asleep) { const u = this.u, r = this.engine.renderer; [u.tS0.value, u.tS1.value] = this.a.textures; this.bake.render(r, this.map); } RIPPLE_U.uRip.value.set(this.pos.x, this.pos.z, 1 / (this.N * LV[0].dx), 1 / (this.N * LV[1].dx)); this.trail(); this.pick();
   }
   advance() {
     const u = this.u, r = this.engine.renderer, N = this.N, B = u.uBase.value; u.uBaseP.value.copy(B); B.set(Math.floor(this.pos.x / LV[0].dx) - N / 2, Math.floor(this.pos.z / LV[0].dx) - N / 2, Math.floor(this.pos.x / LV[1].dx) - N / 2, Math.floor(this.pos.z / LV[1].dx) - N / 2); const k = Math.min(MAX, this.n), q = this.queue; for (let i = 0; i < k; i++) { u.uDA.value[i].fromArray(q, i * 8); u.uDB.value[i].fromArray(q, i * 8 + 4); } if (k) { q.copyWithin(0, k * 8, this.n * 8); this.n -= k; }
-    u.uFade.value.set(Math.exp(-1 / HZ / 3.6), .03 / HZ); for (let s = 0; s < 2; s++) { u.uK.value = s ? 0 : k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B); }
+    u.uFade.value.set(Math.exp(-1 / HZ / 3.6), .03 / HZ); u.uK.value = k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B);
   }
 }
