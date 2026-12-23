@@ -60,7 +60,7 @@ export class MirrorPass {
     // the picture is a little wider than the screen, by whole texels: waves near the border still find something to reflect, and calm water stays texel on pixel
     const iw = Math.max(2, Math.round(w * k)), ih = Math.max(2, Math.round(h * k)), px = Math.ceil(iw * .022), py = Math.ceil(ih * .035), W = iw + 2 * px, H = Math.ceil((ih + 2 * py) / 16) * 16; this.pad.set(iw / W, ih / H, px / W, py / H);
     const depth = this.depth = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); depth.minFilter = depth.magFilter = THREE.NearestFilter;
-    this.target = rt(W, H, { count: 2, depthBuffer: true, depthTexture: depth, samples: Math.min(tier.mirrorAA || 0, this.most) }); Object.assign(this.target.textures[1], NEAREST); // [0] light, a = coverage · [1] motion.xy, distance, all times coverage
+    this.target = rt(W, H, { count: 2, depthBuffer: true, depthTexture: depth, samples: Math.min(W * H > 3.5e6 ? 2 : 4, tier.mirrorAA || 0, this.most) }); Object.assign(this.target.textures[1], NEAREST); // [0] light, a = coverage · [1] motion.xy, distance, all times coverage. At 4K four samples would take 400 MB: there two and the memory do
     this.glow = rt(W, H, { depthBuffer: true, depthTexture: depth }); // things that only add light: one sample, no motion
     // what the water looks at: never finer than the screen, or it would be work for nobody
     const up = tier.mirrorFine ? Math.min(tier.mirrorFine, Math.max(1, e.W / iw)) : 0; if (up) this.past = [0, 1].map(() => { const t = rt(W * up, H * up, { count: 2 }); t.textures[1].format = THREE.RedFormat; return t; }); this.fresh = true;
