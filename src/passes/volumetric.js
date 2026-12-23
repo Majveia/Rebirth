@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Pass, rt } from '../core/fsq.js';
 import { SHADOW_GLSL } from './shadows.js';
 import { FOG } from '../glsl/common.js';
+import { ROOM_GLSL } from '../core/room.js';
 
 const MAX_BEAMS = 16, D = new THREE.Vector3(), MIST = /* glsl */`
 uniform vec4 uMist, uShaft, uHalf;
@@ -32,7 +33,7 @@ export class VolumetricPass {
   }
   setRealm(realm) {
     this.realm = realm; this.steps = this.engine.quality?.vol || 20; this.trace?.dispose();
-    this.trace = new Pass('vol-trace', { uniforms: { ...this.u, ...(realm.skyUniforms || {}) }, defines: { STEPS: this.steps }, frag: `${SHADOW_GLSL}${FOG}${MIST}${realm.shaftGLSL || 'vec3 shaftTint(vec3 P){ return vec3(1); }'}
+    this.trace = new Pass('vol-trace', { uniforms: { ...this.u, ...(realm.skyUniforms || {}) }, defines: { STEPS: this.steps }, frag: `${SHADOW_GLSL}${FOG}${MIST}${ROOM_GLSL()}
       void main(){ float z = min(linZW(vUV), 1e5); vec3 rd = viewRay(vUV); float maxT = min(z/max(dot(rd, uCamFwd), .05), uShaft.w), n = blueT(ivec2(gl_FragCoord.xy)).z, mu = dot(rd, uSunDir), ph = (hg(mu, uFogSun.w)*.7+hg(mu, -.2)*.3)*4.;
         vec3 amb = textureLod(tEnv, vec3(0,1,0), 5.).rgb*uAmbient, L = vec3(0); amb *= .3*(1.-exp(-6.*lum(amb))); float T = 1., t0 = 0., s0 = sunShadowFast(uCam);
         for (int i=0;i<STEPS;i++){ float k = (float(i)+n)/float(STEPS), t1 = maxT*k*k; vec3 p1 = uCam+rd*t1; float s1 = sunShadowFast(p1), f = s1, dt = t1-t0;
