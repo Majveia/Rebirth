@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { G, G_DECL } from './globals.js';
 import { PRECISION, COMMON, SH_EVAL, FOG, BRDF, MODEL_DEFS } from '../glsl/common.js';
+import { room, ROOM_GLSL } from './room.js';
 
 const VARY = (d, extra) => `${d} vec3 vWP; ${d} vec3 vN; ${d} vec4 vClip; ${d} vec4 vPrevClip; ${d} vec2 vUV; ${d} vec4 vC;\n${extra ? extra.split(';').map(s => s.trim()).filter(Boolean).map(s => /^flat\b/.test(s) ? `flat ${d} ${s.slice(5)};` : `${d} ${s};`).join('\n') : ''}\n`;
 
@@ -66,12 +67,12 @@ vec3 shadeLite(Surface s, vec3 P, vec3 V){
   if (s.model > 5.5) return s.emissive;
   vec3 N = s.N; float nl = dot(N, uSunDir), nv = max(abs(dot(N, V)), .03); float a = max(s.rough*s.rough, .002);
   vec3 H = normalize(uSunDir+V); vec3 f0 = mix(vec3(.04), s.albedo, s.metal); vec3 kd = s.albedo*(1.-s.metal);
-  float sh = terrainSun(P); float wrap = s.model == M_FOLIAGE ? s.param : 0.;
+  vec3 sh = terrainSun(P)*shaftTint(P); float wrap = s.model == M_FOLIAGE ? s.param : 0.;
   vec3 c = kd*uSunColor*sh*(saturate(nl) + wrap*saturate(-nl)*.8);
   c += uSunColor*sh*PI*saturate(nl)*D_GGX(saturate(dot(N,H)), a)*V_Smith(nv, saturate(nl)+1e-4, a)*F_Schlick(f0, saturate(dot(V,H)));
-  c += kd*shIrr(N)*uAmbient*s.ao;
+  c += kd*roomIrr(shIrr(N)*uAmbient, P, N)*s.ao;
   vec2 e = envBRDF(nv, s.rough); vec3 R = reflect(-V, N);
-  c += textureLod(tEnv, R, s.rough*5.).rgb*uAmbient*(f0*e.x+e.y)*s.ao*smoothstep(-.4, .2, R.y);
+  c += roomSpec(textureLod(tEnv, R, s.rough*5.).rgb*uAmbient, P, R, s.rough)*(f0*e.x+e.y)*s.ao*smoothstep(-.4, .2, R.y);
   vec3 L = uPlayer+vec3(0,1.1,0)-P; float d2 = dot(L,L); L *= inversesqrt(d2);
   c += kd*uEmber.rgb*uEmber.w*saturate(dot(N,L))*(1./(1.+d2*.35));
   return c + s.emissive; }
@@ -79,7 +80,7 @@ vec3 shadeLite(Surface s, vec3 P, vec3 V){
 
 const FS_MIRROR = o => /* glsl */`${FS_HEAD(o, 'MIRROR_FRAG')}
 layout(location=0) out vec4 o_;
-${SH_EVAL}${FOG}${BRDF}${SHADE_LITE}
+${SH_EVAL}${FOG}${BRDF}${ROOM_GLSL()}${SHADE_LITE}
 void main(){ if (vWP.y < uWaterY-.02) discard; vec3 V = normalize(uCam-vWP); Surface s = evalSurface(V);
   o_ = vec4(applyFog(shadeLite(s, vWP, V), uCam, vWP), 1.); }`;
 
@@ -95,7 +96,7 @@ let uid = 0;
  * @returns { material, shadowMaterial, mirrorMaterial, uniforms }
  */
 export function makeSurface(o) {
-  const own = o.uniforms || {}; const uniforms = { ...G, uPrevModel: { value: new THREE.Matrix4() }, ...own };
+  const own = o.uniforms || {}; const uniforms = { ...G, ...room.uniforms, uPrevModel: { value: new THREE.Matrix4() }, ...own };
   const side = o.doubleSided ? THREE.DoubleSide : (o.side ?? THREE.FrontSide);
   const mk = (tag, vs, fs, extra) => new THREE.RawShaderMaterial({ name: `${o.name || 'surf' + uid++}:${tag}`, glslVersion: THREE.GLSL3, defines: { ...(o.defines || {}) }, uniforms, vertexShader: vs, fragmentShader: fs, side, ...extra });
   const out = { uniforms: own, all: uniforms, name: o.name };

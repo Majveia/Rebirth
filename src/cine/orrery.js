@@ -7,11 +7,12 @@ export const WORLD_IDS = ['aurum', 'sylva', 'caelum', 'vesper', 'omega'];
 export const SKINS = /* glsl */`
 float ridge(vec3 p, int o){ return 1.-abs(fbm(p, o))*2.; }
 // colour of ground by daylight in rgb, light it makes by itself in glow
-vec3 skin(int id, vec3 n, float t, out vec3 glow, out vec3 air){
+vec3 skin(int id, vec3 n, float t, float fw, out vec3 glow, out vec3 air){ // fw: radians a pixel covers
   if (id == 0){ float w = fbm(n*2.2, 4), d = sin((n.y*7.+w*7.)*3.+fbm(n*7., 3)*2.); d = 1.-abs(d); float cr = pow(saturate(ridge(n*3.1+4., 5)), 22.); glow = vec3(1.,.42,.06)*cr*1.6; air = vec3(1.,.40,.22); return mix(vec3(.42,.12,.035), vec3(1.,.58,.20), d*d*.8+.2*w)*(1.+.5*fbm(n*22., 3)); }
   if (id == 1){ float l = fbm(n*2.6+7., 5), v = pow(saturate(ridge(n*4.3+fbm(n*3., 3), 5)), 16.); glow = mix(vec3(.04,1.,.42), vec3(.45,.10,1.), saturate(fbm(n*1.7+2., 3)*1.6+.4))*v*1.8; air = vec3(.12,.95,.62); return l > .02 ? mix(vec3(.02,.20,.07), vec3(.16,.42,.10), saturate(l*3.))*(1.+.7*fbm(n*24., 3)) : vec3(.004,.05,.07); }
   if (id == 2){ vec3 p = n*vec3(1.6,3.2,1.6); for (int i = 0; i < 4; i++) p += .42*sin(p.yzx*1.9+vec3(0,1.7,3.1)+t*.02*float(i+1)); float c = fbm(p*1.7, 5), s = smoothstep(-.35, .55, c); glow = vec3(.55,.72,1.)*pow(saturate(vnoise(n*7.+floor(t*3.1))), 30.)*step(.72, fract(sin(floor(t*3.1)*12.9)*43.7))*5.; air = vec3(1.,.46,.40); return mix(vec3(.12,.16,.34), vec3(1.,.80,.72), s*s)+vec3(.35,.07,.05)*(1.-s)*s*2.; }
-  if (id == 3){ vec2 g = vec2(atan(n.z, n.x)*TAU*1.6, asin(clamp(n.y, -1., 1.))*TAU*1.6); vec2 f = abs(fract(g*2.)-.5), fw = fwidth(g*2.)+.02; float dn = smoothstep(-.12, .35, fbm(n*2.3+3., 4)), ln = max(smoothstep(fw.x, 0., .5-f.x), smoothstep(fw.y, 0., .5-f.y)); vec2 id2 = floor(g*14.); float cell = hash12(id2+7.); glow = (mix(vec3(1.,.06,.52), vec3(.02,.72,1.), step(.5, hash12(floor(g*2.)+1.)))*(ln*.9+pow(cell, 9.)*2.2)+vec3(1.,.62,.2)*pow(hash12(id2+19.), 24.)*4.)*dn; air = vec3(.62,.10,1.); return vec3(.008,.008,.016); }
+  if (id == 3){ float land = smoothstep(-.14, .20, fbm(n*2.1+3., 4)), main = pow(saturate(ridge(n*3.2+1.7, 4)), 24.), side = pow(saturate(ridge(n*8.5+5.2, 3)), 15.)*smoothstep(.16, .04, fw), town = pow(saturate(vnoise(n*44.)), 9.)*smoothstep(.030, .008, fw); // a city seen from orbit: arteries, streets, and only from near by single lights
+    vec3 tone = mix(vec3(1.,.07,.50), vec3(.03,.62,1.), smoothstep(-.10, .10, fbm(n*1.6+9., 3))); tone = mix(tone, vec3(1.,.56,.18), .85*smoothstep(.08, .24, fbm(n*2.7+21., 3))); glow = tone*land*(main*2.2+side*1.0+town*3.+.06); air = vec3(.62,.10,1.); return vec3(.008,.008,.016); }
   glow = vec3(0); air = vec3(1.,.72,.42); return vec3(0); }
 `;
 const FRAG = below => /* glsl */`
@@ -30,9 +31,9 @@ const FRAG = below => /* glsl */`
     if (i == 4){ // the door: a hole in the light
       vec3 dnrm = normalize(uAxis+vec3(.15,.55,0.)); float hn = dot(rd, dnrm), td = dot(C, dnrm)/hn; vec3 dp = rd*td-C; float dr = length(dp)/r; float sw = fbm(vec3(dp/r*rot3y(1.6*t*.12/pow(max(dr, 1.), 1.5)))*vec3(2.2,1.,2.2), 4); float disk = smoothstep(1.5, 1.75, dr)*smoothstep(4.2, 1.9, dr)*(.55+1.1*sw)*(td > 0. ? 1. : 0.); float front = td < b0 ? 1. : 1.-edge;
       float dop = 1.+.75*dot(normalize(cross(dnrm, dp)), uCamRight); float ring = exp(-pow2((b/r-1.09)/.035))+.35*exp(-pow2((b/r-1.32)/.12)); a = max(a, edge); c *= 1.-edge; c += (vec3(1.,.80,.55)*ring*2.6+mix(vec3(1.,.34,.07), vec3(1.,.86,.66), saturate(1.8-dr*.5))*disk*dop*front*1.5)*(.12+.88*wk); continue; }
-    if (edge > 0.){ float th = sqrt(max(0., r*r-b*b)); vec3 N = normalize(near-rd*th); vec3 n = N; n.xz = rot2(t*.035+float(i)*2.)*n.xz; n.xy = rot2(.35)*n.xy; vec3 alb = skin(i, n, t, glow, air); float nl = dot(N, L), day = smoothstep(-.10, .55, nl)*saturate(nl+.12), nv = saturate(-dot(N, rd));
+    if (edge > 0.){ float th = sqrt(max(0., r*r-b*b)); vec3 N = normalize(near-rd*th); vec3 n = N; n.xz = rot2(t*.035+float(i)*2.)*n.xz; n.xy = rot2(.35)*n.xy; vec3 alb = skin(i, n, t, foot/r, glow, air); float nl = dot(N, L), day = smoothstep(-.10, .55, nl)*saturate(nl+.12), nv = saturate(-dot(N, rd));
       vec3 col = alb*day*vec3(1.,.88,.70)*2.1*(.05+.95*wk)+glow*(1.-smoothstep(-.05,.35,nl)*.85)*(.10+1.3*wk)*(.8+.4*uPulse); col = mix(col, air*(.18+1.6*smoothstep(-.3, .5, nl)), pow(1.-nv, 3.2)*.75*(.25+.75*wk)); c = mix(c, col, edge); a = max(a, edge); }
-    else skin(i, vec3(0,1,0), t, glow, air);
+    else skin(i, vec3(0,1,0), t, .1, glow, air);
     float h = max(b-r, 0.)/r, lit = smoothstep(-.75, .8, dot(normalize(near), L)); c += air*(exp(-h*16.)*.62+exp(-h*3.2)*.05)*lit*(1.-edge)*(.14+.86*wk)*(1.+.8*uPulse); }
   o = vec4(c*uGain*vis, max(a*uGain*vis, .001)); o.a = saturate(o.a);`;
 

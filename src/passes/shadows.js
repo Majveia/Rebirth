@@ -41,20 +41,23 @@ export class ShadowPass {
 }
 export const SHADOW_GLSL = /* glsl */`
 float smRaw(vec2 uv, int c){ return texelFetch(tShadow, ivec2((uv + vec2(c&1, c>>1))*uShadowInfo.y), 0).x; }
-// percentage-closer soft shadows with blue-noise rotated Vogel discs. noise: 0..1 (animate it, TAA integrates)
-float sunShadow(vec3 P, vec3 N, float noise){
-  for (int c = 0; c < 4; c++){
-    float r = uShadowSplit[c]; float texel = 2.*r/uShadowInfo.y; float nl = saturate(dot(N, uSunDir));
-    vec3 q = (uShadowVP[c]*vec4(P + N*texel*(1.2+2.2*(1.-nl)) + uSunDir*texel*.6, 1.)).xyz;
-    if (any(lessThan(q.xy, vec2(.015))) || any(greaterThan(q.xy, vec2(.985))) || q.z > 1.) continue;
-    float zr = 2.*(r*4.+500.); float phi = noise*TAU; float search = min(uShadowInfo.z*14./(2.*r), .03); float zb = 0., nb = 0.;
-    for (int i = 0; i < 6; i++){ float d = smRaw(clamp(q.xy + vogel(i, 6, phi)*search, .001, .999), c); if (d < q.z){ zb += d; nb++; } }
-    if (nb < .5) return 1.;
-    float pen = clamp((q.z - zb/nb)*zr*uShadowInfo.z/(2.*r), 1.1/uShadowInfo.y, .03); float s = 0.;
-    for (int i = 0; i < 12; i++) s += step(q.z, smRaw(clamp(q.xy + vogel(i, 12, phi)*pen, .001, .999), c));
-    float edge = c == 3 ? smoothstep(.985, .85, max(abs(q.x*2.-1.), abs(q.y*2.-1.))) : 1.; return mix(1., s/12., edge);
-  }
-  return 1.; }
 // single tap, for fog and particles
 float sunShadowFast(vec3 P){ for (int c = 1; c < 4; c++){ vec3 q = (uShadowVP[c]*vec4(P, 1.)).xyz; if (all(greaterThan(q.xy, vec2(.01))) && all(lessThan(q.xy, vec2(.99))) && q.z < 1.) return step(q.z-.0004, smRaw(q.xy, c)); } return 1.; }
+`;
+/** The full-screen sun mask in lighting.js: percentage-closer soft shadows, include after SHADOW_GLSL.
+ *  Every tap is compared with the plane of the surface it falls on, at the middle of the texel that answers: grazing light on a dune needs no thick bias and leaves no speckle.
+ *  No filter is ever narrower than a few pixels' worth of distance, and the outer rim of each cascade is handed to the next by blue noise: the four maps read as one. */
+export const SUN_GLSL = /* glsl */`
+float smPlane(vec3 q, vec2 slope, vec2 uv, int c){ ivec2 t = ivec2(clamp(uv, .0005, .9995)*uShadowInfo.y); vec2 e = (vec2(t)+.5)/uShadowInfo.y-q.xy; return texelFetch(tShadow, t+ivec2(c&1, c>>1)*int(uShadowInfo.y), 0).x-q.z-dot(slope, e)+.4*length(slope)*length(e); } // the last term forgives what bumps and curves add to a flat plane
+vec2 sunSoft(vec3 P, vec3 N, float z, vec2 n){ // N: normal of the surface, z: distance to the eye, n: noise. x: how much of the sun is seen, y: width of the soft edge in metres
+  float nl = saturate(dot(N, uSunDir)), phi = n.x*TAU;
+  for (int c = 0; c < 4; c++){
+    float d = 2.*uShadowSplit[c], texel = d/uShadowInfo.y, zr = d*4.+1000.; vec3 q = (uShadowVP[c]*vec4(P+N*texel*(1.1+1.9*(1.-nl))+uSunDir*texel*.6, 1.)).xyz; vec2 m = abs(q.xy*2.-1.); float edge = max(m.x, m.y); if (edge > (c < 3 ? .78+.19*n.y : .985) || q.z > 1.) continue;
+    vec2 slope = vec2(dot(N, vec3(uShadowVP[c][0][0], uShadowVP[c][1][0], uShadowVP[c][2][0])), dot(N, vec3(uShadowVP[c][0][1], uShadowVP[c][1][1], uShadowVP[c][2][1])))*(d*d/zr)/max(nl, .14);
+    float search = min(uShadowInfo.z*14./d, .03), zb = 0., nb = 0.; for (int i = 0; i < 8; i++){ float k = smPlane(q, slope, q.xy+vogel(i, 8, phi)*search, c); if (k < 0.){ zb -= k; nb++; } }
+    if (nb < .5) return vec2(1., 0.);
+    float pen = clamp(zb/nb*zr*uShadowInfo.z, max(texel*(1.5+1.2*(1.-nl)), .0035*z), .03*d), s = 0.; for (int i = 0; i < 16; i++) s += step(0., smPlane(q, slope, q.xy+vogel(i, 16, phi+1.3)*(pen/d), c));
+    s /= 16.; return vec2(c == 3 ? mix(1., s, smoothstep(.985, .85, edge)) : s, pen);
+  }
+  return vec2(1., 0.); }
 `;

@@ -7,7 +7,7 @@ import { Solids } from './solids.js';
 import { Story } from './story.js';
 
 // every file in src/realms is a realm; its file name is its id. `dream:<seed>` loads realms/dream.js with the seed
-const FILES = import.meta.glob('../realms/*.js'); export const REALMS = Object.fromEntries(Object.entries(FILES).map(([k, v]) => [k.split('/').pop().replace('.js', ''), v]));
+const FILES = import.meta.env.DEV || import.meta.env.VITE_LABS ? import.meta.glob('../realms/*.js') : import.meta.glob(['../realms/*.js', '!../realms/lab*.js']); export const REALMS = Object.fromEntries(Object.entries(FILES).map(([k, v]) => [k.split('/').pop().replace('.js', ''), v]));
 const _v = new THREE.Vector3(), STEP = .75;
 export class World {
   constructor(engine) { F.world = this; this.engine = engine; this.waves = []; this.listeners = {}; this.root = null; this.terrain = null; this.time = 0; this.timeScale = 1; this.solids = new Solids(); this.movers = []; this.story = new Story(this); this.lookOverride = null; }
@@ -34,12 +34,12 @@ export class World {
   /** is the segment from a to b blocked by land or solids? returns distance to the hit or Infinity */
   castTo(a, b) { _v.subVectors(b, a); const L = _v.length(); if (L < 1e-4) return Infinity; _v.multiplyScalar(1 / L); let best = this.solids.raycast(a.x, a.y, a.z, _v.x, _v.y, _v.z, L, false)?.distance ?? Infinity; const n = Math.min(24, Math.ceil(L / .5)); for (let i = 1; i <= n; i++) { const t = L * i / n; if (t > best) break; if (a.y + _v.y * t < (this.terrain ? this.terrain.heightAt(a.x + _v.x * t, a.z + _v.z * t) : -1e4)) { best = t; break; } } return best; }
   /** start a front of rebirth. speed m/s; max = radius it stops at (Infinity = the whole world) */
-  wave(pos, { max = 90, speed = 26, glow = 1 } = {}) { if (this.waves.length >= MAX_WAVES) this.waves.shift(); const w = { x: pos.x, y: pos.y, z: pos.z, r: .01, max, speed, glow }; this.waves.push(w); this.emit('wave', w); return w; }
+  wave(pos, { max = 90, speed = 26, glow = 1 } = {}) { if (this.waves.length >= MAX_WAVES) this.waves.splice(Math.max(0, this.waves.findIndex(q => q.max !== Infinity)), 1); const w = { x: pos.x, y: pos.y, z: pos.z, r: .01, max, speed, glow }; this.waves.push(w); this.emit('wave', w); return w; }
   /** life 0..1 at a point, CPU side (for spawning, audio) */
   lifeAt(x, z) { let l = G.uLifeBase.value; for (const w of this.waves) l = Math.max(l, Math.min(1, Math.max(0, (w.r - Math.hypot(x - w.x, z - w.z)) / (5 + Math.min(w.r, 400) * .07)))); return l; }
   applyLook(l) {
     const k = this.realm.look(l), g = G; g.uSunDir.value.fromArray(k.sunDir).normalize(); g.uSunColor.value.fromArray(k.sunColor); g.uAmbient.value.fromArray(k.ambient || [1, 1, 1]); g.uFogColor.value.fromArray(k.fogColor || [1, 1, 1]); g.uFog.value.fromArray(k.fog || [.0003, .01, 0, 1]); g.uFogSun.value.fromArray(k.fogSun || [1, 1, 1, .76]);
-    if (k.wind) { g.uWind.value.x = k.wind[0]; g.uWind.value.y = k.wind[1]; g.uWind.value.z = k.wind[2]; } if (k.ember) g.uEmber.value.fromArray(k.ember); const v = this.engine.passes.volumetric.u; v.uMist.value.fromArray(k.mist || [0, .1, 0, .5]); v.uShaft.value.fromArray(k.shaft || [1, 1, 1, 200]); this.engine.look = k; this.engine.grade = { ...GRADE_DEFAULT, ...(k.grade || {}) }; this.lookOverride?.(this.engine, k);
+    { const c = k.clear; if (c) { g.uClearA.value.set(c[0], c[1], c[2], c[6]); g.uClearB.value.set(c[3], c[4], c[5], 0); } else g.uClearA.value.w = 0; } if (k.wind) { g.uWind.value.x = k.wind[0]; g.uWind.value.y = k.wind[1]; g.uWind.value.z = k.wind[2]; } if (k.ember) g.uEmber.value.fromArray(k.ember); const v = this.engine.passes.volumetric.u; v.uMist.value.fromArray(k.mist || [0, .1, 0, .5]); v.uShaft.value.fromArray(k.shaft || [1, 1, 1, 200]); this.engine.look = k; this.engine.grade = { ...GRADE_DEFAULT, ...(k.grade || {}) }; this.lookOverride?.(this.engine, k);
   }
   update(dt) {
     this.time += dt; if (!this.realm) return; this.story.update(dt); const front = this.waves.reduce((m, w) => Math.max(m, w.r < w.max ? w.glow : 0), 0); let i = 0; for (const w of this.waves) { if (w.r < w.max) { w.r = Math.min(w.max, w.r + w.speed * dt); if (w.r >= w.max) this.emit('waveEnd', w); } G.uWaves.value[i++].set(w.x, w.y, w.z, w.r); } G.uWaveGlow.value += (front - G.uWaveGlow.value) * Math.min(1, dt * 2.5);

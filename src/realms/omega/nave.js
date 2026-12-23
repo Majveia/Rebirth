@@ -15,7 +15,8 @@ const NAVE_VS = /* glsl */`
   float come = smoothstep(iA.w-330.-90.*h1, iA.w-95.-60.*h3, uRide.x), go = smoothstep(iA.w+45.+40.*h2, iA.w+330.+90.*h1, uRide.x); float whole = max(come*(1.-go), uRide.y); whole = whole*whole*(3.-2.*whole); float loose = 1.-whole;
   vec3 T = R*iD.z+U*iD.w+F*iE.w; T = normalize(T); vec3 X = normalize(cross(T, F)), Z = cross(X, T); vec3 l = vec3(position.x*iE.x, position.y*iE.y, position.z*iE.x);
   float t = uRide.z; vec3 ax = normalize(vec3(h1-.5, h2-.5, h3-.5)+.001); float an = loose*(1.4+4.*h3+t*(.05+.16*h1)); mat3 Q = rotAxis(ax, an);
-  vec3 c = iA.xyz+R*iD.x+U*iD.y+F*iE.z; float str = h1*2.-1.; vec3 away = R*(sign(iD.x)*(10.+26.*h2*h2)+6.*sin(t*.11+h3*TAU))+F*(60.*str*abs(str))+U*(12.*(h3-.35)+4.*sin(t*.23+h1*TAU)); // they hang in two slow streams on either side of the road vec3 pull = normalize(uHoleP-c)*(150.*go*go*(.4+h2)); c += away*loose+pull*(1.-uRide.y); float land = exp(-pow((whole-.93)/.05, 2.))*step(go, .5); vLock = vec2(whole, land);
+  vec3 c = iA.xyz+R*iD.x+U*iD.y+F*iE.z; float str = h1*2.-1.; vec3 away = R*(sign(iD.x)*(10.+26.*h2*h2)+6.*sin(t*.11+h3*TAU))+F*(60.*str*abs(str))+U*(12.*(h3-.35)+4.*sin(t*.23+h1*TAU)); // they hang in two slow streams on either side of the road
+  vec3 pull = normalize(uHoleP-c)*(150.*go*go*(.4+h2)); c += away*loose+pull*(1.-uRide.y); float land = exp(-pow((whole-.93)/.05, 2.))*step(go, .5); vLock = vec2(whole, land);
   P = c+Q*(X*l.x+T*l.y+Z*l.z); vec3 nl = normal; N = normalize(Q*(X*nl.x+T*nl.y+Z*nl.z)); PP = P; vC = vec4(uv, h1, iD.y);`;
 const ROT = 'mat3 rotAxis(vec3 a, float t){ float c = cos(t), s = sin(t), k = 1.-c; return mat3(k*a.x*a.x+c, k*a.x*a.y+s*a.z, k*a.x*a.z-s*a.y, k*a.x*a.y-s*a.z, k*a.y*a.y+c, k*a.y*a.z+s*a.x, k*a.x*a.z+s*a.y, k*a.y*a.z-s*a.x, k*a.z*a.z+c); }';
 export class Nave {
