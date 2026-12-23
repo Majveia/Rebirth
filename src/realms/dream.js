@@ -3,10 +3,9 @@
 import { rng } from '../kit/geo.js';
 import { meadow, MEADOWS } from './dream/meadow.js';
 import { dreamSky, AIR, airBlend } from './dream/sky.js';
+import { hash, nextDream } from '../world/dreams.js';
 const mix = (a, b, l) => a.map((x, i) => x + (b[i] - x) * l), of = a => a.slice();
-const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const NAMES = { meadow: ['Where the hills learned to breathe', 'The road of doors', 'What the grass was told', 'A field that waited for you'] };
-export const nextDream = id => 1 + hash('after ' + id) % 99999;
 export default seed => {
   const n = /^\d+$/.test(seed) ? +seed : hash(seed || 1) % 99999, R = rng(n * 7 + 3); for (let i = 0; i < 5; i++) R(); const M = MEADOWS[n % MEADOWS.length], D = meadow(R, M), S = M.sunc, st = [.42, .45, .50].map(x => x * (M.night ? .5 : 1));
   return {

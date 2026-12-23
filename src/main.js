@@ -3,6 +3,7 @@ import { Engine } from './core/engine.js';
 import { G, F } from './core/globals.js';
 import { World } from './world/world.js';
 import { Journey, save } from './world/journey.js';
+import { fromAddress } from './world/dreams.js';
 import { Input } from './input/input.js';
 import { Player } from './player/player.js';
 import { Pilgrim } from './player/pilgrim.js';
@@ -27,13 +28,14 @@ export function step(dt, render = true) {
   input.poll(dt); player.update(w, rig.yaw); world.update(w); pilgrim.update(w, player); director.update(dt); rig.update(dt); fx.update(w); audio.update(dt, engine.camera, player); ui.update(dt); input.endFrame(); if (render) engine.render();
 }
 async function boot() {
-  const s = save.load(), asked = q.get('realm'); await Promise.all([journey.enter(asked || (s.seen ? s.realm : 'nox')), pilgrim.ready]); if (test) return;
+  const s = save.load(), asked = q.get('realm') || fromAddress(); await Promise.all([journey.enter(asked || (s.seen ? s.realm : 'nox')), pilgrim.ready]); if (test) return;
   let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = Math.max(0, now - last); last = Math.max(last, now); /* after a long block the first frame carries a time from before it: never run backwards */ if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); engine.governor.open(); step(dt); engine.governor.close(); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
   if (q.has('skip')) { journey.open = true; addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
   const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock(); journey.open = true; if (!first) journey.greet();
   if (first) { await director.play('prologue'); save.data.seen = true; save.store(); } else await director.play('arrive');
 }
 const ready = boot(); ready.catch(e => { console.error(e); sorry('Something went dark while this universe was being built.', 'reload to try again'); });
+addEventListener('hashchange', () => { const id = fromAddress(); if (id && id !== world.realm?.id && journey.open) journey.travel(id); });
 // a phone may take the picture away to save memory: ask for it back instead of standing there black
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); window.RB.hold = true; sorry('The light went out.', 'touch to bring it back', () => location.reload()); });
 
