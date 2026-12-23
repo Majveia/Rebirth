@@ -33,7 +33,7 @@ const FX = {
   skim(o, t) { const L = this.score.ladder(76, 100); this.note(L, random() * L.length | 0, t, .24, 'crystal', rr(-.6, .6)); this.score.band.air(t, .05, { f: 3400, f1: 2400, q: .6, v: .22, a: .01, r: .18, strip: 'fx' }); },
   rail(o, t) { const B = this.score.band, L = this.score.ladder(62, 86); B.hit('bowed', L[0], t, .5, { strip: 'fx', dur: .7, r: .8 }); B.air(t, .08, { f: 2600, f1: 3800, q: 3, v: .5, a: .004, r: .3, strip: 'fx' }); this.note(L, 2, t, .4, 'chime'); this.note(L, 4, t + .05, .3, 'chime'); },
   vault(o, t) { FX.jump.call(this, o, t); this.score.band.hit('stepStone', undefined, t, .7, { strip: 'foot' }); }, updraft(o, t) { const B = this.score.band; B.air(t, 1.2, { f: 260, f1: 1500, q: .7, v: .5, a: .7, r: 1.1, strip: 'fx' }); B.pad('ooh', this.score.near(64), t, .8, { v: .26, a: .6, r: 1.4 }); },
-  empty(o, t) { const L = this.score.ladder(57, 74); this.note(L, 3, t, .3); this.note(L, 1, t + .16, .26); },
+  empty(o, t) { const L = this.score.ladder(57, 74); this.note(L, 3, t, .85); this.note(L, 1, t + .16, .75); },
   // ---- things
   ring(o, t) { const B = this.score.band, L = this.score.ladder(69, 98), to = this.spot(o.pos, { size: 30, life: 6 }); B.hit('bowed', L[0] - 12, t, .5, { to }); B.air(t, .3, { f: 700, f1: 3000, v: .5, a: .12, r: .6, x: -.6, x1: .6 }); for (let j = 0; j < 5; j++) this.note(L, j, t + j * .045, .3, 'crystal'); }, shard(o, t) { this.score.band.hit('shards', undefined, t, o.gain ?? .8, { to: this.spot(o.pos, { size: 12, life: 4 }), rate: o.pitch || 1 }); },
   gold(o, t) { const L = this.score.ladder(57, 93); for (let j = 0; j < min(12, L.length); j++) this.note(L, j, t + j * .05, .3 + .02 * j, 'harp'); this.note(L, L.length - 1, t + .62, .4, 'crystal'); }, dive(o, t) { const B = this.score.band; B.air(t, 1.6, { f: 3000, f1: 160, v: .7, a: .2, r: 1.2 }); B.hit('boom', 26, t, .4); },
@@ -46,6 +46,7 @@ export class Foley {
   play(name, o = {}) { const S = this.score, now = this.c.currentTime; if (!FX[name] || !S.stage || S.fresh && name !== 'wave' || now - (this.last[name] ?? -9) < .03) return; this.last[name] = now; FX[name].call(this, o, now + .006); }
   /** a place in the world: the air between dulls it, the head hears where it is */
   spot(pos, { size = 10, strip = 'far', life = 4 } = {}) {
+    life *= 2.6; // the place stays until nothing rings in it any more: taken away earlier, it clicks
     const c = this.c, out = this.score.stage.strip(strip); if (!pos || !this.ear) return out; const d = hypot(pos.x - this.ear.x, pos.y - this.ear.y, pos.z - this.ear.z), g = gain(c), f = lp(c, clamp(19000 * exp(-d / 420), 700, 19000)), p = c.createPanner(), deep = !this.desk.low && this.far3d < 5; p.panningModel = deep ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = size; p.rolloffFactor = .8; this.put(p, pos.x, pos.y, pos.z); chain(g, f, p, out); if (deep) this.far3d++; this.desk.after(life, () => { p.disconnect(); if (deep) this.far3d--; }); return g;
   }
   put(p, x, y, z, soft) { if (p.positionX) { const t = this.c.currentTime; if (soft) { p.positionX.setTargetAtTime(x, t, .05); p.positionY.setTargetAtTime(y, t, .05); p.positionZ.setTargetAtTime(z, t, .05); } else { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } } else p.setPosition(x, y, z); }

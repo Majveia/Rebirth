@@ -23,7 +23,7 @@ export const MIX = {
   crystal: { g: -16.6, send: .8 }, chime: { g: -17.3, send: .7 }, tine: { g: -16.1, send: .5 }, marimba: { g: -10.7, send: .35 }, piano: { g: -8.6, send: .32 }, harp: { g: -13.3, send: .45 }, oud: { g: -7.8, send: .3 }, spic: { g: -7.5, send: .28 }, bowed: { g: -14.2, send: .7 }, bell: { g: -8.8, send: .6 }, bowl: { g: -11.4, send: .6 },
   sub: { g: -19.3, send: 0 }, drum: { g: -0.2, send: .30 }, boom: { g: -4, send: .16 }, perc: { g: -2.7, send: .3 }, kick: { g: -7.9, send: .015 }, reese: { g: -2.4, send: .02 }, acid: { g: -15.8, send: .16, bus: 'pump' }, saws: { g: -9.2, send: .4, bus: 'pump' }, hats: { g: -3.8, send: .06 }, clap: { g: -2.4, send: .4 },
   air: { g: -12, send: .5 }, thread: { g: -19.2, send: .25 }, thunder: { g: -5.7, send: .3 }, shards: { g: -5.3, send: .5 },
-  fx: { g: -10, send: .28, bus: 'sfx' }, foot: { g: -12, send: .16, bus: 'sfx' }, wind: { g: -12, send: .06, bus: 'sfx' }, bed: { g: -12, send: .08, bus: 'sfx' }, sing: { g: -16, send: .5, bus: 'sfx' }, call: { g: -9, send: .7, bus: 'sfx' }, far: { g: -7, send: .8, bus: 'sfx' },
+  fx: { g: -10, send: .28, bus: 'sfx' }, foot: { g: -8, send: .16, bus: 'sfx' }, wind: { g: -12, send: .06, bus: 'sfx' }, bed: { g: -12, send: .08, bus: 'sfx' }, sing: { g: -16, send: .5, bus: 'sfx' }, call: { g: -9, send: .7, bus: 'sfx' }, far: { g: -10, send: .8, bus: 'sfx' },
 };
 
 /** strips (one per instrument) → music → tone → dip → duck → out ; effects go around the tone; the hall is shared */
@@ -50,9 +50,9 @@ export class Stage {
 
 /** the plain limiter: a compressor whose hidden make-up gain is measured and taken back, then a curve that cannot pass -1.4 dBFS */
 async function plainMaster(c) {
-  const set = x => { const n = x.createDynamicsCompressor(); n.threshold.value = -11; n.knee.value = 8; n.ratio.value = 9; n.attack.value = .003; n.release.value = .22; return n; }; let k = .6;
+  const set = x => { const n = x.createDynamicsCompressor(); n.threshold.value = -3.2; n.knee.value = 5; n.ratio.value = 16; n.attack.value = .002; n.release.value = .2; return n; }; let k = .6;
   try { const o = new OAC(1, c.sampleRate / 4, c.sampleRate), s = o.createOscillator(), g = gain(o, .004); s.frequency.value = 500; chain(s, g, set(o), o.destination); s.start(); const d = (await o.startRendering()).getChannelData(0); let p = 0; for (let i = d.length >> 1; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); if (p > 1e-5) k = .004 / p; } catch { /* keep the estimate */ }
-  const T = .62, C = .85; return [hp(c, 22), set(c), gain(c, k), curve(c, x => { const a = Math.abs(x); return a < T ? x : Math.sign(x) * (T + (C - T) * Math.tanh((a - T) / (C - T))); })];
+  const T = .64, C = .87; return [hp(c, 22), set(c), gain(c, k), curve(c, x => { const a = Math.abs(x); return a < T ? x : Math.sign(x) * (T + (C - T) * Math.tanh((a - T) / (C - T))); })];
 }
 export class Desk {
   constructor(ctx, low, shelf) { this.ctx = ctx; this.low = low; this.shelf = shelf || new Shelf(ctx.sampleRate, low); this.rooms = new Set(); this.cap = low ? 44 : 96; this.todo = []; this.halls = {}; this.spoken = false; this.waves = new Proxy({}, { get: (o, k) => o[k] ||= wave(ctx, k) }); }
