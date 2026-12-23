@@ -39,7 +39,8 @@ export class Engine {
     initNoise(r); G.tHeight.value = G.tTerrainSun.value = this.white = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); this.white.needsUpdate = true;
     this.passes = { env: new EnvPass(this), shadows: new ShadowPass(this, this.quality.shadow), mirror: new MirrorPass(this), gi: new GIPass(this), ao: new AOPass(this), reflections: new ReflectionPass(this), pathtrace: new PathTracePass(this), lighting: new LightingPass(this), background: new BackgroundPass(this), clouds: new CloudPass(this), volumetric: new VolumetricPass(this), water: new WaterPass(this), taa: new TAAPass(this), lens: new LensPass(this), post: new PostPass(this) };
     this.passes.post.u.uP3.value = this.p3 ? 1 : 0; this.lin = new Pass('lin-depth', { uniforms: { tD: { value: null } }, frag: 'uniform sampler2D tD; void main(){ float d = texelFetch(tD, ivec2(gl_FragCoord.xy), 0).x; float n = uProjInfo.z, f = uProjInfo.w; o = vec4(d >= 1. ? 1e5 : n*f/(f-d*(f-n))); }' });
-    this.rays = new RayScene(this); this.governor = new Governor(this); this.hooks = { pre: [], post: [] }; this.still = 0; this.stats = {};
+    this.rays = new RayScene(this); this.governor = new Governor(this); this.hooks = { pre: [], deep: [], post: [] }; // deep: things in space that bend the picture behind them (low-res, before the air, the sparks and TSR)
+    this.still = 0; this.stats = {};
   }
   setTier(id, apply = true) { this.quality = F.quality = { ...(TIERS[id] || TIERS.high) }; this.scale = this.quality.scale; if (apply && this.W) { this.passes.shadows.setSize(this.quality.shadow); this.passes.mirror.scale = this.quality.mirror; this.resize(this.cssW, this.cssH, this.dpr); } }
   setScale(s) { this.scale = s; this.resizeInternal(); }
@@ -78,7 +79,7 @@ export class Engine {
     S('shadows', () => p.shadows.render()); S('env', () => p.env.render()); S('gi', () => p.gi.render(t)); S('mirror', () => p.mirror.render());
     S('gbuffer', () => { r.setRenderTarget(t.gbuf); r.setClearColor(0, 0); r.clear(true, true, false); r.render(this.scene, this.camera); this.lin.material.uniforms.tD.value = t.depth; this.lin.render(r, t.lin); G.tDepth.value = t.lin.texture; });
     t.prevColor = p.taa.b; if (!S('pathtrace', () => p.pathtrace.render(t))) { S('ao', () => p.ao.render(t)); S('reflections', () => p.reflections.render(t)); S('lighting', () => p.lighting.render(t)); }
-    S('sky', () => p.background.render(t)); S('clouds', () => p.clouds.render(t)); S('water', () => p.water.render(t)); S('volumetric', () => p.volumetric.render(t)); S('fx', () => { r.setRenderTarget(t.hdrd); r.render(this.fx, this.camera); });
+    S('sky', () => p.background.render(t)); S('clouds', () => p.clouds.render(t)); S('water', () => p.water.render(t)); if (this.hooks.deep.length) S('deep', () => { for (const h of this.hooks.deep) h(this, t); }); S('volumetric', () => p.volumetric.render(t)); S('fx', () => { r.setRenderTarget(t.hdrd); r.render(this.fx, this.camera); });
     let out = S('taa', () => p.taa.render(t)); out = S('lens', () => p.lens.render(out, t)); for (const h of this.hooks.post) out = h(this, out) || out; S('post', () => p.post.render(out, this.outTarget || null)); endFrameMatrices(this.scene); F.frame++; if (this.prof) this.prof.frames = (this.prof.frames || 0) + 1;
   }
   /** compile every shader that is reachable now, off the main thread where the driver allows it */

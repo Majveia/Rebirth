@@ -55,7 +55,7 @@ export class PostPass {
         float dt = min(uDt, .05), e = t-p.x; e = sign(e)*max(abs(e)-.12, 0.); float w = e < 0. ? 2.2 : 1.2, v = p.y+(w*w*e-2.*w*p.y)*dt, x = p.x+v*dt; o = vec4(x, v, exp2(x), m); }` });
     // anamorphic streak: three widening passes. ghosts and the sun's nine-blade star. Only light that would hurt gets here
     this.streak = new Pass('streak', { uniforms: u, frag: /* glsl */`uniform sampler2D tSrc; uniform vec4 uStep; ${EXPO}
-      void main(){ vec3 s = vec3(0); float E = expo(); for (int i=-3;i<=3;i++){ vec3 c = textureLod(tSrc, vUV+vec2(float(i)*uStep.x, 0.), 0.).rgb; if (uStep.y > .5) c *= smoothstep(5., 24., max3(c)*E); s += c*pow(uStep.z, abs(float(i))); } o = vec4(s*uStep.w, 1.); }` });
+      void main(){ vec3 s = vec3(0); float E = expo(); for (int i=-3;i<=3;i++){ vec3 c = textureLod(tSrc, vUV+vec2(float(i)*uStep.x, 0.), 0.).rgb; if (uStep.y > .5) c *= smoothstep(5., 24., max3(c)*E); s += c*pow(uStep.z, abs(float(i)))*(1.-sq(float(i)/3.6)); } /* it must end in nothing: a streak with an edge is a box */ o = vec4(s*uStep.w, 1.); }` });
     this.flare = new Pass('flare', { uniforms: u, frag: /* glsl */`uniform sampler2D tStreak, tGhost, tSrc; uniform vec4 uFlareK, uSun; ${EXPO}
       void main(){ float E = expo(); vec3 c = textureLod(tStreak, vUV, 0.).rgb; c = mix(vec3(lum(c))*vec3(.25,.55,1.6), c, .45)*uFlareK.x*.10; vec2 p = vUV-.5; const vec4 S[4] = vec4[4](vec4(-.42,.9,.55,.22), vec4(.62,.3,.8,.55), vec4(-1.35,.95,.45,.7), vec4(1.75,.35,.55,1.));
         if (uFlareK.y > 0.) for (int i=0;i<4;i++){ vec2 q = -p*S[i].x; vec3 g; for (int k=0;k<3;k++) g[k] = textureLod(tGhost, .5+q*(1.+float(k-1)*.018), 0.)[k]; g *= smoothstep(4., 18., max3(g)*E)*smoothstep(.62, .15, length(q)); c += g*S[i].yzw*uFlareK.y*.012; }
@@ -108,7 +108,7 @@ export class PostPass {
     // flares read the pyramid before it is folded back up
     const k = u.uFlareK.value, sun = this.sun(), on = k.x > 0 || k.y > 0 || (k.z > 0 && sun); u.uBloomK.value.z = on ? 1 : 0;
     if (on) {
-      if (k.x > 0) { let a = M[1]; for (let i = 0; i < 3; i++) { u.tSrc.value = a.texture; u.uStep.value.set(4 ** i / this.s0.width, i ? 0 : 1, [.96, .9, .74][i], [.2, .24, .33][i]); const d = i & 1 ? this.s1 : this.s0; this.streak.render(r, d); a = d; } u.tStreak.value = a.texture; } else u.tStreak.value = this.engine.white;
+      if (k.x > 0) { let a = M[1]; for (let i = 0; i < 3; i++) { u.tSrc.value = a.texture; u.uStep.value.set(4 ** i / this.s0.width, i ? 0 : 1, [.96, .9, .74][i], [.24, .29, .40][i]); const d = i & 1 ? this.s1 : this.s0; this.streak.render(r, d); a = d; } u.tStreak.value = a.texture; } else u.tStreak.value = this.engine.white;
       u.tGhost.value = M[Math.min(3, M.length - 1)].texture; u.tSrc.value = M[0].texture; this.flare.render(r, this.fl); u.tFlare.value = this.fl.texture;
     }
     // octave weights: flat up to .3 % of the picture height, then each octave hands `falloff` of its light to the next
