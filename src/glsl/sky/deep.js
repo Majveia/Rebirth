@@ -26,8 +26,8 @@ vec3 skGalaxy(vec3 q, SkPix k, vec3 warm, vec2 wake, float detail){
   c *= wake.x*skThrough;
   if (wake.y < .002) return c;
   // kintsugi: when the sky wakes, a hairline of gold runs along the rims of the lanes ahead of the light
-  float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.24))*smoothstep(.013, .13, S);   // width follows the slope of the dust: razor where it is steep
-  return c + (vec3(1.,.55,.16)*line*1.5 + vec3(1.,.62,.30)*1.5*max(S-.008, 0.)*exp(-tau*vec3(.80,1.,1.28))*(1.4+1.6*grain))*wake.y; }
+  float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.30))*smoothstep(.010, .11, S);   // width follows the slope of the dust: razor where it is steep
+  return c + (vec3(1.,.55,.16)*line*1.5 + vec3(1.,.62,.30)*2.0*max(S-.003, 0.)*exp(-tau*vec3(.80,1.,1.28))*(1.4+1.6*grain))*wake.y; }
 /** milky-way band. axis = galaxy pole, core = colour of the old stars */
 vec3 galaxy(vec3 rd, vec3 axis, vec3 core, float detail){ vec3 q = rd*skFrame(axis); return skGalaxy(q, skPix(q), core, vec2(1., 0.), detail); }
 
@@ -36,4 +36,9 @@ vec3 deepField(vec3 rd, SkPix k, float dens){ const float N = 30.; vec3 F = skFa
   vec3 c = skDir((g+.3+.4*h.xy)/N, F.z), v = rd-c; mat3 B = basis(c); vec2 p = vec2(dot(v, B[0]), dot(v, B[1])); p = rot2(j.x*PI)*p; float R = mix(.0011, .0075, pow(j.y, 5.)), tilt = mix(.16, .95, j.z); p.y /= tilt; float r = length(p)/R, w = k.px/R; if (r > 7.) return vec3(0);
   float a = atan(p.y, p.x), arm = .62+.5*cos(2.*(a-log(r+.15)*2.6)+j.x*9.)*smoothstep(.4, 1.2, r)*smoothstep(.7, .1, w); float I = exp(-r*1.5)*arm+1.6*exp(-r*r*9.); I *= smoothstep(7., 4., r)/(1.+w*w*1.4);
   return mix(vec3(1.,.70,.44), mix(vec3(.50,.70,1.), vec3(1.,.62,.45), step(.7, h.x)), smoothstep(.15, 1.3, r))*I*mix(.10, .34, h.y); }
+/** the web of all galaxies, for realms whose skyPaint is WEB_PAINT. wake from skWake: a third of it glows before the light has passed */
+vec3 web(vec3 rd, vec2 wake, float detail){ vec4 f; float hue = .5+.5*sin(dot(rd, vec3(3.7,-2.7,1.8))+.8), g = .32+.68*wake.x; vec3 thin = mix(vec3(.08,.24,1.), vec3(.46,.12,1.), hue);
+  if (detail < .5){ f = textureLod(tSkyLow, rd, 2.); f *= f*${FIELD_MAX}; return (f.w*thin*1.5+f.z*vec3(1.,.50,.24)+f.x*vec3(.5,.43,.37))*g; }
+  SkPix k = skPix(rd); f = skFields(rd, k.px); float dens = 1.6+90.*f.w; vec3 c = f.w*1.5*mix(thin, vec3(.62,.70,1.), smoothstep(.010, .10, f.w)) + f.z*vec3(1.,.50,.24) + f.x*vec3(.5,.43,.37);
+  c += deepField(rd, k, dens); vec3 r = rd.yzx*vec3(1,-1,1); SkPix j = k; j.jx = k.jx.yzx*vec3(1,-1,1); j.jy = k.jy.yzx*vec3(1,-1,1); c += deepField(r, j, dens)*.8; return c*g + (vec3(1.,.66,.30)*f.w*4.+vec3(1.,.45,.12)*f.z*6.)*wake.y; }
 `;

@@ -60,6 +60,14 @@ vec4 skyPaint(vec3 q){
   { vec3 c = lonlat(-1.52, -.27); ha += .040*exp(-sq((distance(q+.014*w0, c)-.17)/.012))*exp2(2.6*cl+1.6*cf)*smoothstep(-.4, .7, (b+.27)/.17); }   // the shell of an old explosion, almost gone
   return vec4(S, tau, ha*exp(-tau*.10), bl*exp(-tau*.10)); }`;
 
+// The last sky (Omega): no galaxy of our own any more, only the light of all the others, strung along the web that holds them.
+export const WEB_PAINT = /* glsl */`
+vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.7+2.); W += .034*vn3(W*8.9+5.); W += .014*vn3(W*21.+1.);
+  // walls between great voids: where the two nearest of a scattered crowd of centres are equally far away. Three equally far: a knot
+  vec3 p = W*3.9, g = floor(p); float a = 9., b = 9., c = 9.; for (int z=-1;z<=1;z++) for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec3 i = g+vec3(x,y,z); float d = distance(p, i+.5+.48*h3(ivec3(i)+31)); if (d < a){ c = b; b = a; a = d; } else if (d < b){ c = b; b = d; } else if (d < c) c = d; }
+  float gas = fil(W*7.+4., 7), fine = gn(q*41.)*.6+gn(q*89.)*.4, big = smoothstep(-.55, .75, w0.z+.6*gn(q*3.1+8.)), wall = b-a, thread = exp(-wall/.032)*exp2(2.1*gas+1.3*fine), veil = exp(-wall/.17)*exp2(1.8*gas), node = exp(-(c-a)/.062)*exp2(1.9*gas+1.1*fine);
+  return vec4(.0010+.012*thread*big+.050*node, 0., .012*node+.0022*thread*big*big, .0040*veil*big+.017*thread*(.10+big)+.030*node); }`;
+
 // Stars. Three times as many with every fainter magnitude, in one unbroken law over the three layers, and as many as there is light left after the dust.
 export const CATALOGUE = /* glsl */`
 void main(){ ivec2 px = ivec2(gl_FragCoord.xy); bool A = px.y < ${STAR_GRID.A}, B = !A && px.y < ${STAR_GRID.A + STAR_GRID.B}; float N = A ? SK_A : B ? SK_B : SK_C, row = A ? 0. : B ? SK_A : SK_A+SK_B; if (float(px.x) >= 6.*N){ o = vec4(0); return; }
@@ -68,7 +76,7 @@ void main(){ ivec2 px = ivec2(gl_FragCoord.xy); bool A = px.y < ${STAR_GRID.A}, 
   float crowd = .36*exp2(gn(d*2.1+4.)*2.2+gn(d*5.3)*2.+gn(d*13.)*1.4)*(.06+.94*exp(-m.y*.8)) + 6.5*pow(m.x*exp(-m.y), .75);
   for (int j=0;j<36;j++){ vec3 q = normalize(h3(ivec3(j, 17, 3))), z = h3(ivec3(j, 5, 77))*.5+.5; float r = distance(q, d)/mix(.012, .05, z.x*z.x); crowd += mix(6., 26., z.y)*exp(-r*r); } // open clusters
   for (int j=0;j<11;j++) crowd += 12.*exp(-sq(distance(d, lonlat(PLACED[j].x, PLACED[j].y))/(PLACED[j].z*.45)));
-  float lo = A ? 14. : B ? 2.2 : .012, hi = A ? 700. : B ? 14. : 2.2, p = A ? .055*clamp(crowd, .7, 1.7) : (B ? .024 : .40)*crowd, al = 1.2;
+  float lo = A ? 14. : B ? 2.2 : .012, hi = A ? 700. : B ? 14. : 2.2, p = A ? .055*clamp(crowd, .7, 1.7) : (B ? .018 : .40)*crowd, al = 1.2;
   if (h.z > p){ o = vec4(0); return; }
   float F = lo*pow(mix(pow(lo/hi, al), 1., g.y), -1./al)*pow(max(p, 1.), 1./al), t = (g.x < .06 ? .08+g.x*2. : g.x < .28 ? .22+(g.x-.06)*.7 : g.x < .80 ? .40+(g.x-.28)*.34 : .60+(g.x-.80)*1.3)*(1.-.40*(1.-exp(-m.y*.7))); o = vec4(q, clamp((log2(F)+8.)/18., 1./255., 1.), t); }`;
 
