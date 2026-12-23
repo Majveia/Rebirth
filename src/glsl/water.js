@@ -22,6 +22,8 @@ export const WAVES_GLSL = /* glsl */`
 float thin(float x, float w, float aa){ float k = max(w, aa*.8); return exp(-sq(x/k))*w/k; }
 // slope of a ring that has travelled: sharp in front, finer and finer behind. x = metres ahead of the front; y = how strongly it curves, without the beat
 vec2 ring(float x, float size, float foot){ float s = x/size; if (s > 1.4 || s < -9.) return vec2(0); float f = (3.-s*.42)/size; return vec2(cos(s*(3.-s*.21)), f)*(s > 0. ? exp(-s*s*5.) : exp(s*.5))*exp(-sq(foot*f*.42)); }
+// a pixel is not round: near the horizon it reaches many times farther along the view than across it. wLook = direction of the view on the sheet, metres per pixel along it and across it (0: a round one of aa metres). e = which way a line is thin
+vec4 wLook = vec4(0); float wide(vec2 e, float aa){ if (wLook.z <= 0.) return aa; float c = sq(dot(e, wLook.xy)); return sqrt(c*sq(wLook.z)+(1.-c)*sq(wLook.w)); }
 uniform vec4 uTrail[10]; uniform int uTrailN;    // the Pilgrim's path over the water: x, z, seconds ago, strength (below zero he runs and does not surf: foam, but no wake)
 float wEdge, wTrough, wChurn;                    // what rings() finds besides slope: light on an edge, the dark right behind it, foam
 float shade(float x, float w, float aa){ w = max(w, aa*2.); return exp(-sq((x+w*1.4)/w)); }
@@ -29,16 +31,16 @@ uniform vec4 uShore[4]; uniform vec2 uShoreK[4]; // the nearest waterlines, as e
 // a V that opens behind the heel: two clean arms with one lit edge and a dark trough behind it, and between them slow cross waves that travel along with him, so what they mirror stands still
 void wake(vec3 P, float foot, float aa, inout vec4 r){ if (distance(P.xz, uTrail[0].xy) > 70.) return; float best = 1e9, lag = 0., k = 0., arc = 0., sum = 0., inv = 0.; vec2 n = vec2(0), dir = vec2(0, 1);
   for (int i=1;i<uTrailN;i++){ vec4 A = uTrail[i-1], B = uTrail[i]; vec2 ab = B.xy-A.xy, ap = P.xz-A.xy; float L = length(ab); if (L < .02) continue; float u = saturate(dot(ap, ab)/(L*L)); vec2 q = ap-ab*u; float d = dot(q, q); if (d < best){ best = d; n = q; lag = mix(A.z, B.z, u); k = mix(A.w, B.w, u); arc = sum+L*u; dir = ab/L; inv = (B.z-A.z)/L; } sum += L; }
-  float run = abs(k); k = max(k, 0.); if (run < .01) return; aa *= 1.2; float d = sqrt(best); wChurn += run*smoothstep(.16+.9*lag, .03+.2*lag, d)*exp(-lag*3.2); if (k < .01) return; float x = d-.2-6.5*lag, live = k*k*exp(-lag*3.); vec2 e = normalize(n/max(d, 1e-3)-6.5*inv*dir), a = ring(x, .30, foot)*.13*k; r.xyw += vec3(e*a.x, a.y); wEdge += (thin(x, .020, aa)*1.7+thin(x+.46, .011, aa)*.6)*live; wTrough += (shade(x, .07, aa)+.5*shade(x+.46, .05, aa))*live;
+  float run = abs(k); k = max(k, 0.); if (run < .01) return; float d = sqrt(best); wChurn += run*exp(-sq(d/(.09+.42*lag))-lag*(k > 0. ? 9. : 5.)); if (k < .01) return; float x = d-.2-6.5*lag, live = k*k*exp(-lag*3.); vec2 e = normalize(n/max(d, 1e-3)-6.5*inv*dir), a = ring(x, .30, foot)*.13*k; r.xyw += vec3(e*a.x, a.y); aa = wide(e, aa)*1.7; wEdge += (thin(x, .020, aa)*1.7+thin(x+.46, .011, aa)*.6)*live; wTrough += (shade(x, .07, aa)+.5*shade(x+.46, .05, aa))*live;
   float w = smoothstep(.1, 1.1, -x)*k*exp(-lag*2.)*exp(-sq(foot*1.7)), c = TAU*arc/1.9+.8*sin(uTime*2.1-arc*.7); r.xyw += vec3(dir*cos(c)*.026*w, .086*w); }
 // rings a hand wide that run out from whatever stands in the water, half a metre per second, a few at a time
 void shores(vec3 P, float foot, inout vec4 r){ for (int i=0;i<4;i++){ vec4 S = uShore[i]; vec2 K = uShoreK[i]; if (K.y <= 0.) return; float il = length(S.zw); vec2 D = P.xz-S.xy, X = S.zw/il, Z = vec2(-X.y, X.x), p = vec2(dot(D, X)*il, dot(D, Z)*K.x); float ro = max(length(p), 1e-3); vec2 g = (X*p.x*il+Z*p.y*K.x)/ro; float gl = length(g), x = (ro-1.)/gl; if (x < -1. || x > 8.) continue;
   float f = x-.5*uTime, beat = .5+.5*sin(f*1.55+dot(P.xz, vec2(.21, .33))), A = .03*K.y*beat*beat*smoothstep(-1., .1, x)*exp(-max(x, 0.)*.4)*exp(-sq(foot*7.)); r.xyw += vec3(g/gl*cos(f*17.)*A, A*17.); } }
 // xy = slope, z = light on the lines, w = curvature
-vec4 rings(vec3 P, float foot, float aa){ vec4 r = vec4(0); wEdge = wTrough = wChurn = 0.;
-  if (uCall.w >= 0.){ vec2 q = P.xz-uCall.xz; float L = max(length(q), .05), x = L-uCall.w*34., k = exp(-uCall.w*.75); vec2 a = ring(x, .42, foot)*.16*k; r.xyw += vec3(q/L*a.x, a.y); r.z += (thin(x, .035, aa)*7. + thin(x+1.1, .018, aa)*3. + thin(x+2., .012, aa)*1.6 + exp(-abs(x)*1.7)*.05)*k; wTrough += shade(x, .10, aa)*k; }
-  if (uWaveGlow > .002){ float e = waveEdge(P); for (int i=0;i<8;i++){ vec4 w = uWaves[i]; if (w.w > 0.){ vec2 q = P.xz-w.xz; float L = max(length(q), .05), x = L+e-w.w, s = 1.+min(w.w, 500.)*.004; vec2 a = ring(x, 1.1*s, foot)*.26*uWaveGlow; r.xyw += vec3(q/L*a.x, a.y); r.z += (thin(x, .07*s, aa)*9. + thin(x+2.3*s, .03, aa)*3. + thin(x+4.1*s, .02, aa)*1.4 + (x < 0. ? exp(x/(5.*s)) : exp(-x*1.4))*.14)*uWaveGlow; wTrough += .7*shade(x, .2*s, aa)*uWaveGlow; } } }
-  if (uTrailN > 0) wake(P, foot, aa, r); if (foot < .3 && uShoreK[0].y > 0.) shores(P, foot, r); return r; }
+vec4 rings(vec3 P, float foot, float aa0){ vec4 r = vec4(0); wEdge = wTrough = wChurn = 0.;
+  if (uCall.w >= 0.){ vec2 q = P.xz-uCall.xz; float L = max(length(q), .05), x = L-uCall.w*34., k = exp(-uCall.w*.75); vec2 a = ring(x, .42, foot)*.16*k; r.xyw += vec3(q/L*a.x, a.y); float aa = wide(q/L, aa0); r.z += (thin(x, .035, aa)*7. + thin(x+1.1, .018, aa)*3. + thin(x+2., .012, aa)*1.6 + exp(-abs(x)*1.7)*.05)*k; wTrough += shade(x, .10, aa)*k; }
+  if (uWaveGlow > .002){ float e = waveEdge(P); for (int i=0;i<8;i++){ vec4 w = uWaves[i]; if (w.w > 0.){ vec2 q = P.xz-w.xz; float L = max(length(q), .05), x = L+e-w.w, s = 1.+min(w.w, 500.)*.004; vec2 a = ring(x, 1.1*s, foot)*.26*uWaveGlow; r.xyw += vec3(q/L*a.x, a.y); float aa = wide(q/L, aa0); r.z += (thin(x, .07*s, aa)*9. + thin(x+2.3*s, .03, aa)*3. + thin(x+4.1*s, .02, aa)*1.4 + (x < 0. ? exp(x/(5.*s)) : exp(-x*1.4))*.14)*uWaveGlow; wTrough += .7*shade(x, .2*s, aa)*uWaveGlow; } } }
+  if (uTrailN > 0) wake(P, foot, aa0, r); if (foot < .3 && uShoreK[0].y > 0.) shores(P, foot, r); return r; }
 vec3 lensRing(vec4 r, float T){ return vec3(r.xy, r.w)/(1.+4.5*r.w*T); } // like lens()
 vec2 bendRing(vec4 r, float T){ return lensRing(r, T).xy; }
 `;
@@ -171,7 +173,7 @@ vec4 strip(vec2 q, float s, vec2 up, float j){ float w = smoothstep(.45, 1.3, s)
 vec2 scr(vec3 d){ vec4 c = uVPJ*vec4(d, 0.); return c.xy/max(c.w, 1e-4)*.5+.5; }
 
 // gold in a footprint: hairline seams that light where a foot has been, and close again from the outside in
-float seams(vec2 p, float e, float aa){ vec2 w = gnoised(p*1.7).yz*.11; float sc = 5.6; vec2 v = voroEdge((p+w)*sc), v2 = voroEdge((p-w*.7)*sc*2.6+9.); float d = v.x/sc, d2 = v2.x/(sc*2.6); float a = smoothstep(.10+.42*v.y, .28+.55*v.y, e), b = smoothstep(.5+.3*v2.y, .8+.2*v2.y, e); return thin(d, .0055*(.4+e), aa)*a + thin(d2, .0035, aa)*b*.5; }
+float seams(vec2 p, float e, float aa){ vec2 w = gnoised(p*1.7).yz*.11; float sc = 5.6; vec2 v = voroEdge((p+w)*sc), v2 = voroEdge((p-w*.7)*sc*2.6+9.); float d = v.x/sc, d2 = v2.x/(sc*2.6); float a = smoothstep(.10+.42*v.y, .28+.55*v.y, e), b = smoothstep(.5+.3*v2.y, .8+.2*v2.y, e); return thin(d, .0026*(.4+e), aa)*a + thin(d2, .0014, aa)*b*.3; }
 
 // ---- under the glass the reflection is a place: below us the living sky, above us a round window with the old world in it, and mirror all around the window
 void beneath(vec2 uv, vec3 rd, float z, float fwd, float px){
@@ -195,13 +197,13 @@ void main(){
   float k0 = saturate(uOpen), iR = 2.2*(exp(k0*15.)-1.), iw = .3+.05*iR, ir = length(P.xz-uPlayer.xz), is = k0 > 0. ? ir-iR : 1e4, op = k0 > 0. ? smoothstep(iw*.5, -iw*.5, is)*mix(.45, 1., smoothstep(.1, 1., k0))*smoothstep(0., .09, gz) : 0., iG = exp(-iR/160.)*saturate(k0*40.);
 
   // one surface: swell, ripples and rings add up to one slope, and that slope bends everything that is mirrored
-  vec3 Pp = uPrevCam+rd*max(uPrevCam.y-uWaterY, 0.)/gz; float ran = length(Pp.xz-P.xz), blur = length(vec2(foot, min(3.5*ran, 4.))), lane = lanes(P.xz, foot); // ran: metres of water that pass under this pixel in a frame
+  vec3 Pp = uPrevCam+rd*max(uPrevCam.y-uWaterY, 0.)/gz; float ran = length(Pp.xz-P.xz), blur = length(vec2(foot, min(3.5*ran, 4.))), lane = lanes(P.xz, foot); wLook = vec4(vd, foot, t*px); // ran: metres of water that pass under this pixel in a frame
   vec4 sw = swell(tSwell, P.xz, foot, blur, T, lane); sw.xyw *= 1.-.7*op; vec3 hr = hair(P.xz, foot, lane)*(1.-.7*op); Rip rp = ripples(P.xz, aa); vec4 rg = rings(P, foot, aa); vec2 g0 = sw.xy; if (abs(is) < iw*4.) g0 += (P.xz-uPlayer.xz)/max(ir, 1e-3)*(-1.5*is/(iw*1.6)*exp(-sq(is/(iw*1.6))))*iG*.28/(1.+t*.05);
   vec3 la = lens(rp, T), lb = lensRing(rg, T); vec2 gs = slope(rp)+rg.xy, gb = la.xy+lb.xy, g = g0+gb; vec3 N = normalize(vec3(-g.x, 1., -g.y)), R = reflect(rd, N); R = normalize(vec3(R.x, abs(R.y)+1e-5, R.z));
   vec2 at = scr(vec3(R.x, -R.y, R.z)), up = normalize(vec2(uCamRight.y, uCamUp.y+1e-3));
   // slopes finer than the pixel lean every way at once: from here they are an upright smear that grows with distance. It grows too where the surface curves (a pixel then covers J pixels of the picture) and where a lens saturated.
   // A lane of ripple draws light out into strokes, the calm beside it leaves points and lines as they are
-  float J = abs(1.+2.*(sw.w+la.z)*T)+2.*lb.z*T-1., lost = min(length(gs-gb)*.2, .0035), s = min(sqrt(4.*(sw.z+hr.z+lost*lost)*sq(uGlass.w)/(px*px) + sq(.3*max(J, 0.))), .028*uRes.y)*(1.-.7*op)*mix(.35, 1.8, lane), j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+dot(uJitter*uRes.xy, vec2(3.7, 2.3)))-.5;
+  float J = abs(1.+2.*(sw.w+la.z)*T)+2.*lb.z*T-1., lost = min(length(gs-gb)*.2, .0035), s = min(sqrt(4.*(sw.z+hr.z+lost*lost)*sq(uGlass.w)/(px*px) + sq(.3*max(J, 0.))), .028*uRes.y)*(1.-.7*op)*mix(.35, 1.5, lane), j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+dot(uJitter*uRes.xy, vec2(3.7, 2.3)))-.5;
   vec3 sky = heaven(at, s, up, j, 1.15*smoothstep(.002, .03, gz)); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); w.y *= uDepths.y; sky += op*(max(raw(w)-row(tHeavenA, tHeavenB, pad(w), 4).rgb*1.3, vec3(0))*.6+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
   // strings and sparks store no distance, yet they are light: one look at the coarsest step says whether anything is there
   vec4 mv = vec4(0), m = mv; vec2 q = padM(uv); if (textureLod(tNear, q, 0.).x+dot(row(tSolidA, tSolidB, q, 4), vec4(1)) > 1e-5){ q = locate(P, rd, rp, rg, g0, t, T, uv, mv); m = strip(q, s*reach*.62, up, j); }
@@ -216,14 +218,15 @@ void main(){
   float nv = max(dot(N, -rd), .001), fr = .02+.98*pow5(1.-nv), F = mix(mix(fr, 1., uGain), 1.7, op), look = 1.-fr, away = -dot(gs, vd), dark = saturate(saturate(-rp.cv.x*.8)*.6+saturate(-rp.cv.y*6.)*.5+wTrough*.55);
   vec3 glow = memory(normalize(vec3(R.x, .20, R.z)), 2.4); vec3 c = refl*F*(1.-dark*(1.-op)) + uDeep; float dep = max(z-fz, 0.)/fz*t*gz; vec4 sc = textureLod(tScene, clamp(uv-N.xz*.04/(1.+fz*.05), .001, .999), 0.);
   if (z < 9e4 && sc.a > .5){ vec3 b = sc.rgb*exp(-dep*uAbsorb.rgb*uAbsorb.w*.05); c = c*(1.-.55*saturate(lum(b)*2.)*look)+b*uGlass.z*look; }
-  float line = crests(rp, aa), lift = saturate(away*9.)*saturate(dot(gs, gs)*4e3); c += glow*(line*(2.6+2.*saturate(away*40.))+lift*.55+wEdge*2.2+saturate(lean*60.)*.10*smoothstep(.02, .14, gz))*uGlass.y;
+  float line = crests(rp, aa), lift = saturate(away*9.)*saturate(dot(gs, gs)*4e3); c += glow*(line*(2.6+2.*saturate(away*40.))+lift*.55+wEdge*3.4+saturate(lean*60.)*.10*smoothstep(.02, .14, gz))*uGlass.y;
   vec3 Le = uPlayer+vec3(0,1.25,0)-P; float d2 = dot(Le, Le), act = saturate(dot(gs, gs)*400.); vec3 ember = uEmber.rgb*uEmber.w/(1.+d2*.35); if (act > .01) c += ember*min(D_GGX(saturate(dot(normalize(vec3(-gs.x, 1., -gs.y)), normalize(Le*inversesqrt(d2)-rd))), sqrt(.0004+.02*saturate(aa*4.))), 60.)*(fr+.06)*.08*act;
-  vec2 to = normalize(Le.xz+1e-4); c += ember*(line*.32+wEdge*.4+pow(saturate(-dot(gs, to)*8.), 2.)*.05)*uGlass.y; // rings around him are lit by the light he carries, on the side that faces him
-  c += uEmber.rgb*rg.z*(.3+.7*uGlass.x)*.6; float E = rp.gold; if (E > .012){ vec3 ink = mix(vec3(1.,.36,.05), vec3(1.,.72,.34), E)*seams(P.xz, E, aa)*(1.+7.*E*E)*uGlass.x*smoothstep(0., .2, E)*exp(-sq(aa*26.)); c += ink; if (lum(ink) > .3*lum(c)){ vec4 ps = uPrevVP*vec4(P, 1.); vel = here-(ps.xy/ps.w*.5+.5); } } // hairlines lie on the water and move with it, not with the sky; from afar they are nothing, never a brown stain
-  if (wChurn > .01){ float la = smoothstep(.40, .08, textureLod(tNoise2, P.xz*.9, log2(max(aa*230., 1.))).a)+.6*smoothstep(.34, .05, textureLod(tNoise2, P.zx*2.3+.3, log2(max(aa*590., 1.))).a); c = mix(c, glow*2.6+ember*.55, saturate(la*wChurn)*.8); } // where he runs: torn lace for half a second
+  c += ember*(line*.32+wEdge*.4)*uGlass.y; // the light he carries touches only crests: spread over whole slopes it was a brown plate under his feet
+  c += uEmber.rgb*rg.z*(.3+.7*uGlass.x)*.6; float E = rp.gold; if (E > .012){ vec3 ink = mix(vec3(1.,.36,.05), vec3(1.,.72,.34), E)*seams(P.xz, E, aa)*(1.+4.*E*E)*uGlass.x*smoothstep(0., .2, E)*exp(-sq(aa*26.)); c += ink; if (lum(ink) > .3*lum(c)){ vec4 ps = uPrevVP*vec4(P, 1.); vel = here-(ps.xy/ps.w*.5+.5); } } // hairlines lie on the water and move with it, not with the sky; from afar they are nothing, never a brown stain
+  if (wChurn > .01){ vec2 u = P.xz+.10*vec2(gnoise(P.xz*4.1), gnoise(P.zx*4.7+9.)); float pa = .5+.62*gnoise(u*2.3)+.34*gnoise(u*6.7+4.), left = smoothstep(0., .5, pa-(1.-wChurn)*.95)*smoothstep(0., .25, wChurn), la = .30+.70*smoothstep(.42, .05, textureLod(tNoise2, u*2.9, log2(max(aa*740., 1.))).a);
+    c = mix(c, mix(vec3(lum(glow)), glow, .3)*1.5+ember*.10, left*la*.5); } // where he runs the water turns pale for a moment; what is left of it tears into patches, then into specks, and is gone within half a second
   if (z < 9e4 && sc.a < .5){ float w = max(.02, foot*.55); c += (glow*1.2+ember*.2)*exp(-dep/w)*min(1., .05/w+.25)*(1.-op)*(uTerrain.z > .5 ? .12 : 1.); } // it climbs a little on whatever stands in it
 
-  c += waterExtra(P, N, -rd, t, F); c = mix(c, veilColor(rd), fogAmount(uCam, P)*(1.-.7*op)); float react = saturate(dot(gb, gb)*4e3)*.1+saturate(E*2.)*.2+wChurn*.3+saturate(rg.z+rg.w*2.)*(uTrailN > 0 ? .06 : .3);
+  c += waterExtra(P, N, -rd, t, F); c = mix(c, veilColor(rd), fogAmount(uCam, P)*(1.-.7*op)); float react = saturate(dot(gb, gb)*4e3)*.1+saturate(E*2.)*.2+wChurn*.3+saturate(wEdge)*.35+saturate(rg.z+rg.w*2.)*(uTrailN > 0 ? .06 : .3);
   if (abs(is) < iw*12.){ c += vec3(1.,.56,.21)*iG*(thin(is, .012+.006*iR, aa)*6. + thin(is-iw*.8, .004+.002*iR, aa)*1.5 + exp(-abs(is)/iw*2.)*.22); react = max(react, .4*exp(-sq(is/iw))); }
   // where the land goes under by millimetres the ground still shows: a street drowns slowly, no mirror begins with a cut
   float hold = cov*(uTerrain.z > .5 ? mix(smoothstep(0., .014, dep), 1., op) : 1.);
@@ -308,5 +311,5 @@ void main(){ float z = linZ(vUV); if (z > 900.) discard; vec3 P = worldFrom(vUV,
 export const WET_FS = /* glsl */`uniform sampler2D gB; uniform samplerCube tEnvM; uniform float uMem;
 float up(vec2 d, float y){ vec2 u = vUV+d*uRes.zw; float z = linZ(u); return z > 9e4 ? 1e3 : abs(worldFrom(u, z).y-y); }
 void main(){ float z = linZ(vUV); if (z > 500. || uCam.y < uWaterY) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.08 || h > .4) discard;
-  float g = length(vec2(min(up(vec2(1,0), P.y), up(vec2(-1,0), P.y)), min(up(vec2(0,1), P.y), up(vec2(0,-1), P.y)))), H = clamp(5.*g, .02, .24), w = smoothstep(H, H*.25, h); vec3 V = normalize(uCam-P), N = normalize(mix(octD(texelFetch(gB, ivec2(gl_FragCoord.xy), 0).xy), vec3(0,1,0), .6)), R = reflect(-V, N);
+  float g = length(vec2(min(up(vec2(1,0), P.y), up(vec2(-1,0), P.y)), min(up(vec2(0,1), P.y), up(vec2(0,-1), P.y)))), H = clamp(5.*g, .0015, .24), w = smoothstep(H, H*.25, h); vec3 V = normalize(uCam-P), N = normalize(mix(octD(texelFetch(gB, ivec2(gl_FragCoord.xy), 0).xy), vec3(0,1,0), .6)), R = reflect(-V, N);
   o = vec4(textureLod(tEnvM, vec3(R.x, abs(R.y), R.z), 2.).rgb*uMem*w*w*.05*pow5(1.-saturate(dot(N, V))), 1.-.78*w); }`;
