@@ -38,7 +38,7 @@ uniform int uN; ivec2 W(ivec2 p){ return (p+uN)%uN; }
 `;
 const dcl = LV.map(l => `vec4(${l.dx}, ${l.c2}, ${l.b}, ${l.visc})`).join(','), dmp = LV.map(l => l.damp.toFixed(3)).join(',');
 
-const PULSE = [.30, .22, .14, 0, 0]; // pushes of one heartbeat, .62 s apart: rings a hand's width from each other
+const PULSE = [.42, .30, .18, 0, 0]; // pushes of one heartbeat, .62 s apart: rings a hand's width from each other
 
 export class Ripples {
   constructor(engine) {
