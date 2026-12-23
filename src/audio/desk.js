@@ -1,0 +1,74 @@
+// The mixing desk. One context, one master, and a stage every sound stands on. Silence is made by pulling the stage away, echoes and all.
+import code from './worklet.js?raw';
+import { bakeHall, whiteNoise, wave, HALLS, OAC, Shelf } from './bake.js';
+export const db = x => 10 ** (x / 20), clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+export const gain = (c, v = 1) => { const g = c.createGain(); g.gain.value = v; return g; };
+const filter = (c, type, f, q, g = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
+export const lp = (c, f, q = -3) => filter(c, 'lowpass', f, q), hp = (c, f, q = -3) => filter(c, 'highpass', f, q), bp = (c, f, q = 1) => filter(c, 'bandpass', f, q), eq = (c, type, f, g, q = .7) => filter(c, type, f, q, g); // low and high pass read Q in dB
+export const pan = (c, x = 0) => { const p = c.createStereoPanner?.() || c.createGain(); if (p.pan) p.pan.value = clamp(x, -1, 1); return p; };
+export const chain = (...n) => { for (let i = 1; i < n.length; i++) n[i - 1].connect(n[i]); return n[n.length - 1]; };
+const curve = (c, f, over = '4x') => { const w = c.createWaveShaper(), v = new Float32Array(2049); for (let i = 0; i < 2049; i++) v[i] = f(i / 1024 - 1); w.curve = v; w.oversample = over; return w; };
+
+/** straight lines we can read back, so that a new gesture always starts from where the last one is: no clicks, in any browser */
+export class Env {
+  constructor(param, v = 0, t = 0) { this.p = param; this.s = [[t, v]]; param.setValueAtTime(v, t); }
+  at(t) { const s = this.s; if (t <= s[0][0]) return s[0][1]; for (let i = 1; i < s.length; i++) if (t < s[i][0]) { const [a, x] = s[i - 1], [b, y] = s[i]; return x + (y - x) * (t - a) / (b - a); } return s[s.length - 1][1]; }
+  /** from time t: [seconds after t, value] … */
+  go(t, ...pts) { const v = this.at(t), p = this.p; p.cancelScheduledValues(t); p.linearRampToValueAtTime(v, t); const s = this.s.filter(x => x[0] < t); this.s = [...s.slice(-1), [t, v]]; for (const [d, y] of pts) { const T = t + Math.max(.002, d); p.linearRampToValueAtTime(y, T); this.s.push([T, y]); } return this; }
+}
+
+/** loudness trim in dB (so that every instrument at full voice stands equally tall), share sent to the hall, bus */
+export const MIX = {
+  choir: { g: -6, send: .5 }, ooh: { g: -8, send: .6 }, strings: { g: -7, send: .4 }, brass: { g: -8, send: .4 }, organ: { g: -9, send: .4 }, glass: { g: -10, send: .75 }, pipe: { g: -10, send: .5 }, lead: { g: -9, send: .45 },
+  crystal: { g: -13, send: .8 }, chime: { g: -18, send: .7 }, tine: { g: -12, send: .5 }, marimba: { g: -10, send: .35 }, piano: { g: -8, send: .32 }, harp: { g: -9, send: .45 }, oud: { g: -8, send: .3 }, spic: { g: -11, send: .28 }, bowed: { g: -14, send: .7 }, bell: { g: -10, send: .6 }, bowl: { g: -12, send: .6 },
+  sub: { g: -8, send: 0 }, drum: { g: -7, send: .30 }, boom: { g: -5, send: .16 }, perc: { g: -13, send: .3 }, kick: { g: -7, send: .015 }, reese: { g: -9, send: .02 }, acid: { g: -18, send: .16, bus: 'pump' }, saws: { g: -11, send: .4, bus: 'pump' }, hats: { g: -20, send: .06 }, clap: { g: -13, send: .4 },
+  air: { g: -12, send: .5 }, thread: { g: -17, send: .25 }, thunder: { g: -10, send: .3 }, shards: { g: -10, send: .5 },
+  fx: { g: -10, send: .28, bus: 'sfx' }, foot: { g: -17, send: .16, bus: 'sfx' }, wind: { g: -12, send: .06, bus: 'sfx' }, bed: { g: -12, send: .08, bus: 'sfx' }, sing: { g: -16, send: .5, bus: 'sfx' }, call: { g: -9, send: .7, bus: 'sfx' }, far: { g: -7, send: .8, bus: 'sfx' },
+};
+
+/** strips (one per instrument) → music → tone → dip → duck → out ; effects go around the tone; the hall is shared */
+export class Stage {
+  constructor(desk, hall = 'nave') {
+    const c = desk.ctx; Object.assign(this, { desk, c, hall, live: new Set(), strips: {}, load: 0, most: 0, dead: false }); this.out = gain(c); this.level = new Env(this.out.gain, 1, c.currentTime); this.out.connect(desk.in); this.out.connect(desk.an);
+    this.music = gain(c); this.pump = gain(c); this.tone = lp(c, 18000); this.dip = eq(c, 'peaking', 1900, 0, .5); this.duck = gain(c); this.sfx = gain(c); this.pump.connect(this.music); chain(this.music, this.tone, this.dip, this.duck, this.out); this.sfx.connect(this.out);
+    this.wetIn = hp(c, 130); this.conv = c.createConvolver(); this.wet = gain(c, 1); chain(this.wetIn, this.conv, this.wet, this.tone); desk.hallOf(hall).then(b => { if (!this.dead) this.conv.buffer = b; });
+    if (desk.cloudy) { this.cloud = new AudioWorkletNode(c, 'rb-cloud', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.haze = gain(c, 0); chain(this.music, this.cloud, this.haze, this.wetIn); }
+    desk.rooms.add(this); if (desk.spoken) this.bow(1, 0);
+  }
+  strip(name) { if (this.strips[name]) return this.strips[name]; const m = MIX[name] || MIX.fx, c = this.c, s = this.strips[name] = gain(c, db(m.g)); s.connect(m.bus === 'sfx' ? this.sfx : m.bus === 'pump' ? this.pump : this.music); if (m.send) chain(s, gain(c, m.send), this.wetIn); return s; }
+  /** make room for the voice: down, and out of the way of the consonants */
+  bow(k, T = .25) { const t = this.c.currentTime, s = Math.max(.01, T / 3); this.duck.gain.setTargetAtTime(db(-6.5 * k), t, s); this.sfx.gain.setTargetAtTime(db(-4 * k), t, s); this.dip.gain.setTargetAtTime(-4.5 * k, t, s); }
+  keep(srcs, end, cost = 1) { const v = { srcs, end, cost }; this.live.add(v); this.load += cost; if (this.load > this.most) this.most = this.load; return v; }
+  room(cost = 1) { return !this.dead && this.load + cost <= this.desk.cap; }
+  prune(now) { for (const v of this.live) if (v.end < now) { this.live.delete(v); this.load -= v.cost; } }
+  fade(v, T, t = this.c.currentTime + .005) { this.level.go(t, [T, v]); }
+  /** gone at t, tails included */
+  kill(t, T = .012) { if (this.dead) return; this.dead = true; this.desk.rooms.delete(this); this.level.go(Math.max(t, this.c.currentTime), [T, 0]); this.desk.after(t + T + .05 - this.c.currentTime, () => { for (const v of this.live) for (const s of v.srcs) try { s.stop(); } catch { /* not started */ } this.live.clear(); this.load = 0; this.out.disconnect(); this.wetIn.disconnect(); this.wet.disconnect(); if (this.cloud) { this.cloud.port.postMessage({ end: 1 }); this.cloud.disconnect(); } this.music.disconnect(); }); }
+}
+
+/** the plain limiter: a compressor whose hidden make-up gain is measured and taken back, then a curve that cannot pass -1.4 dBFS */
+async function plainMaster(c) {
+  const set = x => { const n = x.createDynamicsCompressor(); n.threshold.value = -11; n.knee.value = 8; n.ratio.value = 9; n.attack.value = .003; n.release.value = .22; return n; }; let k = .6;
+  try { const o = new OAC(1, c.sampleRate / 4, c.sampleRate), s = o.createOscillator(), g = gain(o, .004); s.frequency.value = 500; chain(s, g, set(o), o.destination); s.start(); const d = (await o.startRendering()).getChannelData(0); let p = 0; for (let i = d.length >> 1; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); if (p > 1e-5) k = .004 / p; } catch { /* keep the estimate */ }
+  const T = .62, C = .85; return [hp(c, 22), set(c), gain(c, k), curve(c, x => { const a = Math.abs(x); return a < T ? x : Math.sign(x) * (T + (C - T) * Math.tanh((a - T) / (C - T))); })];
+}
+export class Desk {
+  constructor(ctx, low, shelf) { this.ctx = ctx; this.low = low; this.shelf = shelf || new Shelf(ctx.sampleRate, low); this.rooms = new Set(); this.cap = low ? 54 : 120; this.todo = []; this.halls = {}; this.spoken = false; this.waves = new Proxy({}, { get: (o, k) => o[k] ||= wave(ctx, k) }); }
+  async open({ worklet = true } = {}) {
+    const c = this.ctx; this.in = gain(c); this.out = gain(c); this.out.connect(c.destination); this.an = c.createAnalyser(); this.an.fftSize = 2048; this.an.smoothingTimeConstant = .35; const nil = gain(c, 0); this.an.connect(nil); nil.connect(c.destination); let m = null;
+    if (worklet && c.audioWorklet && globalThis.AudioWorkletNode) try { const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); await Promise.race([c.audioWorklet.addModule(url), new Promise((_, no) => setTimeout(() => no(new Error('late')), 1800))]); URL.revokeObjectURL(url); m = new AudioWorkletNode(c, 'rb-master', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }); this.cloudy = !this.low; } catch { m = null; } // refused by a sandbox: the plain desk does the same work
+    const plain = await plainMaster(c), wire = () => { this.in.disconnect(); chain(this.in, ...plain, this.out); }; this.worklet = !!m; if (m) { chain(this.in, m, this.out); m.onprocessorerror = () => { this.worklet = this.cloudy = false; wire(); }; } else wire();
+    this.lfo = [4.83, 5.37, 5.71, 6.19].map(f => { const o = c.createOscillator(); o.frequency.value = f; o.start(); return o; }); this.booth();
+  }
+  /** the narrator: close, dark, a little tape; she leaves a short plate behind her and a long faint nave */
+  booth() { const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 14; comp.ratio.value = 2.4; comp.attack.value = .008; comp.release.value = .18; this.voiceIn = gain(c); this.voiceOut = gain(c, db(-3)); this.voiceEnd = chain(this.voiceIn, hp(c, 72), eq(c, 'lowshelf', 180, 2.2), eq(c, 'peaking', 3300, 1.5, .8), eq(c, 'highshelf', 7000, -4), comp, curve(c, x => Math.tanh(1.25 * x) / 1.25, '2x'), this.voiceOut); this.voiceOut.connect(this.in); const plate = c.createConvolver(); bakeHall(c.sampleRate, { sec: 1.3, pre: .012, rise: .01, t: [.6, .9, 1.2, 1.1, .8, .5], g: [.1, .5, 1, 1, .7, .3], early: [[.007, .5, -.5], [.013, .4, .6]] }).then(b => { plate.buffer = b; }); const back = gain(c); this.plate = new Env(back.gain, 1, c.currentTime); chain(this.voiceOut, hp(c, 260), gain(c, .16), plate, back, this.in); this.nave = chain(this.voiceOut, hp(c, 320), gain(c, .09)); }
+  /** the narrator speaks: every room makes way, and the one in front lends her its echo */
+  speak(on) { if (this.spoken === on) return; this.spoken = on; for (const r of this.rooms) r.bow(on ? 1 : 0, on ? .22 : 1.3); }
+  lend(stage) { this.nave.disconnect(); this.nave.connect(stage.wetIn); }
+  /** true nothing from t to u: even the plate behind the voice is shut */
+  still(t, u) { this.plate.go(t, [.012, 0], [Math.max(.03, u - t), 0], [Math.max(.05, u - t) + .05, 1]); }
+  hallOf(name) { return this.halls[name] ||= bakeHall(this.ctx.sampleRate, HALLS[name], this.low); }
+  noise() { const s = this.ctx.createBufferSource(); s.buffer = whiteNoise(this.ctx.sampleRate); s.loop = true; return s; }
+  after(sec, f) { this.todo.push([this.ctx.currentTime + sec, f]); }
+  tick(now) { if (this.todo.length) { const due = this.todo.filter(x => x[0] <= now); if (due.length) { this.todo = this.todo.filter(x => x[0] > now); for (const x of due) x[1](); } } }
+}
