@@ -32,7 +32,7 @@ export class AOPass {
       void main(){ float z = linZ(vUV); vec4 c = vec4(0), m1 = vec4(0), m2 = vec4(0); float w = 0.;
         for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec2 u = vUV+vec2(x,y)*uHalf.zw; vec4 t = textureLod(tRaw, u, 0.); float k = exp(-abs(linZ(u)-z)/(z*.02+.02)); c += t*k; w += k; m1 += t; m2 += t*t; }
         c /= max(w, 1e-3); m1 /= 9.; m2 = sqrt(max(m2/9.-m1*m1, 0.));
-        vec2 pv = vUV - textureLod(gD, vUV, 0.).xy; vec4 h = textureLod(tHist, pv, 0.); bool bad = any(lessThan(pv, vec2(0))) || any(greaterThan(pv, vec2(1)));
+        vec2 pv = vUV - uJitter + uJitterWas - textureLod(gD, vUV, 0.).xy; vec4 h = textureLod(tHist, pv, 0.); bool bad = any(lessThan(pv, vec2(0))) || any(greaterThan(pv, vec2(1)));
         h = clamp(h, m1-m2*1.6-.02, m1+m2*1.6+.02); o = bad || uFrame < 2. ? c : mix(h, c, .1); }` });
   }
   resize(w, h) { this.a?.dispose(); this.b?.dispose(); this.raw?.dispose(); const W = Math.ceil(w / 2), H = Math.ceil(h / 2); this.raw = rt(W, H); this.a = rt(W, H); this.b = rt(W, H); this.uTex.uHalf.value.set(W, H, 1 / W, 1 / H); }

@@ -20,7 +20,8 @@ export const G = {
   uCam: { value: v3() }, uPrevCam: { value: v3() }, uCamFwd: { value: v3(0, 0, -1) },
   uCamRight: { value: v3(1, 0, 0) }, uCamUp: { value: v3(0, 1, 0) },
   uProjInfo: { value: v4(1, 1, 0.2, 20000) }, // tan(fovx/2), tan(fovy/2), near, far
-  uJitter: { value: v2() },                   // uv offset of the sub-pixel jitter
+  uJitter: { value: v2() },                   // uv offset of this frame's grid: a part of a pixel, and every other time a whole one more
+  uJitterWas: { value: v2() },                // and of the last frame's: where a memory kept in that grid has to be read
   // key light. uSunColor = radiance of a white diffuse surface facing the light
   uSunDir: { value: v3(0.3, 0.6, 0.4).normalize() }, uSunColor: { value: v3(3, 2.7, 2.3) },
   // realm look
@@ -60,7 +61,7 @@ uniform float uTime, uDt, uFrame;
 uniform vec4 uRes, uOutRes;
 uniform mat4 uVPJ, uVP, uPrevVP, uInvVPJ, uInvVP, uViewM, uProjM;
 uniform vec3 uCam, uPrevCam, uCamFwd, uCamRight, uCamUp;
-uniform vec4 uProjInfo; uniform vec2 uJitter;
+uniform vec4 uProjInfo; uniform vec2 uJitter, uJitterWas;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
 uniform vec4 uFog, uFogSun, uWind, uClearA, uClearB;
 uniform vec4 uWaves[${MAX_WAVES}]; uniform float uWaveGlow, uLifeBase, uLifeOverride, uLifeSky;

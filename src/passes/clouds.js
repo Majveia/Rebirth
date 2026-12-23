@@ -31,7 +31,7 @@ export class CloudPass {
     this.trace = new Pass('clouds', { uniforms: this.u, defines: { STEPS: steps }, out: false, frag: CLOUD_TRACE });
     this.temporal = new Pass('clouds-temporal', { uniforms: this.u, frag: /* glsl */`uniform sampler2D tCur, tFar, tHist; uniform vec4 uHalf;
       void main(){ vec4 c = textureLod(tCur, vUV, 0.), m = c, v = c*c; float d = textureLod(tFar, vUV, 0.).x; for (int i=0;i<9;i++){ if (i == 4) continue; vec2 e = vUV+(vec2(i%3, i/3)-1.)*uHalf.zw; vec4 s = textureLod(tCur, e, 0.); d = min(d, textureLod(tFar, e, 0.).x); m += s; v += s*s; } m /= 9.; v = sqrt(max(v/9.-m*m, 0.));
-        vec4 q = uPrevVP*vec4(uCam+viewRay(vUV)*d, 1.); vec2 p = q.xy/q.w*.5+.5; bool bad = q.w < 0.||any(lessThan(p, vec2(0)))||any(greaterThan(p, vec2(1)))||uHalf.x < 0.; vec4 h = textureLod(tHist, p, 0.); o = bad ? m : mix(clamp(h, m-v*1.4, m+v*1.4), c, .085); }` });
+        vec4 q = uPrevVP*vec4(uCam+viewRay(vUV)*d, 1.); vec2 p = q.xy/q.w*.5+.5+uJitterWas; bool bad = q.w < 0.||any(lessThan(p, vec2(0)))||any(greaterThan(p, vec2(1)))||uHalf.x < 0.; vec4 h = textureLod(tHist, p, 0.); o = bad ? m : mix(clamp(h, m-v*1.4, m+v*1.4), c, .085); }` });
     this.comp = new Pass('clouds-comp', { uniforms: this.u, blend: 'fog', frag: /* glsl */`uniform sampler2D tCur, tFar; uniform vec4 uHalf;
       void main(){ float z = min(linZ(vUV), 3e4), k = max(dot(viewRay(vUV), uCamFwd), .05); vec2 R = abs(uHalf.xy), f = vUV*R-.5; ivec2 b = ivec2(floor(f)); vec2 r = fract(f); vec4 s = vec4(0); float W = 0.;
         for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1,i>>1), ivec2(0), ivec2(R)-1); vec2 d = texelFetch(tFar, q, 0).xy; vec4 c = texelFetch(tCur, q, 0); float w = ((i&1)==1?r.x:1.-r.x)*((i>>1)==1?r.y:1.-r.y)+.001, e = (min(d.y, 3e4)-z)/(.3+z*.02);

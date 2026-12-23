@@ -20,7 +20,7 @@ export class VolumetricPass {
     this.setRealm({});
     this.temporal = new Pass('vol-temporal', { uniforms: this.u, frag: /* glsl */`uniform sampler2D tCur, tHist; uniform vec4 uHalf;
       void main(){ vec4 c = textureLod(tCur, vUV, 0.), m = c, v = c*c; for (int i=1;i<9;i++){ vec4 s = textureLod(tCur, vUV+(vec2(i%3, i/3)-1.+vec2(i==4, 0))*uHalf.zw, 0.); m += s; v += s*s; } m /= 9.; v = sqrt(max(v/9.-m*m, 0.));
-        vec3 P = worldFrom(vUV, min(linZW(vUV), 120.)); vec4 q = uPrevVP*vec4(P, 1.); vec2 pv = q.xy/q.w*.5+.5; bool bad = any(lessThan(pv, vec2(0)))||any(greaterThan(pv, vec2(1)))||uFrame<2.; o = bad ? m : mix(clamp(textureLod(tHist, pv, 0.), m-v*1.25, m+v*1.25), c, .09); }` });
+        vec3 P = worldFrom(vUV, min(linZW(vUV), 120.)); vec4 q = uPrevVP*vec4(P, 1.); vec2 pv = q.xy/q.w*.5+.5+uJitterWas; bool bad = any(lessThan(pv, vec2(0)))||any(greaterThan(pv, vec2(1)))||uFrame<2.; o = bad ? m : mix(clamp(textureLod(tHist, pv, 0.), m-v*1.25, m+v*1.25), c, .09); }` });
     this.comp = new Pass('vol-comp', { uniforms: this.u, blend: 'fog', frag: /* glsl */`uniform sampler2D tCur; uniform vec4 uHalf;
       void main(){ float z = linZW(vUV); vec2 f = vUV*uHalf.xy-.5; ivec2 b = ivec2(floor(f)); vec2 r = fract(f); vec4 s = vec4(0); float W = 0.;
         for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1,i>>1), ivec2(0), ivec2(uHalf.xy)-1); float w = ((i&1)==1?r.x:1.-r.x)*((i>>1)==1?r.y:1.-r.y)+.001; w /= 1.+sq((min(linZW((vec2(q)+.5)*uHalf.zw), 3e4)-min(z, 3e4))/(.3+min(z, 3e4)*.03)); s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; }` });
