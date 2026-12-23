@@ -10,7 +10,7 @@ export const LINE = {
   flute: { wave: 'flute', g: 0.25, a: .06, r: .22, glide: .03, scoop: .25, vib: [5, 8, .35], breath: .14, air: 3800, lp: 6500 }, duduk: { wave: 'reed', g: 0.59, a: .11, r: .3, glide: .1, scoop: 1.4, vib: [5.1, 22, .4], breath: .03, air: 1800, body: [[470, 1, 2], [1150, .6, 3], [2100, .2, 4]], low: .5 },
   horn: { wave: 'brass', g: 0.59, n: 3, wide: 5, a: .08, r: .38, glide: .05, scoop: .3, vib: [4.8, 5, .7], breath: .008, air: 1500, lp: 1900 }, cello: { wave: 'bow', g: 0.47, a: .1, r: .34, glide: .06, scoop: .2, vib: [5.7, 16, .3], breath: .018, air: 3000, lp: 3600 },
   glass: { wave: 'glass', g: 0.25, n: 2, wide: 3, a: .5, r: 1.3, glide: .12, scoop: 0, vib: [3.1, 4, .9], breath: .015, air: 4000, lp: 9000 }, lead: { wave: 'saw', g: 0.48, n: 3, wide: 9, a: .012, r: .22, glide: .035, scoop: 0, vib: [5.6, 9, .35], breath: 0, air: 3000, lp: 3400 },
-  whale: { wave: 'sub', g: .7, a: .9, r: 2, glide: 1.3, scoop: 2, vib: [2.1, 40, .5], breath: .03, air: 600, lp: 1200 },
+  whale: { wave: 'sub', g: .13, a: .9, r: 2, glide: 1.3, scoop: 2, vib: [2.1, 40, .5], breath: .03, air: 600, lp: 1200 },
 };
 export class Band {
   constructor(stage) { this.s = stage; this.c = stage.c; this.k = stage.desk; }

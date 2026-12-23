@@ -108,15 +108,31 @@ export const HALLS = {
   street: { sec: 3.6, pre: .012, rise: .03, t: [3.6, 3.8, 3.6, 3, 1.9, 1], g: [.35, .8, 1, .95, .6, .3], early: [[.041, .55, -.9], [.083, .42, .9], [.126, .30, -.9], [.171, .2, .9]] },
   void: { sec: 6, pre: .09, rise: .7, t: [13, 12, 10, 8, 5, 2.4], g: [.45, .85, 1, .85, .6, .3], early: [] },
 };
-export const bakeHall = (sr, h, short) => { const sec = short ? min(h.sec, 3.2) : h.sec, k = short ? min(1, 3.4 / h.t[2]) : 1; return bake(sr, sec, 2, (c, o) => {
-  const s = c.createBufferSource(), end = amp(c, 1); s.buffer = whiteNoise(sr); s.loop = true; end.gain.setValueAtTime(1, sec * .55); end.gain.linearRampToValueAtTime(.3, sec * .85); end.gain.linearRampToValueAtTime(0, sec); end.connect(o); s.start(0, rr(0, 5));
+export const bakeHall = (sr, h, short, near) => { const sec = near || (short ? min(h.sec, 3.2) : h.sec), k = short ? min(1, 3.4 / h.t[2]) : 1; return bake(sr, sec, 2, (c, o) => {
+  const s = c.createBufferSource(), end = amp(c, 1); s.buffer = whiteNoise(sr); s.loop = true; if (!near) { end.gain.setValueAtTime(1, sec * .55); end.gain.linearRampToValueAtTime(.3, sec * .85); end.gain.linearRampToValueAtTime(0, sec); } end.connect(o); s.start(0, rr(0, 5));
   BANDS.forEach((f, i) => { const n = c.createBiquadFilter(), e = amp(c), at = h.pre, up = h.rise * (1.3 - i * .12); n.type = 'bandpass'; n.frequency.value = f; n.Q.value = .8; e.gain.setValueAtTime(0, at); e.gain.linearRampToValueAtTime(h.g[i], at + up); e.gain.setTargetAtTime(0, at + up, h.t[i] * k / 6.9); s.connect(n); n.connect(e); e.connect(end); }); for (const [t, g, x] of h.early) burst(c, o, 1900, .25, g * 2.2, .0003, .012, t, 'bandpass', x); }); };
+
+const WAYS = [3433, 3907, 4421, 5003, 5639, 6323, 7109, 7993], ROOM = 1.5; // eight corridors, in samples at 48 kHz, no common divisor · how loud a room is
+/** a pole and a floor: the plainest filter that lets the shares r of the frequencies f through → [pole, floor, what is left at f0] */
+const shelf = (f, r, f0, sr) => {
+  const H = (F, a, m) => { const w = 2 * PI * F / sr, x = 1 - (1 - a) * Math.cos(w), y = (1 - a) * sin(w), q = (1 - m) * a / (x * x + y * y); return Math.hypot(q * x + m, q * y); }, dB = x => 20 * Math.log10(x); let best = [1, 1, 1], E = 1e9;
+  for (let i = 0; i < 70; i++) { const a = .02 * 50 ** (i / 69); let lo = 0, hi = 1; for (let k = 0; k < 22; k++) { const m = (lo + hi) / 2; if (H(f[2], a, m) / H(f0, a, m) < r[2]) lo = m; else hi = m; } const h0 = H(f0, a, hi), e = abs(dB(H(f[0], a, hi) / h0 / r[0])) + abs(dB(H(f[1], a, hi) / h0 / r[1])) + abs(dB(H(f[2], a, hi) / h0 / r[2])); if (e < E) { E = e; best = [a, hi, h0]; } } return best;
+};
+/** a long echo is dear: with a worklet only the first second is drawn, and the corridors of rb-hall take over where it fades, told here how loud, how dark, how long */
+export async function nearHall(sr, h) {
+  const c0 = h.pre + h.rise * 1.3 + .15, b = await bakeHall(sr, h, false, c0 + .5), n0 = floor(c0 * sr), N = b.length, T = h.t[2], f = BANDS[2], high = BANDS.slice(3), lost = F => Math.sqrt(1 - (1 - Math.cos(2 * PI * F / sr)) / 3), fit = (d, g) => shelf(high, high.map((F, i) => min(1, g(i + 3, F) * 10 ** (-3 * d * (1 / h.t[i + 3] - 1 / T)))), f, sr), w = 2 * PI * f / sr, al = sin(w) / 2, ways = WAYS.map(d => Math.round(d * sr / 48000)), D = ways.reduce((s, d) => s + d, 0), from = n0 - floor(.12 * sr); let level = 0, total = 0;
+  for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < n0; i++) { const x = d[i], y = (al * (x - x2) + 2 * Math.cos(w) * y1 - (1 - al) * y2) / (1 + al); x2 = x1; x1 = x; y2 = y1; y1 = y; total += y * y; if (i >= from) level += y * y; } }
+  const white = PI * f / sr, now = level / (2 * (n0 - from)) / white * 10 ** (-.36 / T), whole = total / 2 / white + now * sr * T / 13.8, s = Math.sqrt(ROOM / whole); // what the band around f says about the room
+  for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < N; i++) d[i] *= s * (i < n0 ? 1 : Math.cos(PI / 2 * (i - n0) / (N - n0))); }
+  const wall = ways.map(d => fit(d / sr, (i, F) => 1 / lost(F))), door = fit(c0, i => h.g[i] / h.g[2]); return { buf: b, far: { ways, pre: c0 - .075, life: T * 1.3, k: ways.map((d, i) => min(.997, 10 ** (-3 * d / sr / T) / wall[i][2])), wall, door, gain: .5 * s * Math.sqrt(now * D / 4) * 10 ** (.225 / T) / door[2] } };
+}
 
 /** the instruments that have been drawn so far. want() puts names at the head of the queue; pick() answers null until they are ready */
 export class Shelf {
   constructor(sr, low) { this.sr = sr; this.low = low; this.z = {}; this.q = []; this.busy = null; this.bytes = 0; this.ms = 0; }
   want(names) { for (const n of [...names].reverse()) if (!this.z[n] && SOUNDS[n]) { this.q = this.q.filter(x => x !== n); this.q.unshift(n); } return this.run(); }
-  run() { return this.busy ||= (async () => { while (this.q.length) { const n = this.q.shift(); if (!this.z[n]) await this.make(n); } this.busy = null; })(); }
+  run() { return this.busy ||= this.q.length ? this.work().finally(() => { this.busy = null; }) : null; }
+  async work() { while (this.q.length) { const n = this.now = this.q.shift(); if (!this.z[n]) try { await this.make(n); } catch (e) { console.warn('instrument', n, e.message); } } }
   async make(n) {
     const S = SOUNDS[n], T = performance.now(), zones = [], low = this.low, ch = low ? 1 : S.ch, sr = this.sr, roots = low && !S.ring && S.roots.length > 4 ? S.roots.filter((_, i) => !(i & 1)) : S.roots;
     for (const m of roots) {

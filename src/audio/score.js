@@ -42,7 +42,7 @@ export class Score {
     const w = this.w, s = this.scene, awake = s === 'alive' || s === 'wave', S = awake ? w.stretch : 1; if (s === 'alive' && this.b % (32 * S) === 0) { this.sec = (w.section || section)(w, this.secs++, this.sec || {}); }
     const P = s === 'alive' ? this.sec.prog : s === 'wave' ? CREST : w.prog, each = awake ? 4 * S : w.each, c = Math.floor(this.b / each), at = this.b % each, ch = P[s === 'wave' && c > 7 ? 6 + c % 2 : c % P.length], bpm = s === 'wave' && w.bpm < 100 ? 72 : w.bpm;
     this.spb = 60 / bpm * (s === 'wave' ? 1 : 1 + (w.rubato || 0) * Math.sin(this.k0 * .37)); if (this.heard.at(-1)[1] !== ch) { this.heard.push([t, ch]); if (this.heard.length > 6) this.heard.shift(); }
-    const k = { t, spb: this.spb, b: this.b, n: this.k0, i: this.b % 4, bar: this.b >> 2, ch, len: each - at, stretch: S, tonic: w.tonic, mode: w.modes[awake ? 1 : 0], v: LOUD[s], e: this.e, h: this.h, sec: this.sec, rung: this.rung };
+    const k = { t, spb: this.spb, b: this.b, n: this.k0, i: this.b % 4, bar: this.b >> 2, ch, len: each - at, stretch: S, tonic: w.tonic, mode: w.modes[awake ? 1 : 0], v: LOUD[s] * (w.loud?.[s] ?? 1), e: this.e, h: this.h, sec: this.sec, rung: this.rung };
     for (const p of this.parts) { if (this.level + 1e-3 < p.need) { p.on = false; continue; } k.fresh = !p.on; k.first = at === 0 || !p.on; p.on = true; try { p.play(k, this.band); } catch (e) { this.oops ||= (console.warn('score', e.message), 1); } }
     this.marks.push([t, this.count++]); if (this.marks.length > 9) this.marks.shift();
   }
