@@ -26,7 +26,7 @@ vec3 shadeDirect(GB g, vec3 V, vec3 L, vec3 E, float sh, float thick){
   vec3 F = F_Schlick(f0, vh); c += F*(PI*D_GGX(nh, a)*V_Smith(nv, s+1e-4, a)*s);
   if (g.model == M_CLEARCOAT) c += (.04+.96*pow5(1.-vh))*PI*D_GGX(nh, .003)*V_Smith(nv, s+1e-4, .003)*s*.6;
   c *= sh;
-  if (g.model == M_FOLIAGE){ float back = saturate(-nl)*.7 + .3*saturate(.5-nl*.5); float vl = pow(saturate(dot(V, -normalize(L+N*.35))), 4.); c += g.albedo*vec3(1.05,1.15,.55)*g.param*(back+vl*1.6)*mix(sh, 1., .12)*thick; }
+  if (g.model == M_FOLIAGE){ float back = saturate(-nl)*.7 + .3*saturate(.5-nl*.5); float vl = pow(saturate(dot(V, -normalize(L+N*.35))), 4.); vec3 k = g.albedo/max(max(g.albedo.r, max(g.albedo.g, g.albedo.b)), 1e-3); k = mix(pow(k, vec3(.7)), vec3(1.05,1.15,.55), smoothstep(.02, .30, k.g-max(k.r, k.b))); c += g.albedo*k*g.param*(back+vl*1.6)*mix(sh, 1., .12)*thick; } // light that went through a leaf has met its colour twice; green lets the yellow through as well
   return E*c; }
 `;
 export class LightingPass {
