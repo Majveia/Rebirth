@@ -32,11 +32,13 @@ export class TAAPass {
         vec3 h = (M.xyz*wm+U.xyz*w.x+D.xyz*w.y+L.xyz*w.z+R.xyz*w.w)/(wm+dot(w, vec4(1)));
         // what this frame says: nine samples, weighed by their distance to this very pixel. narrow: detail. wide: a smooth picture out of one frame alone
         float kS = sq(uOutRes.x*uRes.z)*mix(2.7, 3.7, uStill), kW = 2., wS = 0., wW = 0., wM = 0., react = 0., hi = 0.; vec3 sS = vec3(0), sW = sS, m1 = sS, m2 = sS;
-        for (int i=0;i<9;i++){ ivec2 q = ic+ivec2(i%3-1, i/3-1); vec4 s = texelFetch(tCur, clamp(q, ivec2(0), mx), 0); vec3 y = toY(tm(clamp(s.rgb, vec3(0), vec3(6e4)))); vec2 d = vec2(q)+.5-jp-ip; float dd = dot(d, d), a = exp(-dd*kS), b = exp(-dd*kW), m = exp(-dd*.6);
+        for (int i=0;i<9;i++){ ivec2 q = ic+ivec2(i%3-1, i/3-1); vec4 s = texelFetch(tCur, clamp(q, ivec2(0), mx), 0); vec3 y = toY(tm(clamp(s.rgb, vec3(0), vec3(6e4)))); vec2 d = vec2(q)+.5-jp-ip; float dd = dot(d, d), a = exp(-dd*kS), b = exp(-dd*kW), m = exp(-dd*.45);
           sS += y*a; wS += a; sW += y*b; wW += b; react += saturate(s.a)*b; m1 += y*m; m2 += y*y*m; wM += m; hi = max(hi, y.x); }
         react = smoothstep(.12, .7, react/wW); m1 /= wM; vec3 sd = sqrt(max(m2/wM-m1*m1, vec3(0)));
         // memory must fit the colours around it now, unless it is a hairline this frame's grid may just have missed
-        vec3 dv = h-m1; float ma = max3(abs(dv)/(sd*mix(1.1, 2.6, uStill)*(1.-.3*react)+.001)); vec3 hc = ma > 1. ? m1+dv/ma : h;
+        vec3 dv = h-m1; float ma = max3(abs(dv)/(sd*mix(1.2, 2.6, uStill)*(1.-.3*react)+.001)); vec3 hc = ma > 1. ? m1+dv/ma : h;
+        // where nothing moves, what jumps out of the box is mostly the grid itself: give in over a few frames, not at once
+        hc = mix(hc, h, .78*uStill*(1.-react)*saturate(1.-2.5*gone)*smoothstep(.6, .1, speed));
         float thin = max(max(min(M.x-L.x, M.x-R.x), min(M.x-U.x, M.x-D.x)), max(min(L.x, R.x), min(U.x, D.x))-M.x); thin = smoothstep(.08, .3, thin/(M.x+.02))*saturate(1.-2.5*gone)*(1.-react)*mix(.85, .97, uStill)*(M.x > m1.x ? mix(.8, 1., smoothstep(.3, .6, hi/M.x)) : 1.); hc = mix(hc, h, thin);
         // samples count as evidence; one frame brings E0 on average. With little behind us, or where things glow and fly, trust the wide kernel: no dots, no blocks
         float E0 = PI/kS, n = lost ? 0. : max(M.a, 0.)*(1.-gone)*(1.-.6*saturate(length(hc-h)*8.)), wide = max(react, 1.-saturate(n/(5.*E0))), e = mix(wS, E0, wide), cap = E0*mix(mix(mix(12., 7., saturate(speed*.05)), 96., uStill), 1.3, react);
