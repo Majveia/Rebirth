@@ -1,6 +1,6 @@
 // Temporal super-resolution. Every frame sees the world through a coarse grid that is shifted by less than a texel; this pass puts each sample where it
 // truly belongs and lets them add up, at output size, to a picture finer than any single frame.
-//   motion (inner size)  the nearest motion in 3×3, how surely this spot was hidden or left a frame ago, own depth as 1/z. The lens reads it too
+//   motion (inner size)  the nearest motion in 3×3, how surely this spot was hidden or left a frame ago, own depth as 1/z (below zero: the mirror sea). The lens reads it too
 //   resolve (output size) history lives in a tonemapped space, so a star of 500 weighs no more than white; its alpha counts the samples behind a pixel
 import { Pass, rt } from '../core/fsq.js';
 import { G } from '../core/globals.js';
@@ -15,9 +15,9 @@ export class TAAPass {
         vec2 uv = vUV-uJitter, vel; if (z > 9e4){ vec4 q = uPrevVP*vec4(uPrevCam+viewRay(vUV)*1e4, 1.); vel = uv-(q.xy/q.w*.5+.5); } else vel = texelFetch(gD, at, 0).xy;
         float gone = 0.; if (uOld.z > .5){ // even the farthest of four old depths stood in front of us: we were hidden. what stood here moved otherwise: it has left
           float ez = z > 9e4 ? 1e5 : (uPrevVP*vec4(worldFrom(vUV, z), 1.)).w, far = 0., tol = .03+1.5*distance(uCam, uPrevCam)/ez; vec2 pm = vec2(0); ivec2 b = ivec2(floor((uv-vel)*uRes.xy+uOld.xy-.5));
-          for (int i=0;i<4;i++){ vec4 m = texelFetch(tPrev, clamp(b+ivec2(i&1, i>>1), ivec2(0), mx), 0); far = max(far, 1./max(m.w, 1e-5)); pm += m.xy*.25; }
+          for (int i=0;i<4;i++){ vec4 m = texelFetch(tPrev, clamp(b+ivec2(i&1, i>>1), ivec2(0), mx), 0); far = max(far, 1./max(abs(m.w), 1e-5)); pm += m.xy*.25; }
           gone = max(smoothstep(tol, tol*2.+.04, 1.-far/ez), .5*smoothstep(.6, 2.5, length((pm-vel)*uOutRes.xy))); }
-        o = vec4(vel, gone, 1./clamp(own, .02, 1e5)); }` });
+        o = vec4(vel, gone, (abs(texelFetch(gD, c, 0).w-6.) < .5 ? -1. : 1.)/clamp(own, .02, 1e5)); }` });
     this.pass = new Pass('taa', { uniforms: this.u, out: false, frag: /* glsl */`layout(location=0) out vec4 oCol; layout(location=1) out vec4 oHis;
       uniform sampler2D tCur, tHist, tMo; uniform float uReset, uStill;
       vec3 toY(vec3 c){ return vec3(dot(c, vec3(.25,.5,.25)), dot(c, vec3(.5,0.,-.5)), dot(c, vec3(-.25,.5,-.25))); }
