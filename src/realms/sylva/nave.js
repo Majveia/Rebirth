@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { makeSurface, surfaceMesh } from '../../core/surface.js';
 import { BUMP, SEAM } from '../parts/shapes.js';
+import { METRIC } from './land.js';
 import { NX, BAY, HB, Z0, PIERS, Z1, SPR, ARC, SILL, OUT, ASPR, AARC, ROSE, zOf, gv, ga, PLAN, GLASS } from './plan.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -65,7 +66,7 @@ export function roseGeometry(lod = 0) {
   return tubes(L, 6);
 }
 
-const WOOD_PARS = BUMP + SEAM + PLAN + 'float g3(vec3 p){ return (vnoise(p)-.5)*1.5; }';
+const WOOD_PARS = BUMP + SEAM + PLAN + METRIC + 'float g3(vec3 p){ return (vnoise(p)-.5)*1.5; }';
 /** living wood: pale and smooth like beech where it is high, mossed where it is low; gold sap in the seams. Asleep it is stone */
 export const woodSurface = (name, { local = false } = {}) => makeSurface({ name, attributes: 'in vec4 aT; in vec4 iA; in float iT;', varyings: 'vec4 vT; vec3 vQ', vertex: /* glsl */`
     vec3 l_ = position; l_.xz += aT.w*.16*vec2(sin(aT.x*2.1+iA.w*3.+l_.y*.21), cos(aT.x*1.7+iA.w*5.+l_.y*.19)); ${local ? '' : 'l_.x *= iT; l_.z *= iT;'} P = l_+iA.xyz; N = normal; ${local ? '' : 'N.x *= iT; N.z *= iT;'} PP = P; vT = vec4(aT.xyz, iA.w); vQ = vec3(uv.x*TAU, uv.y, aT.z); vUV = uv;`, fragmentPars: WOOD_PARS, surface: /* glsl */`
@@ -74,7 +75,7 @@ export const woodSurface = (name, { local = false } = {}) => makeSurface({ name,
     float h = (-furrow*.055*e1+(n2*.022+n3*.010)*e2); s.N = bumpN(s.N, vWP, h);
     vec3 beech = mix(vec3(.36,.315,.26), vec3(.66,.61,.53), plate); beech = mix(beech, vec3(.47,.50,.40), lich*.40); beech *= 1.-.55*furrow; float low = smoothstep(9., .5, vWP.y+n2*3.), top_ = saturate(s.N.y*.9+.25+n2*.5); float moss = saturate(low*(.25+top_*1.1)+.35*top_*smoothstep(26., 4., vWP.y))*smoothstep(.2, .8, n3+.35); vec3 mossC = mix(vec3(.030,.066,.012), vec3(.105,.165,.030), n3); 
     vec3 bone = mix(vec3(.36,.345,.33), vec3(.60,.58,.55), plate)*(1.-.5*furrow); float ash = smoothstep(.25, .75, s.N.y+.3*n2); bone = mix(bone, vec3(.62,.62,.63), ash*.6); s.albedo = mix(bone, mix(beech, mossC, moss), al); s.rough = mix(.88, mix(.58+.22*furrow, .92, moss), al); s.ao = (1.-.55*furrow*e1)*mix(.55, 1., smoothstep(-.1, 1.6, vWP.y));
-    float line = lineAA(abs(n1*.5+.18*n2)*.55, .011, px)*step(.35, fract(id*.37)); float up = pow(.5+.5*sin(len*.42-uTime*1.5+id*2.), 14.); s.emissive = vec3(1.,.50,.13)*(line*(al*(.35+3.6*up)+5.*fr)+fr*.35*(1.-furrow)); s.metal = line*al; s.albedo = mix(s.albedo, vec3(1.,.72,.34), line*al);` });
+    float line = lineAA(metric(n1*.5+.18*n2, px), .009, px)*step(.35, fract(id*.37)); float up = pow(.5+.5*sin(len*.42-uTime*1.5+id*2.), 14.); s.emissive = vec3(1.,.50,.13)*(line*(al*(.35+3.6*up)+5.*fr)+fr*.35*(1.-furrow)); s.metal = line*al; s.albedo = mix(s.albedo, vec3(1.,.72,.34), line*al);` });
 /** everything that shines: relief, lead, hand-blown colour. src fills c (light through the pane), lead, id, at */
 const glassSurface = (name, attributes, vertex, src, gain = '1.') => makeSurface({ name, attributes, shadow: false, doubleSided: true, vertex, fragmentPars: BUMP + SEAM + PLAN + GLASS, surface: /* glsl */`
     float al = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, px = length(fwidth(vWP))*.8, b = max(px, .004), lead, near = saturate(.10/px-.15); vec3 id, c; vec2 at; ${src}

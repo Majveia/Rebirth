@@ -1,6 +1,7 @@
 // SYLVA: the plan of the cathedral. One set of numbers for the wood, the glass, the light that falls through it and the feet that walk in it.
 // The nave runs along -Z. A pier-tree stands every 24 m; every rib of the vault is one shaft of such a tree, bent over like a palm.
 export const NX = 18, BAY = 24, HB = 12, Z0 = 48, PIERS = 15, Z1 = -300, SPR = 28, ARC = 60, SILL = 27, OUT = 34, ASPR = 7.5, AARC = 16, ROSE = { y: 42, r: 14.3 }, POOL = { z: -262, r: 15 };
+export const PLACES = { undercroft: [-112, -196], clearing: [128, -236] };
 export const zOf = i => Z0 - BAY * i;
 /** height of the vault d metres from the axis of a nave pier */
 export const gv = d => { const q = Math.min(40, Math.max(0, d - 1.6)); return SPR + Math.sqrt(ARC * ARC - (ARC - q) ** 2); };
@@ -71,7 +72,11 @@ export const ROOM = /* glsl */`
 #define ROOM_TINT
 #define ROOM_IRR
 #define ROOM_SPEC
-vec3 canopy(vec3 P){ vec3 L = uSunDir; vec2 h = P.xz+L.xz*(74.-P.y)/max(L.y, .1); float n = textureLod(tNoise2, h*.0061, 0.).x*.6+textureLod(tNoise2, h*.019+uTime*.0006, 0.).x*.4; float d = smoothstep(.52, .66, n); return mix(vec3(.9,1.05,.55), vec3(1.15,1.,.74), d)*d*1.15; }
+#define ROOM_AIR
+const vec2 UC = vec2(${f(PLACES.undercroft[0])}, ${f(PLACES.undercroft[1])}), CL = vec2(${f(PLACES.clearing[0])}, ${f(PLACES.clearing[1])});
+float crypt(vec3 P){ float d = length(P.xz-UC); return smoothstep(30., 23., d)*smoothstep(27., 20., P.y); }
+// sun through leaves: wide rooms of light, and inside them the small round coins every gap in the crown throws on the ground
+vec3 canopy(vec3 P){ vec3 L = uSunDir; vec2 h = P.xz+L.xz*(70.-P.y)/max(L.y, .1); float a = textureLod(tNoise2, h*.0061, 0.).x, c = textureLod(tNoise2, h*.047+uTime*.0009, 0.).x, e = textureLod(tNoise2, h*.13-uTime*.0021, 0.).x; float n = a*.52+c*.33+e*.15; float op = smoothstep(44., 30., length(h-L.xz*4.-CL)); float d = max(smoothstep(.505, .60, n), op); return mix(vec3(.80,1.05,.42), vec3(1.18,1.,.72), d)*d*1.3*(1.-crypt(P)); }
 vec3 pale(vec3 c, float al){ return mix(vec3(lum(c)*.55+.10)*vec3(.92,.97,1.06), c*1.55, al); }
 vec3 shaftTint(vec3 P){
   vec3 L = uSunDir; if (abs(P.x) > NX+17. || P.z < Z1 || P.z > Z0+40. || P.x < -NX-.2) return canopy(P);
@@ -86,12 +91,14 @@ vec3 vaultGlow(float z){ vec3 c = jewel(along(z)+.07)*.50+vec3(.07,.06,.045); re
 vec3 roseGlow(){ return mix(vec3(.30,.32,.36), vec3(2.6,1.25,.62), lifeAt(vec3(0., ROSEY, Z1))); }
 float strip(vec2 n, vec2 a, vec2 b){ a = normalize(a); b = normalize(b); vec2 m = normalize(a+b); float w = acos(clamp(dot(a, b), -1., 1.)); return w/PI*saturate(dot(n, m)*.72+.28*(.5+.5*dot(n, m))); }   // light from an endless band, seen in section
 vec3 roomIrr(vec3 sky, vec3 P, vec3 N){
-  float in_ = inNave(P); vec3 wood = sky*mix(.42, .30, saturate(P.y/40.))*(.55+.45*N.y); if (in_ < .003) return wood; vec2 n = N.xy, p = P.xy; vec3 E = vec3(0); float zz = P.z-6.;
+  float in_ = inNave(P); float al_ = lifeAt(P); vec3 wood = sky*mix(.62, .36, saturate(P.y/40.))*(.66+.34*N.y)*mix(vec3(1.), vec3(.95,1.10,.72), al_); { float k = crypt(P); if (k > .003){ float d = length(P.xz-UC); wood = mix(wood, sky*mix(.05, .16, smoothstep(12., 27., d)*(.5+.5*dot(N.xz, normalize(P.xz-UC+1e-3))))+vec3(.012,.42,.40)*al_*(.62-.38*N.y)*smoothstep(13., 1., P.y)*(.35+.65*smoothstep(8., 20., d))*.30, k); } } if (in_ < .003) return wood; vec2 n = N.xy, p = P.xy; vec3 E = vec3(0); float zz = P.z-6.;
   E += wallGlow(zz, -1.)*strip(n, vec2(-NX, SILL)-p, vec2(-NX, 57.)-p); E += wallGlow(zz, 1.)*strip(n, vec2(NX, SILL)-p, vec2(NX, 57.)-p); E += vaultGlow(zz)*strip(n, vec2(-NX, 57.)-p, vec2(NX, 57.)-p);
   vec3 r = vec3(0., ROSEY, Z1)-P; float d2 = dot(r, r); E += roseGlow()*(ROSER*ROSER/(d2+ROSER*ROSER))*saturate(dot(N, r)/sqrt(d2)*.8+.2)*2.2; { vec3 g = textureLod(tEnv, vec3(-1.,.04,0.), 4.).rgb*uAmbient, h = textureLod(tEnv, vec3(1.,.04,0.), 4.).rgb*uAmbient; float open_ = smoothstep(26., 4., P.y); E += open_*(g*strip(n, vec2(-NX-8., -1.)-p, vec2(-NX-8., 16.)-p)+h*strip(n, vec2(NX+8., -1.)-p, vec2(NX+8., 16.)-p))*.55; } return mix(wood, E*1.55, in_); }
+// mist in the nave wears the colour of the windows beside it; under the roots it is night
+vec3 roomAir(vec3 amb, vec3 P){ float al = lifeAt(P), in_ = inNave(P); vec3 c = mix(amb, (wallGlow(P.z-6., -1.)*.6+wallGlow(P.z-6., 1.)*.4+vaultGlow(P.z-6.)*.5)*mix(.16, .30, smoothstep(0., 40., P.y)), in_); return mix(c, amb*.035+vec3(.0,.050,.055)*al*smoothstep(16., 2., P.y), crypt(P)); }
 // where a reflected ray ends inside the nave
 vec3 roomSpec(vec3 sky, vec3 P, vec3 R, float rough){
-  float in_ = inNave(P); if (in_ < .003) return sky*.35; float side = R.x < 0. ? -1. : 1., t = (side*NX-P.x)/(abs(R.x) < 1e-3 ? 1e-3*side : R.x), tz = R.z < 0. ? (Z1-P.z)/min(R.z, -1e-3) : 1e4; float b = .25+rough*14.; vec3 c;
+  float in_ = inNave(P); if (in_ < .003) return sky*mix(.45, .05, crypt(P)); float side = R.x < 0. ? -1. : 1., t = (side*NX-P.x)/(abs(R.x) < 1e-3 ? 1e-3*side : R.x), tz = R.z < 0. ? (Z1-P.z)/min(R.z, -1e-3) : 1e4; float b = .25+rough*14.; vec3 c;
   if (tz < t && P.y+R.y*tz < vaultY(vec2(P.x+R.x*tz, Z1))){ vec3 q = P+R*tz; c = roseGlow()*smoothstep(ROSER+b, ROSER-b, length(q.xy-vec2(0., ROSEY))); }
   else { vec3 q = P+R*t; float top = 57.; if (q.y > top){ t = (62.-P.y)/max(R.y, .05); q = P+R*t; c = vaultGlow(q.z); } else c = wallGlow(q.z, side)*smoothstep(SILL-b, SILL+b, q.y)*smoothstep(11.5+b, 9.-b*.3, abs(abs(bayZ(q.z))-HB)); }
   return mix(sky*.35, c*1.6, in_); }
