@@ -21,6 +21,8 @@ const RIDES = {
   letgo: { realm: 'caelum', s: 9, from: [-22, 0, -70, 0], air: [0, 0, -17], keys: [[J, 0, 9]], column: [-22, -96], film: [] },
   cable: { realm: 'caelum', s: 12, from: `(() => { const r = RB.world.live.rails[0], a = r[2], b = r[3], l = a.distanceTo(b), x = (b.x - a.x) / l, z = (b.z - a.z) / l; return [a.x + z * 1.8, a.y + 1.7, a.z - x * 1.8, Math.atan2(-x, -z)]; })()`, air: 16, keys: [[W, 0, 12]], film: [] },
   skyway: { realm: 'caelum', s: 330, keys: [[W, 0, 330]], pilot: [{ at: [-22, -96], r: 9, up: 30 }, { bell: 0 }, { at: [-72, -262], r: 9, up: 52 }, { at: [176, -372], r: 11, up: 74 }, { bell: 1 }, { at: [430, -520], r: 10, up: 108 }, { at: [614, -1204], r: 11, up: 176 }, { bell: 3 }, { at: [300, -760], r: 11, up: 158 }, { at: [-226, -556], r: 12, up: 226 }, { bell: 2 }], film: [] },
+  nave: { realm: 'sylva', s: 17, keys: [[W, .2, 17], [R, .9, 17], [A, 4, 4.5], [D, 5, 6], [A, 6.5, 7], [J, 9, 9.2], [J, 9.8, 13]], film: [2, 4.4, 6, 9.3, 11, 14] },
+  woods: { realm: 'sylva', s: 14, from: `[230, RB.world.groundAt(230, -170), -170, 1.1]`, keys: [[W, .1, 14], [R, .6, 14], [A, 3, 4], [D, 5, 6.4], [A, 8, 9.2], [J, 10.5, 12]], film: [2.5, 5.5, 8.5, 11] },
   lab: { realm: 'lab', s: 14, keys: [[W, .2, 14], [A, 2, 2.6], [D, 4, 5.4], [J, 6, 6.2], [A, 7, 8.6], [R, 9, 14], [D, 10, 12]], film: [] },
 };
 const names = ask.length ? ask : ['sea', 'wave', 'bell', 'descent', 'carve', 'leap', 'road', 'roadcarve', 'lab'], st = await stage('ride'); let bad = 0;

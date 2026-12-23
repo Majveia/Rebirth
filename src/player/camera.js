@@ -16,6 +16,11 @@ const V3 = () => new THREE.Vector3(), A = V3(), B = V3(), D = V3(), R = V3(), E 
 const REST = -.13, CHEST = 1.42; // resting tilt; what the lens cares about, metres above the feet
 const hash = i => { i = Math.imul(i ^ i >>> 15, 0x2c1b3c6d); i = Math.imul(i ^ i >>> 12, 0x297a2d39); return ((i ^ i >>> 15) >>> 0) / 2147483648 - 1; }, noise = (t, s) => { const i = Math.floor(t), f = t - i, u = f * f * f * (f * (f * 6 - 15) + 10); return mix(hash(i + s * 7919), hash(i + 1 + s * 7919), u); };
 
+/** trees stand outside the solids: how far a ray flies before it meets a trunk. A trunk never leaves its own cell */
+const trunk = (w, F, x, y, z, L) => {
+  const T = w.live?.forest, l = hypot(x, z); let best = Infinity; if (!T?.site || F.y > 60 || l < .02) return best; const c = T.cell, X = F.x + x * L, Z = F.z + z * L, i1 = Math.floor(max(F.x, X) / c), j1 = Math.floor(max(F.z, Z) / c);
+  for (let j = Math.floor(min(F.z, Z) / c); j <= j1; j++) for (let i = Math.floor(min(F.x, X) / c); i <= i1; i++) { const s = T.site(i, j); if (!s) continue; const px = s[0] - F.x, pz = s[1] - F.z, a = (px * x + pz * z) / l, o = 4.84 - px * px - pz * pz + a * a; if (a > 0 && o > 0) { const t = (a - Math.sqrt(o)) / l; if (t > 0 && t < best) best = t; } } return best;
+};
 export class CameraRig {
   constructor(engine, player, input) {
     Object.assign(this, { engine, player, input, yaw: 0, pitch: REST, dist: 6, free: false, calm: false, photo: null, blend: null, wasFree: false }); player.rig = this;
@@ -71,14 +76,14 @@ export class CameraRig {
   /** when something would come between, drift to the nearest place that sees the hero: under a lip, over a wall, beside a pillar */
   seek(F, L, th, w, dt) {
     const S = w.solids; if (!S?.bvh) return; if ((this.tSeek -= dt) <= 0) {
-      this.tSeek = .05; const free = (y, p) => { const t = clamp(th + p, -1.45, 1.3), c = cos(t), h = S.raycast(F.x, F.y, F.z, sin(this.yaw + y) * c, -sin(t), cos(this.yaw + y) * c, L + .3, false); return h ? h.distance / L : 1; }, d = free(0, 0); let best = d + .1; const was = this.toY || this.toP; this.toY = this.toP = 0;
+      this.tSeek = .05; const free = (y, p) => { const t = clamp(th + p, -1.45, 1.3), c = cos(t), X = sin(this.yaw + y) * c, Y = -sin(t), Z = cos(this.yaw + y) * c, h = S.raycast(F.x, F.y, F.z, X, Y, Z, L + .3, false), d = h ? h.distance / L : 1; return min(d, trunk(w, F, X, Y, Z, L + .3) / L); }, d = free(0, 0); let best = d + .1; const was = this.toY || this.toP; this.toY = this.toP = 0;
       if (d < .95 || was && free(0, 0) < 1) for (const [y, p, cost] of PLACES) { const f = free(y, p) - cost; if (f > best) { best = f; this.toY = y; this.toP = p; } }
     }
     const k = ease(3.6, dt); this.slipY += (this.toY - this.slipY) * k; this.slipP += (this.toP - this.slipP) * k;
   }
   /** solid things between lens and hero. Whiskers feel walls before they arrive; a passing pillar is let pass; a wall draws the arm in, never pops it */
   reach(F, C, w, dt) {
-    const S = w.solids; D.subVectors(C, F); const L = D.length(); if (!S?.bvh || L < .1) { this.arm += (1 - this.arm) * ease(3, dt); return; } D.multiplyScalar(1 / L); const cast = (x, y, z) => { const l = hypot(x, y, z), hit = S.raycast(F.x, F.y, F.z, x / l, y / l, z / l, L + .35, false); return hit ? hit.distance : Infinity; };
+    const S = w.solids; D.subVectors(C, F); const L = D.length(); if (!S?.bvh || L < .1) { this.arm += (1 - this.arm) * ease(3, dt); return; } D.multiplyScalar(1 / L); const cast = (x, y, z) => { const l = hypot(x, y, z), hit = S.raycast(F.x, F.y, F.z, x / l, y / l, z / l, L + .35, false), d = hit ? hit.distance : Infinity; return min(d, trunk(w, F, x / l, y / l, z / l, L + .35)); };
     let clear = cast(D.x, D.y, D.z) - .32; const mid = clear < L; R.set(D.z, 0, -D.x).normalize(); for (const [r, u] of WHISKERS) { const d = cast(D.x + R.x * r, D.y + u, D.z + R.z * r); if (d < L) clear = min(clear, mix(L, d, .55)); } const to = sat(max(.55, clear) / L);
     if (to < this.arm - 1e-3) { this.blocked = min(.3, this.blocked + dt); this.hold = .3; this.arm += (to - this.arm) * ease(mid ? mix(4, 24, sat(this.blocked / .2)) : 5, dt); } else { this.blocked = max(0, this.blocked - dt); if ((this.hold -= dt) < 0) this.arm += (to - this.arm) * ease(2.4, dt); }
     C.copy(F).addScaledVector(D, L * this.arm); A.set(C.x, C.y - .2, C.z);
