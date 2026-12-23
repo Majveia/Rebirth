@@ -39,9 +39,9 @@ vec3 ringLight(GB g, vec3 P, vec3 V, float vis){
   vec3 M = (q*((2.*r2+s-a)/(2.*r2))+A*h)/sqrt(s); float m2 = min(dot(M, M), 1.), I = uRing[0].w*sq(saturate(1.-sq(dot(d, d)/11.6))); if (I < 1e-4) return vec3(0); // M: where the light comes from on average; its length says how much the ring agrees
   vec3 e = -q*inversesqrt(r2), w = cross(A, e); float lit = 0., sum = 0.;
   for (int i = 0; i < 4; i++){ vec3 l = C+R*(i == 0 ? e : i == 1 ? w : i == 2 ? -w : -e)-P; float l2 = dot(l, l), len = sqrt(l2), t, k = 1./(l2+.01); l /= len; t = dot(uRing[2].xyz-P, l); float near = length(P+l*clamp(t, 0., len)-uRing[2].xyz); lit += k*(1.-(1.-smoothstep(uRing[2].w*.55, uRing[2].w*1.35, near))*smoothstep(0., .07, t)*smoothstep(0., .05, len-t)); sum += k; }
-  bool cloth = g.model == M_CLOTH; float nv = max(abs(dot(N, V)), .02), wr = cloth ? .35 : g.model == M_SSS ? .4*g.param : 0., x = (dot(N, M)+wr)/(1.+wr), E = .5*(x+sqrt(x*x+(1.-m2)*.25+1e-4))*TAU*R/(s+.012); vec3 c;
-  if (cloth){ vec3 L = normalize(M+1e-4), H = normalize(L+V); float nh = saturate(dot(N, H)), nl = saturate(x); // dark wool still scatters a little of any light, most of all where it turns away from the eye: that draws the folds
-    c = (g.albedo+vec3(.017, .014, .012)+vec3(.055, .045, .040)*pow(1.-nv, 2.5))*E+mix(vec3(1), g.albedo*2.5, .6)*(g.param*D_Charlie(nh, g.rough)/(4.*(nl+nv-nl*nv)+.05)*1.2*E); }
+  bool cloth = g.model == M_CLOTH; float nv = max(abs(dot(N, V)), .02), wr = cloth ? .22 : g.model == M_SSS ? .4*g.param : 0., x = (dot(N, M)+wr)/(1.+wr), E = .5*(x+sqrt(x*x+(1.-m2)*.25+1e-4))*TAU*R/(s+.012); vec3 c;
+  if (cloth){ vec3 L = normalize(M+1e-4), H = normalize(L+V); float nh = saturate(dot(N, H)), nl = saturate(x); E *= 3.1/(1.+1.15*E); // dark wool still scatters a little of any light, most of all where it turns away from the eye: that draws the folds. Close to the ring it saturates, so the light carries down to the hem
+    c = (g.albedo+vec3(.016, .013, .011)+vec3(.200, .160, .140)*pow(1.-nv, 1.6))*E+mix(vec3(1), g.albedo*2.5, .6)*(g.param*D_Charlie(nh, g.rough)/(4.*(nl+nv-nl*nv)+.05)*1.2*E); }
   else { vec3 f0 = mix(vec3(.04), g.albedo, g.metal), Rv = reflect(-V, N); if (g.model == M_CLEARCOAT) f0 = max(f0, vec3(.05)); float ra = dot(Rv, A), tt = h/(abs(ra) < 1e-3 ? 1e-3 : ra); vec3 y = (tt > 0. ? Rv*tt : Rv*4.)-d; y -= A*dot(y, A); // the point of the ring this mirror sees best
     vec3 l = d+y*(R*inversesqrt(dot(y, y)+1e-6)); float l2 = dot(l, l); vec3 L = l*inversesqrt(l2), H = normalize(L+V); float ro = max(g.rough*g.rough, .012), nl = saturate(dot(N, L)), vh = saturate(dot(V, H)); vec3 F = F_Schlick(f0, vh);
     c = g.albedo*(1.-g.metal)*E+F*(PI*D_GGX(saturate(dot(N, H)), ro)*V_Smith(nv, nl+1e-4, ro)*nl*min(TAU*R, 4.7*ro*sqrt(l2)+.01)/(l2+.01)); }
@@ -84,8 +84,8 @@ export class LightingPass {
     if (this.pass && this.was === room.glsl) return; this.was = room.glsl; this.pass?.dispose();
     this.pass = new Pass('lighting', { uniforms: { ...this.u, ...GI_UNIFORMS, ...room.uniforms }, frag: `${MODEL_DEFS}${GBUF_READ}${SH_EVAL}${FOG}${BRDF}${GI_GLSL}${ROOM_GLSL()}${SOFT_GLSL}${SHADE}
       uniform sampler2D tAO, tRefl; uniform float uGI, uRefl;
-      // Under a black sky a dark thing would vanish. Reflections, and only they, still see a faint cool light from above: gold and polished edges answer it far more than stone, the sky itself stays black
-      const float STARS = .20;
+      // Under a black sky a dark thing would vanish. Reflections, and only they, still see a faint cool light from above: metal and worked edges answer it more than stone, a true mirror hardly at all (it shows the black sky), and the sky itself stays black
+      const float STARS = .70;
       vec3 seen(Field f, vec3 sky, vec3 P, vec3 R, float rough){
       #ifdef ROOM_SPEC
         return roomSpec(sky, P, R, rough)+giGlow(f, R)*.6*rough;
@@ -117,7 +117,7 @@ export class LightingPass {
         vec2 e = envBRDF(nv, g.rough); vec3 Fe = f0*e.x+e.y; Fe *= 1.+f0*(1./max(e.x+e.y, .05)-1.); // multi-scatter energy compensation
         float so = saturate(pow(nv+vis, exp2(-16.*g.rough-1.))-1.+vis); vec3 Rr = normalize(mix(R, g.N, g.rough*g.rough*.6)); float hor = saturate(1.+dot(Rr, g.N)*1.2); hor *= hor;
         vec3 spec = seen(gf, textureLod(tEnv, Rr, g.rough*5.).rgb*uAmbient, P, Rr, g.rough); if (uRefl > .5){ vec4 rf = textureLod(tRefl, vUV, 0.); spec = mix(spec, rf.rgb, rf.a); }
-        spec += vec3(.42, .60, 1.)*(STARS/(1.+2.5*lum(Fe))/(1.+40.*lum(shIrr(vec3(0., 1., 0.))*uAmbient))*(.22+.78*smoothstep(-.6, .8, Rr.y))); c += spec*Fe*so*hor*(g.model == M_CLOTH ? .35 : 1.);
+        spec += vec3(.42, .60, 1.)*(STARS*smoothstep(.06, .46, g.rough)*(1.15-.75*g.rough)*(g.model == M_LIT || g.model == M_CLOTH ? 1. : .3)/(1.+8.*lum(Fe))/(1.+40.*lum(shIrr(vec3(0., 1., 0.))*uAmbient))*(.22+.78*smoothstep(-.6, .8, Rr.y))); c += spec*Fe*so*hor*(g.model == M_CLOTH ? .35 : 1.);
         if (g.model == M_CLEARCOAT) c += seen(gf, textureLod(tEnv, R, .4).rgb*uAmbient, P, R, .05)*(.04+.96*pow5(1.-nv))*so;
         if (g.model == M_CLOTH) c += irr*g.param*pow(1.-nv, 3.5)*.55*vis;
         if (g.model == M_SAND){ // glints: sparse mirror grains that flash as you move
