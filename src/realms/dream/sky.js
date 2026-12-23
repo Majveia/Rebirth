@@ -12,8 +12,12 @@ export const AIR = {
   night:  { ray: [.0040, .0080, .0240, 8], mie: [.0040, .0048, .0070, 2.4], abs: [.0004, .0003, .0002], ozo: [.0006, .0012, .0001], gnd: [.10, .13, .20, .9], sun: [24, .60, .50, 1.05] },
 };
 export const airBlend = (a, b) => l => Object.fromEntries(Object.keys(b).map(k => [k, mix(a[k], b[k], l)]));
-/** curtains of light: the same ribbon seen at eighteen heights, green where the air is thick, violet where it ends */
-const AURORA = /* glsl */`vec3 aurora(vec3 rd, vec3 lo, vec3 hi){ if (rd.y < .02) return vec3(0); vec3 c = vec3(0); float j = blueT(ivec2(gl_FragCoord.xy)).x; for (int i = 0; i < 18; i++){ float h = (float(i)+j)/18.; vec2 p = rd.xz/(rd.y+.09)*(.72+.95*h); vec2 w = p*.052; float a = textureLod(tNoise2, w*vec2(.9, .6)+vec2(uTime*.0011, .2), 0.).x-.5, b = textureLod(tNoise2, w*2.3+vec2(-uTime*.0017, .6), 0.).x-.5; float n = textureLod(tNoise2, w*vec2(.62, 1.7)+vec2(a*.42+b*.10, a*.55+uTime*.0007), 0.).x; float r = exp(-sq((n-.5)*30.))+.55*exp(-sq((n-.60)*44.)); float ray = .55+.9*textureLod(tNoise2, p*.31+vec2(a, uTime*.004), 0.).x; c += mix(lo, hi, smoothstep(.12, .80, h))*r*ray*smoothstep(0., .07, h)*exp(-h*2.5); } return c/18.*smoothstep(.02, .20, rd.y); }`;
+/** Curtains of light. Each is a thin wall that winds around the watcher at its own distance, so a ray meets it once and nothing needs marching: a sharp hem, rays that climb and fade, brighter where a fold is seen along its length */
+const AURORA = /* glsl */`vec3 aurora(vec3 rd, vec3 lo, vec3 hi){ if (rd.y < .02) return vec3(0); float q = length(rd.xz)+1e-4, e = rd.y/q; vec2 d = rd.xz/q, s = vec2(-d.y, d.x); vec3 c = vec3(0);
+  for (int i=0;i<4;i++){ float k = float(i); vec2 u = d*(.115+.030*k)+vec2(.31*k+uTime*.0012, .47*k-uTime*.0007); float f = textureLod(tNoise2, u, 0.).x, g = textureLod(tNoise2, u+s*.0040, 0.).x, r = 1.05*exp(k*.63)*(1.+1.35*(f-.5)), y = r*e-1.; if (y < -.05 || y > 5.) continue;
+    vec4 n = textureLod(tNoise2, d*(.62+.21*k)+vec2(.13*k-uTime*.0021, uTime*.0013), 0.); float fold = min(abs(g-f)*26., 1.), ray = .22+1.4*smoothstep(.36, .70, n.x*.55+n.z*.45), tall = mix(.7, 2.4, smoothstep(.35, .65, n.x)), part = smoothstep(.30, .66, textureLod(tNoise2, u.yx*.7+.2*k, 0.).x);
+    float hem = smoothstep(-.012, .035+.10*n.z, y); c += (lo*hem*(1.5*exp(-y*8.)+exp(-y*3.0/tall)) + hi*smoothstep(.04, .75, y)*exp(-y*.95/tall)*1.35)*ray*(.30+1.4*fold*fold)*part*(1.-.15*k); }
+  return c*.15*smoothstep(.02, .14, rd.y); }`;
 /** o: { giant: { dir, R, axis, tint, sat } | null, moons: [{ dir, R, seed, tint }], sunR, galaxy: { axis, tint, gain } | null, stars, sheet, aurora: { low, high, gain }, luna: { R, seed, tint, gain } = the light is a full moon, near and enormous } */
 export function dreamSky(o) {
   const g = o.giant, m = o.moons || [], ga = o.galaxy, au = o.aurora, lu = o.luna; return `${SKY_LIB}${au ? AURORA : ''}
