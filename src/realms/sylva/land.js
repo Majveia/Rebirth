@@ -24,3 +24,6 @@ export const MOSS = /* glsl */`
   if (px < .06){ vec2 g = p*2.1, i = floor(g), k = fract(g)-.5; vec3 r = hash32(i+3.); if (r.x < .16+.2*al){ vec2 q = rot2(r.y*6.28)*(k-(r.yz-.5)*.6); float leaf = length(vec2(q.x*2.2+q.y*q.y*2., q.y*1.05))-.17; float m = smoothstep(px*2.1, -px*2.1, leaf); vec3 jc = jewel(along(p.y)+(r.z-.5)*.35); s.albedo = mix(s.albedo, mix(vec3(.42,.42,.43), jc*.6+.02, al), m); s.rough = mix(s.rough, .32, m); s.emissive += jc*m*al*.10; s.N = normalize(mix(s.N, LN, m*.7)); } }
   // the wave leaves threads of light in the ground: roots that remember
   float vein = abs(gnoise(p*.10+gnoise(p*.31)*.5)); s.emissive += vec3(1.,.52,.14)*(lineAA(vein*3., .02, px)*(.10*al+3.5*fr)+.12*fr);`;
+
+/** what the height map is too coarse to know: cushions of moss, a shoreline with bays and tongues */
+export const DETAIL = /* glsl */`float landDetail(vec2 p, vec3 n, float dist){ float k = smoothstep(46., 12., dist); if (k <= 0.) return 0.; return k*(.115*gnoise(p*.62)+.075*gnoise(p*1.7+3.)+.030*gnoise(p*4.3+9.)); }`;
