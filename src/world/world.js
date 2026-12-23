@@ -20,7 +20,7 @@ export class World {
     this.root = new THREE.Group(); e.scene.add(this.root); this.fxRoot = new THREE.Group(); e.fx.add(this.fxRoot); this.waves.length = 0; G.uWaves.value.forEach(w => w.set(0, 0, 0, 0)); G.uLifeBase.value = G.uLifeSky.value = 0; this.story.begin(realm); this.story.sky = 0;
     e.setRealm(realm); if (realm.land) this.terrain = new Terrain(e, realm.land); this.applyLook(0);
     this.live = await realm.build({ engine: e, world: this, scene: this.root, fx: this.fxRoot, terrain: this.terrain, player: F.player, audio: F.audio, vfx: F.fx, quality: e.quality }) || {};
-    this.solids.build(); e.rays.setRealm(realm, this); e.passes.gi?.setRealm?.(realm, this); e.passes.env.dirty = true; e.cut(); this.emit('realm', realm); return realm;
+    this.story.ready(); this.solids.build(); e.rays.setRealm(realm, this); e.passes.gi?.setRealm?.(realm, this); e.passes.env.dirty = true; e.cut(); this.emit('realm', realm); return realm;
   }
   unload() { if (!this.realm) return; this.live?.dispose?.(); const e = this.engine; for (const g of [this.root, this.fxRoot]) { g.parent?.remove(g); g.traverse(o => { o.geometry?.dispose?.(); }); } this.terrain?.dispose(); this.terrain = null; this.solids.clear(); this.movers.length = 0; e.lights.length = 0; this.realm = null; this.live = null; this.emit('unload'); }
   /** highest thing you can stand on at (x,z) that is not above y + a step. Terrain has no caves, so land always wins if higher */
@@ -39,7 +39,7 @@ export class World {
   lifeAt(x, z) { let l = G.uLifeBase.value; for (const w of this.waves) l = Math.max(l, Math.min(1, Math.max(0, (w.r - Math.hypot(x - w.x, z - w.z)) / (5 + Math.min(w.r, 400) * .07)))); return l; }
   applyLook(l) {
     const k = this.realm.look(l), g = G; g.uSunDir.value.fromArray(k.sunDir).normalize(); g.uSunColor.value.fromArray(k.sunColor); g.uAmbient.value.fromArray(k.ambient || [1, 1, 1]); g.uFogColor.value.fromArray(k.fogColor || [1, 1, 1]); g.uFog.value.fromArray(k.fog || [.0003, .01, 0, 1]); g.uFogSun.value.fromArray(k.fogSun || [1, 1, 1, .76]);
-    if (k.wind) { g.uWind.value.x = k.wind[0]; g.uWind.value.y = k.wind[1]; g.uWind.value.z = k.wind[2]; } if (k.ember) g.uEmber.value.fromArray(k.ember); const v = this.engine.passes.volumetric.u; v.uMist.value.fromArray(k.mist || [0, .1, 0, .5]); v.uShaft.value.fromArray(k.shaft || [1, 1, 1, 200]); this.engine.look = k; this.engine.grade = { ...GRADE_DEFAULT, ...(k.grade || {}) }; this.lookOverride?.(this.engine, k);
+    { const c = k.clear; if (c) { g.uClearA.value.set(c[0], c[1], c[2], c[6]); g.uClearB.value.set(c[3], c[4], c[5], 0); } else g.uClearA.value.w = 0; } if (k.wind) { g.uWind.value.x = k.wind[0]; g.uWind.value.y = k.wind[1]; g.uWind.value.z = k.wind[2]; } if (k.ember) g.uEmber.value.fromArray(k.ember); const v = this.engine.passes.volumetric.u; v.uMist.value.fromArray(k.mist || [0, .1, 0, .5]); v.uShaft.value.fromArray(k.shaft || [1, 1, 1, 200]); this.engine.look = k; this.engine.grade = { ...GRADE_DEFAULT, ...(k.grade || {}) }; this.lookOverride?.(this.engine, k);
   }
   update(dt) {
     this.time += dt; if (!this.realm) return; this.story.update(dt); const front = this.waves.reduce((m, w) => Math.max(m, w.r < w.max ? w.glow : 0), 0); let i = 0; for (const w of this.waves) { if (w.r < w.max) { w.r = Math.min(w.max, w.r + w.speed * dt); if (w.r >= w.max) this.emit('waveEnd', w); } G.uWaves.value[i++].set(w.x, w.y, w.z, w.r); } G.uWaveGlow.value += (front - G.uWaveGlow.value) * Math.min(1, dt * 2.5);

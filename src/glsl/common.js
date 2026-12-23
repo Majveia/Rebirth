@@ -131,8 +131,9 @@ vec3 shIrr(vec3 n){
 
 // Aerial perspective: height fog whose colour comes from the sky itself, so land dissolves into light.
 export const FOG = /* glsl */`
+float clearAir(vec3 a, vec3 d, float L){ if (uClearA.w <= 0.) return 0.; vec3 r = d/max(L, 1e-4); r += vec3(lessThan(abs(r), vec3(1e-5)))*2e-5; vec3 u = (uClearA.xyz-a)/r, v = (uClearB.xyz-a)/r, n = min(u, v), f = max(u, v); return max(min(min(f.x, f.y), min(f.z, L))-max(max(n.x, n.y), max(n.z, 0.)), 0.)*uClearA.w; }
 float fogAmount(vec3 ro, vec3 p){
-  vec3 d = p-ro; float L = length(d); float b = max(uFog.y, 1e-5);
+  vec3 d = p-ro; float L = length(d); L -= clearAir(ro, d, L); float b = max(uFog.y, 1e-5);
   float h0 = max(ro.y-uFog.z, -40.), h1 = max(p.y-uFog.z, -40.); float dh = h1-h0;
   float integ = abs(dh) > .01 ? (exp(-h0*b)-exp(-h1*b))/(b*dh) : exp(-h0*b);
   return uFog.w*(1.-exp(-uFog.x*L*max(integ, 0.))); }

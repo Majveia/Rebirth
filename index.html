@@ -6,11 +6,13 @@
 <meta name="claude:search" content="REBIRTH is a playable three.js universe: a cinematic, narrated voyage through sleeping worlds that you surf, fly and sing awake. Third-person exploration with keyboard, mouse, gamepad or touch, real-time global illumination, a mirror sea that remembers the galaxy, dunes, forest cathedrals, sky oceans, a neon nave and a black hole. In the spirit of Journey, Abzû and 2001.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#boot{position:fixed;inset:0;background:#000;z-index:9;transition:opacity 1.4s ease;pointer-events:none}#boot.gone{opacity:0}#boot i{position:absolute;left:50%;top:50%;width:74px;height:74px;margin:-37px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,190,96,.95),0 0 22px 1px rgba(255,140,40,.42),inset 0 0 18px rgba(255,140,40,.28);animation:boot 3.2s cubic-bezier(.45,.05,.55,.95) infinite}#boot.gone i{animation:none;transition:transform 1.3s cubic-bezier(.6,0,.3,1),opacity 1.3s;transform:scale(.02);opacity:1}@keyframes boot{0%,100%{transform:scale(.82);opacity:.35}50%{transform:scale(1.06);opacity:1}}</style>
 <link rel="stylesheet" href="/src/ui/style.css">
 </head>
 <body>
 <canvas id="view" aria-label="REBIRTH, a playable universe"></canvas>
 <div id="ui"></div>
+<div id="boot" aria-hidden="true"><i></i></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

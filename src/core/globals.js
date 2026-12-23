@@ -27,6 +27,7 @@ export const G = {
   uAmbient: { value: v3(1, 1, 1) },           // multiplier on sky lighting
   uFogColor: { value: v3(1, 1, 1) },          // tint on sky-derived fog colour
   uFog: { value: v4(0.0004, 0.01, 0, 1) },    // density, height falloff, base height, max opacity
+  uClearA: { value: v4(0, 0, 0, 0) }, uClearB: { value: v4(0, 0, 0, 0) }, // a box of clear air: min corner + how clear (0 off … 1 no fog inside), max corner
   uFogSun: { value: v4(1, 1, 1, 0.76) },      // rgb = sun in-scatter tint * strength, w = mie g
   uWind: { value: v4(1, 0, 0.6, 0) },         // dir.xz, strength 0..2, gust phase
   // life — the wave of rebirth
@@ -61,7 +62,7 @@ uniform mat4 uVPJ, uVP, uPrevVP, uInvVPJ, uInvVP, uViewM, uProjM;
 uniform vec3 uCam, uPrevCam, uCamFwd, uCamRight, uCamUp;
 uniform vec4 uProjInfo; uniform vec2 uJitter;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
-uniform vec4 uFog, uFogSun, uWind;
+uniform vec4 uFog, uFogSun, uWind, uClearA, uClearB;
 uniform vec4 uWaves[${MAX_WAVES}]; uniform float uWaveGlow, uLifeBase, uLifeOverride, uLifeSky;
 uniform vec3 uPlayer, uPlayerVel; uniform vec4 uEmber, uCall;
 uniform vec4 uAudio; uniform float uBeat;
