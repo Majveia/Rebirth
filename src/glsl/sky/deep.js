@@ -6,6 +6,7 @@ vec3 skSeen = vec3(0); vec4 skFields(vec3 q, float px){ skSeen = q; return vec4(
 #else
 vec4 skFields(vec3 q, float px){ float t = float(textureSize(tSkyMap, 0).x), blur = px*t*.64; vec4 f = blur < 2.2 ? textureLod(tSkyMap, q, 0.) : textureLod(tSkyLow, q, max(0., log2(px*float(textureSize(tSkyLow, 0).x)*.64))); return f*f*${FIELD_MAX}; }
 #endif
+vec3 skThrough = vec3(1); float skTau = 0.;   // what the air leaves of the deep sky in this direction · the dust skGalaxy met
 mat3 skBasis(vec3 pole, vec3 core){ vec3 a = normalize(pole), b = normalize(core-a*dot(core, a)); return mat3(cross(a, b), a, b); }
 mat3 skFrame(vec3 axis){ vec3 a = normalize(axis), b = normalize(cross(a, vec3(.13,.97,.2))); return mat3(cross(a, b), a, b); }  // columns: x, pole, core
 // 0 asleep → 1 awake, spreading over the sky from direction o (same frame as q); y = the travelling edge
@@ -13,20 +14,20 @@ vec2 skWake(vec3 q, vec3 o_, float life){ if (life >= .999) return vec2(1., 0.);
 
 // Light the painted matter. q in the galactic frame. warm = tint of old starlight. wake from skWake
 vec3 skGalaxy(vec3 q, SkPix k, vec3 warm, vec2 wake, float detail){
-  float old = exp(-3.2*(1.-q.z)); vec3 star = mix(vec3(.62,.77,1.10), warm, saturate(old*1.25));
-  if (detail < .5){ vec4 f = textureLod(tSkyLow, q, 2.); f *= f*${FIELD_MAX}; return (f.x*star*exp(-f.y*vec3(.8,1.,1.3)) + f.z*vec3(1.,.30,.32) + f.w*vec3(.34,.60,1.))*wake.x; }
+  float old = exp(-3.2*(1.-q.z)); vec3 star = mix(vec3(.64,.78,1.08), warm, saturate(old*1.25));
+  if (detail < .5){ vec4 f = textureLod(tSkyLow, q, 2.); f *= f*${FIELD_MAX}; return (f.x*star*exp(-f.y*vec3(.7,1.,1.5)) + f.z*vec3(1.,.30,.32) + f.w*vec3(.34,.60,1.))*skThrough*wake.x; }
   // everything drifts, dust against stars, slower than the eye can catch
   vec3 m = q+.0030*sin(q.yzx*5.+vec3(.0,2.1,4.2)+uTime*vec3(.050,.041,.033)); 
   vec3 z = m*6.5+vec3(uTime*.0009, 0., uTime*.0006); float fine = saturate(1.6-k.px*500.); vec4 nz = textureLod(tNoise3, z*3.7+.3, 0.); vec2 n = vec2(textureLod(tNoise3, z, 0.).w, nz.w)-.5;
   vec4 f = skFields(m+fine*.0036*(nz.xzw-.5), k.px); float tau = max(0., f.y+min(f.y, 1.4)*fine*(n.x*1.1+n.y*1.5));   // the painter's texels never show: dust is carved again at pixel scale
-  vec3 ext = exp(-tau*vec3(.80,1.,1.28)); float S = f.x, V = S*ext.y, lit = V*wake.x, con = .36*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0006, .005, lit);   // the heart is too crowded to resolve, the rim dissolves into stars
+  skTau = tau; vec3 ext = exp(-tau*vec3(.70,1.,1.50)); float S = f.x, V = S*ext.y, lit = V*wake.x, con = .36*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0012, .006, lit);   // the heart is too crowded to resolve, the rim dissolves into stars
   vec3 grain = con > .001 ? skGrain(q, k) : vec3(1), c = S*star*ext*mix(vec3(1), grain, con);
-  float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(1.,.13,.20), vec3(1.,.64,.56), smoothstep(.06, .8, h)) + u*mix(vec3(.20,.44,1.), vec3(.80,.94,1.04), smoothstep(.02, .35, u)))*exp(-tau*.30);   // colour lives at the rims, hearts burn pale
-  c *= wake.x;
+  float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(.95,.17,.19), vec3(1.,.62,.52), smoothstep(.05, .8, h)) + u*mix(vec3(.24,.46,1.), vec3(.80,.94,1.04), smoothstep(.02, .35, u)))*exp(-tau*vec3(.26,.40,.62));   // colour lives at the rims, hearts burn pale
+  c *= wake.x*skThrough;
   if (wake.y < .002) return c;
   // kintsugi: when the sky wakes, a hairline of gold runs along the rims of the lanes ahead of the light
   float line = exp(-sq((f.y*(1.+fine*n.x*.5)-1.5)/.24))*smoothstep(.02, .2, S);   // width follows the slope of the dust: razor where it is steep
-  return c + (vec3(1.,.55,.16)*line*1.5 + vec3(1.,.62,.30)*S*ext*(1.4+1.6*grain))*wake.y; }
+  return c + (vec3(1.,.55,.16)*line*1.5 + vec3(1.,.62,.30)*S*exp(-tau*vec3(.80,1.,1.28))*(1.4+1.6*grain))*wake.y; }
 /** milky-way band. axis = galaxy pole, core = colour of the old stars */
 vec3 galaxy(vec3 rd, vec3 axis, vec3 core, float detail){ vec3 q = rd*skFrame(axis); return skGalaxy(q, skPix(q), core, vec2(1., 0.), detail); }
 

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 G.tSkyMap ||= { value: null };                    // painted deep sky, sharp: cube of fields in the galactic frame (see paint.js)
 G.tSkyLow ||= { value: null };                    // the same, tiny, with mips: light probes and very rough water
 G.tStars ||= { value: null };                     // star catalogue, one texel per cell
+G.tGiant ||= { value: null };                    // a ringed giant (see giant.js)
 G.tAir ||= { value: null };                       // sky-view table of the atmosphere (see air.js)
 G.uAir ||= { value: new THREE.Vector4(0, 1, 1, 0) };
 
@@ -17,7 +18,7 @@ export const SKY_CORE = /* glsl */`
 #define SK_B ${STAR_GRID.B}.
 #define SK_C ${STAR_GRID.C}.
 #define SK_REF 3.05e-6
-uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir; uniform vec4 uAir;
+uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir, tGiant; uniform vec4 uAir;
 float skReact = 0.;      // how fast this sky pixel moves by itself (meteors): tells TAA to trust history less
 float skHG(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 
@@ -58,14 +59,18 @@ vec3 skStars(vec3 d, SkPix k, float gain, float sc){
       vec4 s = texelFetch(tStars, ivec2(q.x+F.z*N, row+q.y), 0); if (s.z <= 0.) continue; vec2 p = skPx(k, skDir((q+s.xy)/N, F.z)-d); float r2 = dot(p,p); if (r2 > 70.) continue;
       float b = min(exp2(s.z*18.-8.)*e, SK_CAP); if (l==1) b *= 1.+sc*sin(uTime*(4.+s.x*9.)+s.y*40.); c += mix(vec3(1), skTint(s.w), .2+.8*smoothstep(.05, .55, s.z))*b*(exp(-r2*2.2)+(l==1 ? .0035/(1.+r2*sqrt(r2)) : 0.)); } }
   vec2 q = floor(F.xy*SK_A), f = F.xy*SK_A-q; vec4 s = texelFetch(tStars, ivec2(q.x+F.z*SK_A, q.y), 0);
-  if (s.z > 0.){ vec2 p = skPx(k, skDir((q+s.xy)/SK_A, F.z)-d); float r2 = dot(p,p), r = sqrt(r2), u = .00175/k.px, b = min(exp2(s.z*18.-8.)*e, SK_CAP)*(1.+sc*sin(uTime*(5.+s.x*7.)+s.y*40.)); vec2 m = min(f, 1.-f); float win = smoothstep(0., .22, min(m.x, m.y))*min(1., SK_CAP*.2);
+  if (s.z > 0.){ vec2 p = skPx(k, skDir((q+s.xy)/SK_A, F.z)-d); vec3 h = vec3(pcg3(uvec3(ivec3(q, int(F.z)+61))))*U2F; float flux = exp2(s.z*18.-8.), r2 = dot(p,p), r = sqrt(r2), u = .00165*sqrt(flux/70.)*(.65+.9*h.y)/k.px, b = min(flux*e, SK_CAP)*(1.+sc*sin(uTime*(5.+s.x*7.)+s.y*40.)); vec2 m = min(f, 1.-f); float win = smoothstep(0., .22, min(m.x, m.y))*min(1., SK_CAP*.2);
     vec3 col = skTint(s.w); c += mix(col, vec3(1), .35)*b*exp(-r2*2.); c += col*b*win*.011/(1.+pow(r/(.55+.45*u), 2.6));
-    // aperture diffraction: three hair-thin axes, longer in red than in blue
-    float S = 0.; vec3 L = vec3(0); for (int i=0;i<3;i++){ vec2 a = i==0 ? vec2(0,1) : i==1 ? vec2(.866,.5) : vec2(-.866,.5); float w = p.x*a.y-p.y*a.x, l = abs(dot(p, a)); L += exp(-w*w*2.4)*exp(-l/(u*vec3(5.6,4.8,4.1))); } c += col*b*win*.008*L; }
+    // diffraction, no two alike: bare, a cross, six arms, a needle, eight arms, each at its own angle; longer in red than in blue
+    int n = h.x < .36 ? 0 : h.x < .62 ? 2 : h.x < .82 ? 3 : h.x < .92 ? 1 : 4; vec3 L = vec3(0); for (int i=0;i<n;i++){ float t = h.z*PI+PI*float(i)/float(n); vec2 a = vec2(cos(t), sin(t)); float w = p.x*a.y-p.y*a.x, l = abs(dot(p, a))*(i==1 ? 1.5 : 1.); L += exp(-w*w*2.4)*exp(-l/(u*vec3(5.6,4.8,4.1))); } c += col*b*win*.008*L; }
   return c; }
 float skTwinkle(float y){ return .05+.45*exp(-abs(y)*9.); }
 /** crisp stars, clustered by nature. dens 1 = clear night */
-vec3 stars(vec3 rd, float dens){ return skStars(rd, skPix(rd), dens, skTwinkle(rd.y)); }
+vec3 stars(vec3 rd, float dens){ vec3 q = rd*mat3(.36,.48,-.8, -.8,.6,0., .48,.64,.6); return skStars(q, skPix(q), dens, skTwinkle(rd.y)); }
+// what the air leaves of starlight at height y, against straight up: the last ten degrees sink into red
+vec3 skAirmass(float y){ return exp(-vec3(.08,.14,.28)*(1./(max(y, 0.)+.03)-.971)); }
+// the night air is never quite black: a breath of its own light, thicker towards the horizon, in slow bands
+vec3 skAirglow(vec3 rd){ float y = abs(rd.y); vec2 p = rd.xz/(y+.22); float n = textureLod(tNoise3, vec3(p*vec2(.050, .13)+uTime*.0003, .63), 0.).w; return vec3(.00125,.00190,.00205)*(.60+.125/(y+.11))*(.72+.56*n); }
 float sunDisc(vec3 rd, vec3 d, float cosR){ return smoothstep(cosR, cosR+(1.-cosR)*.18, dot(rd,d)); }
 
 // Light that arrives as countless stars too faint to name: points whose mean is 1, at any resolution or zoom.

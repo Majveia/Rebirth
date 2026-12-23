@@ -10,19 +10,19 @@ vec3 ember(vec3 rd, vec3 dir, float s, float detail){ if (s <= 0. || dot(rd.xz, 
 // NOX. Asleep: an almost empty black, one coal on the horizon. Reborn: out of that coal rises a river of stars, its heart just above the glass.
 #define NOX_EMBER vec3(.0349, 0., -.99939)
 vec3 skyNox(vec3 rd, float life, float detail){
-  mat3 M = skBasis(vec3(-.9437,.3288,-.0374), vec3(.0689,.1564,-.9853)); vec3 q = rd*M, warm = vec3(1.,.80,.55); vec2 w = skWake(q, NOX_EMBER*M, life); vec3 c = vec3(.00020,.00028,.00055)*exp(-abs(rd.y)*5.) + ember(rd, NOX_EMBER, 1.-.8*life, detail);
-  if (life < .001) return c; if (detail < .5) return c + skGalaxy(q, SkPix(vec3(0),vec3(0),vec3(0),1.,1.), warm, w, 0.);
-  SkPix k = skPix(q); vec4 f = skFields(q, k.px); float crowd = .55+.45*min(f.x*2., 1.);
-  return c + skGalaxy(q, k, warm, w, 1.) + (skStars(q, k, crowd, skTwinkle(rd.y))*mix(vec3(1), exp(-f.y*vec3(.8,1.,1.3)), .97) + deepField(q, k, 1.)*exp(-f.y*2.))*w.x; }
+  mat3 M = skBasis(vec3(-.9437,.3288,-.0374), vec3(.0689,.1564,-.9853)); vec3 q = rd*M, warm = vec3(1.,.78,.54); vec2 w = skWake(q, NOX_EMBER*M, life); vec3 c = skAirglow(rd) + ember(rd, NOX_EMBER, 1.-.8*life, detail);
+  if (life < .001) return c; skThrough = skAirmass(rd.y); if (detail < .5) return c + skGalaxy(q, SkPix(vec3(0),vec3(0),vec3(0),1.,1.), warm, w, 0.);
+  SkPix k = skPix(q); c += skGalaxy(q, k, warm, w, 1.); return c + (skStars(q, k, 1., skTwinkle(rd.y)) + (skTau < 2. ? deepField(q, k, 1.)*exp(-skTau*2.) : vec3(0)))*skThrough*w.x; }
 
 // AURUM. Asleep: a bronze dusk, the sun put out by a moon, only its crown left. Reborn: the moon lets go and the whole sky burns from rose to ultramarine.
 vec3 skyAurum(vec3 rd, float life, float detail){ vec3 c = skAir(rd), T = skAirT, s = uSunDir; float mu = dot(rd, s), px = 2.*uProjInfo.y*uRes.w; if (detail < .5 || rd.y < -.03) return c;
   float up = smoothstep(-.012, .004, rd.y), K = uAir.y*.10+.35; vec3 r = normalize(vec3(-s.z, 0., s.x)), u = cross(r, s);
-  vec4 g = skGiant(rd, vec3(.4198,.1132,-.9005), .185, vec3(.3101,.9507,-.0031), s, px); vec3 b = g.rgb*K; float hide = g.a;
+  vec4 g = skGiant(rd, vec3(.4198,.1132,-.9005), .185, vec3(.5546,.8267,.0953), s, px); vec3 b = g.rgb*K; float hide = g.a;
   float go = smoothstep(.02, 1., life); vec3 m1 = normalize(s+r*.52*go+u*.03*go); vec4 m = skMoon(rd, m1, .0202, s, 3.1, px); float m0 = m.a*(1.-go)*(1.-go); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);   // while it covers the sun the moon is a hole in the sky
+  m = skMoon(rd, vec3(-.2273,.3420,-.9118), .0235, s, 5.3, px); b = b*(1.-m.a)+m.rgb*K*.8; hide = max(hide, m.a);
   m = skMoon(rd, vec3(.0524,.3894,-.9196), .0098, s, 8.7, px); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);
-  if (life < .95) b += stars(rd, .9)*(1.-hide)*(1.-life);
-  c = c*(1.-m0*.90*up)+b*T*up;
+  if (life < .95) b += stars(rd, .9)*(1.-smoothstep(0., .04, hide))*(1.-life);
+  c = c*(1.-m0*.90*up)*(1.-g.a*.42*up)+b*T*up;   // a world without light is darker than the air before it, whatever physics says
   float d = skSheet(rd, px); vec3 lit = uSunColor*(skHG(mu, .62)*.80+.075); c = c*(1.-d*.35)+lit*d*sqrt(T)*up;   // high dust catches the last light
   return c+skSun(rd, s, .0190, skSunT(), m1, 1.055, px)*up*(1.-d*.4); }
 
