@@ -17,7 +17,7 @@ vec4 neonAt(vec3 P){ vec3 u = (P-NLO)/(NHI-NLO); vec4 v = textureLod(tNeon, clam
 vec3 roomIrr(vec3 sky, vec3 P, vec3 N){ vec3 q = P+N*2.6+vec3(0., .5, 0.); vec4 v = neonAt(q); vec3 u = clamp((q-NLO)/(NHI-NLO), .002, .998), D = textureLod(tNeonD, u, 0.).xyz*2.-1.; float L = lifeAt(P), k = .55+1.15*dot(N, D); float low = exp(-max(P.y, 0.)*.16)*saturate(.55-.55*N.y);
   return sky*v.a*mix(.35, 1., saturate(.5+.5*N.y))+v.rgb*(max(k, .12)*L*uNeon.x+(1.-L)*uNeon.y*(low+.05)); }
 vec3 roomSpec(vec3 sky, vec3 P, vec3 R, float rough){ vec4 a = neonAt(P+R*5.), b = neonAt(P+R*17.), c = neonAt(P+R*46.); float L = lifeAt(P), open = a.a*.2+b.a*.35+c.a*.45, up = smoothstep(-.05, .45, R.y); return sky*open*mix(.25, 1., up)+(a.rgb*.30+b.rgb*.42+c.rgb*.28)*(L*uNeon.x*.62+(1.-L)*uNeon.y*.5*exp(-max(P.y, 0.)*.12)); }
-vec3 roomAir(vec3 amb, vec3 P){ vec4 v = neonAt(P); float L = lifeAt(P); return amb*mix(.35, 1., v.a)+v.rgb*(L*uNeon.x*1.15+(1.-L)*uNeon.y*1.2*exp(-max(P.y, 0.)*.22)); }
+vec3 roomAir(vec3 amb, vec3 P){ vec4 v = neonAt(P); float L = lifeAt(P); return amb*mix(.35, 1., v.a)+v.rgb*(L*uNeon.x*.42+(1.-L)*uNeon.y*.9*exp(-max(P.y, 0.)*.22)); }
 `;
 /** lights: [{ x, y, z, c:[r,g,b], r }]; boxes: solid volumes of the plan */
 export async function bake(plan, lights, low, pause) {
@@ -38,7 +38,7 @@ export async function bake(plan, lights, low, pause) {
   await pause?.();
   // hand on: twice, a third of what the neighbours hold
   const step = (src, keep, give) => { const o = new Float32Array(src.length), nb = [1, -1, NX, -NX, NX * NY, -NX * NY]; for (let k = 1; k < NZ - 1; k++) for (let j = 0; j < NY; j++) for (let i = 1; i < NX - 1; i++) { const q = at(i, j, k); if (solid(i, j, k)) continue; let r = 0, g = 0, b = 0, w = 0; for (let s = 0; s < 6; s++) { if (s === 2 && j === NY - 1 || s === 3 && j === 0) continue; const e = q + nb[s]; if (H[(k + (s === 4) - (s === 5)) * NX + i + (s === 0) - (s === 1)] > (j + (s === 2) - (s === 3) + .5) * cell) continue; r += src[e * 3]; g += src[e * 3 + 1]; b += src[e * 3 + 2]; w++; } if (!w) continue; const f = give / 6; o[q * 3] = src[q * 3] * keep + r * f; o[q * 3 + 1] = src[q * 3 + 1] * keep + g * f; o[q * 3 + 2] = src[q * 3 + 2] * keep + b * f; } return o; };
-  let L = step(C, .80, .42); await pause?.(); L = step(L, .80, .42); await pause?.(); L = step(L, .85, .3); await pause?.();
+  let L = step(C, .84, .30); await pause?.(); L = step(L, .84, .30); await pause?.();
   // how much sky: horizons in eight directions, on a coarser grid
   const g = 8, GX = (HI[0] - LO[0]) / g, GY = (HI[1] - LO[1]) / g, GZ = (HI[2] - LO[2]) / g, S = new Float32Array(GX * GY * GZ), hAt = (x, z) => { const i = Math.floor((x - LO[0]) / cell), k = Math.floor((z - LO[2]) / cell); return i < 0 || k < 0 || i >= NX || k >= NZ ? 0 : H[k * NX + i]; }, reach = [5, 10, 17, 27, 42, 64, 96], dir = Array.from({ length: 8 }, (_, i) => [Math.cos((i + .5) * Math.PI / 4), Math.sin((i + .5) * Math.PI / 4)]);
   for (let k = 0; k < GZ; k++) { for (let i = 0; i < GX; i++) { const x = LO[0] + (i + .5) * g, z = LO[2] + (k + .5) * g, hs = dir.map(([a, b]) => reach.map(r => hAt(x + a * r, z + b * r))); for (let j = 0; j < GY; j++) { const y = (j + .3) * g; let v = 0; for (const h of hs) { let t = 0; for (let r = 0; r < 7; r++) t = Math.max(t, (h[r] - y) / reach[r]); v += 1 - t / Math.sqrt(1 + t * t); } S[(k * GY + j) * GX + i] = v / 8; } } if (k % 24 === 0) await pause?.(); }

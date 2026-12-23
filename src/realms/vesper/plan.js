@@ -23,13 +23,13 @@ export function street(x, z) {
   if (Math.abs(x) < NAVE.half - 4 && z < NAVE.front - 14 && z > NAVE.back + 30) h = -.35;
   return h - sink;
 }
-const f = v => (+v).toFixed(3);
+const f = v => v < 0 ? `(${(+v).toFixed(3)})` : (+v).toFixed(3);
 export const PLAN_GLSL = /* glsl */`
   vec2 wayX(float k){ return k == 0. ? vec2(8., 14.) : abs(k) == 2. ? vec2(7., 9.) : vec2(4., 6.); } vec2 wayZ(float k){ return k == 1. ? vec2(6., 10.) : vec2(4., 6.); }
   vec2 cwrap(vec2 p){ return p-${f(SIZE)}*floor(p/${f(SIZE)}+.5); }
   // x: metres to the kerb, negative on the roadway · y: canal · z: metres to the building line, negative inside a street · w: 1 plaza and nave
   vec4 road(vec2 p){ vec2 k = floor(p/${f(P)}+.5), a = abs(p-k*${f(P)}), wx = wayX(k.x), wz = wayZ(k.y); float A = a.x-wx.x, B = a.y-wz.x, r = 3.; float d = A > 0. && B > 0. ? (A < r && B < r ? r-length(vec2(r-A, r-B)) : min(A, B)) : min(A, B); float ca = abs(k.x) == 2. && A < 0. && B > 1.5 ? 1. : 0., w = 0.;
-    float q = min(min(${f(PLAZA.x)}-abs(p.x), ${f(PLAZA.z1)}-p.y), p.y-${f(NAVE.back - 20)}); if (q > 0.){ d = max(d, q); w = 1.; } return vec4(d, ca, min(a.x-wx.y, a.y-wz.y), w); }
+    float q = min(min(${f(PLAZA.x)}-abs(p.x), ${f(PLAZA.z1)}-p.y), p.y-(${f(NAVE.back - 20)})); if (q > 0.){ d = max(d, q); w = 1.; } return vec4(d, ca, min(a.x-wx.y, a.y-wz.y), w); }
   float streetH(vec2 p){ p = cwrap(p); vec4 R = road(p); float d = R.x, sink = 3.4*smoothstep(${f(CORE)}, ${f(DROWN)}, length(p-vec2(0.,-70.))); float h = d < 0. ? (R.y > .5 ? -2.6 : .045+.035*smoothstep(0., -3.5, d)-.05*smoothstep(-.9, -.1, d)) : .045+.16*smoothstep(0., .25, d);
     if (abs(p.x-${f(STATION.x)}) < ${f(STATION.hx)} && abs(p.y-${f(STATION.z)}) < ${f(STATION.hz)}) h = ${f(STATION.y)}; if (abs(p.x) < ${f(NAVE.half - 4)} && p.y < ${f(NAVE.front - 14)} && p.y > ${f(NAVE.back + 30)}) h = -.35; return h-sink; }
 `;
