@@ -36,7 +36,10 @@ export class MirrorPass {
   }
   /** mirror materials come from surface.js with colour only: add motion + distance, cast shadows and the nearest lamps */
   arm(m) {
-    if (m.userData.armed) return; m.userData.armed = true; Object.assign(m.uniforms, this.lamps); if (m.fragmentShader.includes('oV_')) return;
+    if (m.userData.armed) return; m.userData.armed = true; Object.assign(m.uniforms, this.lamps);
+    // what stands healed in the mirror knows its last pose only in the broken world. Taken for motion, that gap would send the temporal filter after a ghost and leave every edge jagged: here it stands still
+    if (m.vertexShader.includes('uMirrorPass > .5')) { const v = m.vertexShader; m.vertexShader = v.replace('vPrevClip = uPrevVP*vec4(PP, 1.)', 'vPrevClip = uPrevVP*vec4(P, 1.)'); if (m.vertexShader === v) console.warn('mirror: motion of', m.name, 'not patched'); else m.needsUpdate = true; }
+    if (m.fragmentShader.includes('oV_')) return;
     m.fragmentShader = m.fragmentShader.replace(OUT, `${OUT} layout(location=1) out vec4 oV_; uniform vec4 uMLp[${LAMPS}], uMLc[${LAMPS}];\n${m.fragmentShader.includes('sunShadowFast') ? '' : SHADOW_GLSL}`)
       .replace('float sh = terrainSun(P);', 'float sh = terrainSun(P)*sunShadowFast(P);')
       .replace('return c + s.emissive; }', `for (int i=0;i<${LAMPS};i++){ if (uMLc[i].w < .5) break; vec3 l = uMLp[i].xyz-P; float q2 = dot(l,l), r2 = uMLp[i].w*uMLp[i].w; if (q2 < r2) c += (kd+f0*.3)*uMLc[i].rgb*saturate(dot(N,l)*inversesqrt(q2+1e-5))*sq(saturate(1.-sq(q2/r2)))/(q2+.04); }\n  return c + s.emissive; }`)
