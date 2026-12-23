@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G, G_DECL } from './globals.js';
 import { PRECISION, COMMON, SH_EVAL, FOG, BRDF, MODEL_DEFS } from '../glsl/common.js';
-import { ROOM_GLSL } from './room.js';
+import { room, ROOM_GLSL } from './room.js';
 
 const VARY = (d, extra) => `${d} vec3 vWP; ${d} vec3 vN; ${d} vec4 vClip; ${d} vec4 vPrevClip; ${d} vec2 vUV; ${d} vec4 vC;\n${extra ? extra.split(';').map(s => s.trim()).filter(Boolean).map(s => /^flat\b/.test(s) ? `flat ${d} ${s.slice(5)};` : `${d} ${s};`).join('\n') : ''}\n`;
 
@@ -96,7 +96,7 @@ let uid = 0;
  * @returns { material, shadowMaterial, mirrorMaterial, uniforms }
  */
 export function makeSurface(o) {
-  const own = o.uniforms || {}; const uniforms = { ...G, uPrevModel: { value: new THREE.Matrix4() }, ...own };
+  const own = o.uniforms || {}; const uniforms = { ...G, ...room.uniforms, uPrevModel: { value: new THREE.Matrix4() }, ...own };
   const side = o.doubleSided ? THREE.DoubleSide : (o.side ?? THREE.FrontSide);
   const mk = (tag, vs, fs, extra) => new THREE.RawShaderMaterial({ name: `${o.name || 'surf' + uid++}:${tag}`, glslVersion: THREE.GLSL3, defines: { ...(o.defines || {}) }, uniforms, vertexShader: vs, fragmentShader: fs, side, ...extra });
   const out = { uniforms: own, all: uniforms, name: o.name };

@@ -66,7 +66,7 @@ export class Player {
   update(dt, camYaw = 0) {
     if (this.puppet) return this.dance(dt); if (this.puppeted) { this.puppeted = false; this.grounded = this.pos.y < this.world.groundAt(this.pos.x, this.pos.z, this.pos.y) + .06; }
     if (this.paused) return; this.adopt(); this.free = this.world.story?.state === 'alive'; this.listen(dt, camYaw);
-    for (this.acc = min(this.acc + dt, .1); this.acc >= H; this.acc -= H) { this.snapshot(); this.step(H); } this.publish(this.acc / H); this.tick(dt);
+    for (this.acc = min(max(this.acc + dt, 0), .1); this.acc >= H; this.acc -= H) { this.snapshot(); this.step(H); } this.publish(this.acc / H); this.tick(dt);
   }
   /** someone else moved or threw us (spawn, films, cannons, tests): believe them */
   adopt() {

@@ -28,9 +28,9 @@ export function step(dt, render = true) {
 }
 async function boot() {
   const s = save.load(), asked = q.get('realm'); await Promise.all([journey.enter(asked || (s.seen ? s.realm : 'nox')), pilgrim.ready]); if (test) return;
-  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); engine.governor.open(); step(dt); engine.governor.close(); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
-  if (q.has('skip')) { addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
-  const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock();
+  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = Math.max(0, now - last); last = Math.max(last, now); /* after a long block the first frame carries a time from before it: never run backwards */ if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); engine.governor.open(); step(dt); engine.governor.close(); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
+  if (q.has('skip')) { journey.open = true; addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
+  const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock(); journey.open = true; if (!first) journey.greet();
   if (first) { await director.play('prologue'); save.data.seen = true; save.store(); } else await director.play('arrive');
 }
 const ready = boot(); ready.catch(e => { console.error(e); sorry('Something went dark while this universe was being built.', 'reload to try again'); });
