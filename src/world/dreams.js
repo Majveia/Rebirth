@@ -1,5 +1,5 @@
 // Dreams have numbers. The first few were chosen by hand; after them every dream leads to one other, always the same.
-const FIRST = [5, 2, 3, 1, 4];
+const FIRST = [5, 7, 3, 12, 2, 21, 1, 4];
 export const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 export const firstDream = FIRST[0], isDream = id => !!id && id.startsWith('dream:'), dreamNumber = id => +(/^dream:(\d+)$/.exec(id || '')?.[1] ?? NaN);
 export const nextDream = n => FIRST[FIRST.indexOf(+n) + 1 || 99] ?? 1 + hash('after ' + n) % 99999;

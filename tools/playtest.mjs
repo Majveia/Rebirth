@@ -21,6 +21,7 @@ for (const s of steps) {
   if (s === 'skip') { await p.evaluate(() => RB.director.skip()); await until('!RB.director.active'); await wait(1.5); await shot('free'); }
   if (s === 'walk') { await p.keyboard.down('KeyW'); await wait(4); await shot('walk'); await p.keyboard.down('ShiftLeft'); await wait(4); await p.keyboard.press('Space'); await wait(1); await shot('surge'); await p.keyboard.up('KeyW'); await p.keyboard.up('ShiftLeft'); await p.keyboard.press('KeyE'); await wait(1.5); await shot('call'); }
   if (s === 'climax') { await p.evaluate(() => RB.world.story.awaken()); await until("RB.director.active?.id === 'reveal'"); await p.evaluate(() => RB.run(60, 1 / 30, false)); await wait(5); await shot('wave'); await until("RB.world.story.state === 'alive' && !RB.director.active"); await wait(4); await shot('alive'); }
+  if (s === 'menu') { await p.keyboard.press('Escape'); await wait(1.5); await shot('menu'); await p.keyboard.press('Escape'); await wait(1); }
   if (s === 'dive') { await p.evaluate(() => { RB.world.story.eye ? RB.world.emit('dive', RB.world.story.eye) : RB.travel('aurum'); }); await until("RB.director.active?.id === 'dive'"); await wait(3); await shot('fall'); await until('!RB.director.active'); await wait(4); await shot('arrived'); }
 }
 console.log(errors.length ? 'ERRORS\n' + [...new Set(errors)].slice(0, 12).join('\n') : 'no errors'); await b.close(); stop(); process.exit(errors.length ? 1 : 0);
