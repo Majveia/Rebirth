@@ -1,6 +1,6 @@
 // What a realm costs in memory: geometry, textures, JS heap.   node tools/mem.mjs nox [q]
-import { chromium } from 'playwright'; import { spawn } from 'node:child_process';
-const realm = process.argv[2] || 'nox', q = process.argv[3] || 'high', port = 7300 + process.pid % 900, srv = spawn('npx', ['vite', 'preview', '--port', port, '--strictPort', '--logLevel', 'error'], { stdio: 'ignore', detached: true });
+import { chromium } from 'playwright'; import { serve } from './serve.mjs';
+const realm = process.argv[2] || 'nox', q = process.argv[3] || 'high', port = 7300 + process.pid % 900, srv = await serve(port);
 for (let i = 0; i < 160; i++) { try { await fetch(`http://localhost:${port}/`); break; } catch { await new Promise(r => setTimeout(r, 250)); } }
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 320, height: 180 } }), cdp = await p.context().newCDPSession(p); await cdp.send('Performance.enable'); const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); return { js: (m.JSHeapUsedSize / 1e6).toFixed(0) + ' MB', total: (m.JSHeapTotalSize / 1e6).toFixed(0) + ' MB' }; };
 try {
@@ -12,4 +12,4 @@ try {
     const t = RB.engine.renderer?.info?.memory; return { totalMB: +(total / 1e6).toFixed(1), info: t, top: Object.entries(rows).sort((a, b) => b[1] - a[1]).slice(0, 22).map(([k, v]) => k + ' ' + (v / 1e6).toFixed(1)) };
   }));
 } catch (e) { console.log('failed', e.message.slice(0, 300)); }
-await b.close(); try { process.kill(-srv.pid); } catch { /* gone */ }
+await b.close(); srv.close();
