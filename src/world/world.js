@@ -34,7 +34,7 @@ export class World {
   /** is the segment from a to b blocked by land or solids? returns distance to the hit or Infinity */
   castTo(a, b) { _v.subVectors(b, a); const L = _v.length(); if (L < 1e-4) return Infinity; _v.multiplyScalar(1 / L); let best = this.solids.raycast(a.x, a.y, a.z, _v.x, _v.y, _v.z, L, false)?.distance ?? Infinity; const n = Math.min(24, Math.ceil(L / .5)); for (let i = 1; i <= n; i++) { const t = L * i / n; if (t > best) break; if (a.y + _v.y * t < (this.terrain ? this.terrain.heightAt(a.x + _v.x * t, a.z + _v.z * t) : -1e4)) { best = t; break; } } return best; }
   /** start a front of rebirth. speed m/s; max = radius it stops at (Infinity = the whole world) */
-  wave(pos, { max = 90, speed = 26, glow = 1 } = {}) { if (this.waves.length >= MAX_WAVES) this.waves.shift(); const w = { x: pos.x, y: pos.y, z: pos.z, r: .01, max, speed, glow }; this.waves.push(w); this.emit('wave', w); return w; }
+  wave(pos, { max = 90, speed = 26, glow = 1 } = {}) { if (this.waves.length >= MAX_WAVES) this.waves.splice(Math.max(0, this.waves.findIndex(q => q.max !== Infinity)), 1); const w = { x: pos.x, y: pos.y, z: pos.z, r: .01, max, speed, glow }; this.waves.push(w); this.emit('wave', w); return w; }
   /** life 0..1 at a point, CPU side (for spawning, audio) */
   lifeAt(x, z) { let l = G.uLifeBase.value; for (const w of this.waves) l = Math.max(l, Math.min(1, Math.max(0, (w.r - Math.hypot(x - w.x, z - w.z)) / (5 + Math.min(w.r, 400) * .07)))); return l; }
   applyLook(l) {

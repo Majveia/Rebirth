@@ -6,6 +6,7 @@ import { Bell } from './parts/bell.js';
 import { Choir } from './nox/choir.js';
 import { BellTree } from './nox/belltree.js';
 import { FrozenWaves } from './nox/waves.js';
+import { below } from './nox/below.js';
 import { makeRing } from '../kit/ring.js';
 import { makeSleeper } from '../kit/sleeper.js';
 import { freeKit } from '../kit/mesh.js';
@@ -27,6 +28,7 @@ export default {
     const at = [[v(-36, 6.6, -150), 0, 26], [v(CHOIR.x, 6.4, CHOIR.z), 2, 26], [v(TREE.x + 3.4, 6.2, TREE.z + 5.5), 4, 26], [face.bell.clone(), 7, 58]]; const bells = at.map(([p], i) => new Bell({ ...k, pos: p, size: [2.6, 3.4, 2.6, 5][i] }));
     story.bells = bells.map((b, i) => b.spec({ note: at[i][1], reach: at[i][2], wave: { max: [150, 190, 170, 260][i], speed: 34, glow: 1.3 }, onRing: () => { b.ring(); if (i === 2) tree.ring(); } })); story.eye = { pos: RING.clone(), radius: 58, to: 'aurum' };
     this.cine = { ring: RING.clone(), sleeper: { eye: face.eye.clone(), near: face.near.clone() } };
-    return { cosmos, bells, choir, tree, ring, face, update(dt, t) { cosmos.update(dt); ring.update(dt, t, world); face.update(dt, t, world); choir.update(dt); tree.update(dt); for (const b of bells) b.update(dt, t); }, dispose() { ring.dispose(); face.dispose(); freeKit('sleeper'); cosmos.dispose(); waves.dispose(); choir.dispose(); tree.dispose(); bells.forEach(b => b.dispose()); } };
+    const deep = below(k, { ring: RING, posts: [[SLEEPER.x, SLEEPER.z, 105, 120], [CHOIR.x, CHOIR.z, 40, 30], [TREE.x, TREE.z, 34, 62], [WAVES[0][0], WAVES[0][1], 30, 17]] });
+    return { cosmos, bells, choir, tree, ring, face, deep, whale: deep.whale, update(dt, t) { deep.update(dt, t); cosmos.update(dt); ring.update(dt, t, world); face.update(dt, t, world); choir.update(dt); tree.update(dt); for (const b of bells) b.update(dt, t); }, dispose() { deep.dispose(); ring.dispose(); face.dispose(); freeKit('sleeper'); cosmos.dispose(); waves.dispose(); choir.dispose(); tree.dispose(); bells.forEach(b => b.dispose()); } };
   },
 };

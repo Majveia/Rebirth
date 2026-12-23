@@ -28,7 +28,7 @@ export class FX {
     F.fx = this; const q = engine.quality.id, N = this.N = CAP[q] || 6000; Object.assign(this, { engine, world, clock: 0, head: 0, until: -1, due: {}, last: new THREE.Vector3(), q, hero: null, was: 0 });
     // ---- events
     const g = this.geo = quad(), ib = this.ib = new THREE.InstancedInterleavedBuffer(new Float32Array(N * 16), 16); ib.setUsage(THREE.DynamicDrawUsage); ['iA', 'iB', 'iC', 'iD'].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, 4, i * 4))); g.instanceCount = N; for (let i = 0; i < N; i++) ib.array[i * 16 + 3] = -1e4;
-    this.u = { uFx: { value: new THREE.Vector4() } }; // clock
+    this.u = { uFx: { value: new THREE.Vector4() } }; // clock · a world of night, where water and mist carry their own light
     const mat = this.mat = makeFX({ name: 'fx-events', blend: 'over', uniforms: this.u, attributes: 'in vec4 iA, iB, iC, iD;', varyings: 'vec2 vQ; flat vec4 vK; flat vec3 vC; float vA; flat float vS', vertexPars: `uniform vec4 uFx; ${PIX}
       mat3 spin(vec3 a, float t){ float c = cos(t), s = sin(t), k = 1.-c; return mat3(k*a.x*a.x+c, k*a.x*a.y+s*a.z, k*a.x*a.z-s*a.y, k*a.x*a.y-s*a.z, k*a.y*a.y+c, k*a.y*a.z+s*a.x, k*a.x*a.z+s*a.y, k*a.y*a.z-s*a.x, k*a.z*a.z+c); }`, vertex: /* glsl */`
       float ty = floor(iC.x), sd = fract(iC.x), age = uFx.x-iA.w, k = age/max(iB.w, 1e-3), size = iC.y; int T = int(ty+.5); vA = 0.; vQ = position.xy; vK = vec4(ty, sd, k, 0.); vC = iD.rgb; vS = 1.;
@@ -49,12 +49,12 @@ export class FX {
         else if (T == ${RING}) { vec3 n = normalize(iB.xyz); X = normalize(cross(n, vec3(.31,.2,.93))); Y = cross(n, X); w = l = size*(1.-exp(-3.4*k)); vA = sq(1.-k); }
         else { vec3 ax = normalize(vec3(fract(sd*7.31), fract(sd*13.7), fract(sd*29.3))-.5+1e-3); mat3 R = spin(ax, sd*40.+age*(2.+7.*fract(sd*17.))*(T == ${SHARD} ? 2. : 1.)); X = R[0]; Y = R[1]; if (lay > .5) { float a = sd*90.; X = vec3(cos(a), .06, sin(a)); Y = vec3(-sin(a), .10, cos(a)); } w = l = max(size, px*.6); vA = smoothstep(0., .05, k)*smoothstep(1., .85, k)*min(1., sq(size/w)*1.6); }
         P = vA > .002 ? p+X*position.x*w+Y*position.y*l : vec3(0., -1e5, 0.); vK.z = k; vK.w = sp; if (T >= ${DROP} && T <= ${SHARD}) vS = terrainSun(p);
-      }`, fragmentPars: `vec3 sprite(vec2 q){ float z = sqrt(max(0., 1.-dot(q, q))); return normalize(uCamRight*q.x+uCamUp*q.y-uCamFwd*z); }`, fragment: /* glsl */`
+      }`, fragmentPars: `uniform vec4 uFx; vec3 sprite(vec2 q){ float z = sqrt(max(0., 1.-dot(q, q))); return normalize(uCamRight*q.x+uCamUp*q.y-uCamFwd*z); }`, fragment: /* glsl */`
       int T = int(vK.x+.5); float r2 = dot(vQ, vQ), r = sqrt(r2), sd = vK.y, k = vK.z; vec3 V = normalize(uCam-vWP); o = vec4(0.);
       if (T == ${SPARK}) { float e = exp(-vQ.x*vQ.x*4.5)*smoothstep(1., .55, abs(vQ.y)), hot = saturate(1.1-k*1.5); o = vec4(mix(vC*vec3(1.,.55,.35), mix(vC, vec3(1.,.9,.75), hot*.6), hot)*e*vA*(1.5+7.*hot*hot), .1*e*vA); }
       else if (T == ${MOTE}) { if (r > 1.) discard; float c = exp(-r2*26.)*1.9+exp(-r2*4.5)*(1.-r2)*.13; o = vec4(mix(vC, vec3(1.,.96,.90), exp(-r2*40.)*.55)*c*vA*2.4, .06*c*vA); }
-      else if (T == ${DROP}) { if (r > 1.) discard; vec3 N = sprite(vQ), R = reflect(-V, N); float rim = pow(r, 3.), a = vA*.38*smoothstep(1., .7, r); vec3 env = mix(shIrr(-N), shIrr(R), .45)/PI*1.25; o = vec4(env*a*1.7+uSunColor*vS*(pow(saturate(dot(R, uSunDir)), 90.)*1.4+pow(saturate(dot(-V, uSunDir)), 24.)*.30)*vA+vC*(rim*.55+.12)*vA, a); }
-      else if (T == ${PUFF}) { if (r > 1.) discard; float n = textureLod(tNoise2, vQ*.16+vec2(sd*7.3, sd*3.1)+k*.03, 0.).x, n2 = textureLod(tNoise2, vQ*.43-vec2(sd*5.1, sd*9.7), 0.).x, d = smoothstep(.05, .85, (1.-r)*1.25+(n-.5)*1.5+(n2-.5)*.7-k*.35), a = d*vA*.34*softFade(.9); vec3 N = normalize(sprite(vQ)+vec3(0.,.5,0.)); float mu = dot(-V, uSunDir), ph = .55+1.6*pow(saturate(mu), 6.); vec3 c = vC*(shIrr(N)*.34+uSunColor*vS*(.30+.35*saturate(dot(N, uSunDir)))*ph*.42); o = vec4(applyFog(c, uCam, vWP)*a, a); }
+      else if (T == ${DROP}) { if (r > 1.) discard; vec3 N = sprite(vQ), R = reflect(-V, N); float rim = pow(r, 3.), night = uFx.y, a = vA*mix(.38, .10, night)*smoothstep(1., .7, r), wink = pow(saturate(.5+.5*sin(uTime*(7.+11.*sd)+sd*210.)), 14.); vec3 env = mix(shIrr(-N), shIrr(R), .45)/PI*1.25; o = vec4(env*a*1.7+uSunColor*vS*(pow(saturate(dot(R, uSunDir)), 90.)*1.4+pow(saturate(dot(-V, uSunDir)), 24.)*.30+wink*.12)*vA+vC*(rim*.55+.12+night*(rim*.5+wink*5.*exp(-r2*5.)))*vA, a); }
+      else if (T == ${PUFF}) { if (r > 1.) discard; float n = textureLod(tNoise2, vQ*.16+vec2(sd*7.3, sd*3.1)+k*.03, 0.).x, n2 = textureLod(tNoise2, vQ*.43-vec2(sd*5.1, sd*9.7), 0.).x, d = smoothstep(.05, .85, (1.-r)*1.25+(n-.5)*1.5+(n2-.5)*.7-k*.35), a = d*vA*.34*softFade(.9); vec3 N = normalize(sprite(vQ)+vec3(0.,.5,0.)); float mu = dot(-V, uSunDir), ph = .55+1.6*pow(saturate(mu), 6.); vec3 c = vC*(shIrr(N)*.34+uSunColor*vS*(.30+.35*saturate(dot(N, uSunDir)))*ph*.42+uFx.y*(.35+.45*saturate(N.y))); o = vec4(applyFog(c, uCam, vWP)*a, a*mix(1., .22, uFx.y)); }
       else if (T == ${GRAIN}) { if (r > 1.) discard; vec3 N = sprite(vQ); float a = vA*smoothstep(1., .6, r); vec3 c = vC*(shIrr(N)*.32+uSunColor*vS*saturate(dot(N, uSunDir)*.6+.4)*.36); c += uSunColor*vS*step(.93, fract(sd*57.))*pow(saturate(sin(uTime*(3.+8.*sd)+sd*200.)), 12.)*1.4; o = vec4(c*a, a); }
       else if (T == ${PETAL}) { float w = .62*sqrt(max(0., 1.-vQ.y*vQ.y))*(1.-.35*vQ.y), d = w-abs(vQ.x), a = smoothstep(0., max(fwidth(d), .02), d)*vA; if (a < .01) discard; vec3 N = normalize(cross(dFdx(vWP), dFdy(vWP))+1e-9); if (dot(N, V) < 0.) N = -N; float t = saturate(dot(-N, uSunDir)), l = saturate(dot(N, uSunDir)), vein = smoothstep(.05, .0, abs(vQ.x))*.3; vec3 c = vC*(shIrr(N)*.30+uSunColor*vS*(l*.32+t*.55*vC))*(1.-vein)+vC*.05; o = vec4(c*a, a); }
       else if (T == ${SHARD}) { vec2 q = vQ+vec2(sd-.5, fract(sd*9.)-.5)*.3; float d = min(min(.62-q.y*.9-q.x*.5, .55+q.x*.95-q.y*.2), .50+q.y*.8-q.x*.35), a = smoothstep(0., max(fwidth(d), .02), d)*vA; if (a < .01) discard; vec3 N = normalize(cross(dFdx(vWP), dFdy(vWP))+1e-9); if (dot(N, V) < 0.) N = -N; float g = smoothstep(.10, .04, d), sp = pow(saturate(dot(reflect(-V, N), uSunDir)), 50.); vec3 c = mix(vec3(.86,.85,.83)*(shIrr(N)*.32+uSunColor*vS*saturate(dot(N, uSunDir))*.35), vec3(1.,.62,.22)*.9, g)+(uSunColor*vS*2.+vec3(.05))*sp; o = vec4(c*a, a); }
@@ -108,7 +108,7 @@ export class FX {
   }
   flush() { if (this.from === undefined) return; const ib = this.ib, n = this.count, a = this.from; if (n >= this.N) ib.addUpdateRange(0, this.N * 16); else { const k = min(n, this.N - a); ib.addUpdateRange(a * 16, k * 16); if (n > k) ib.addUpdateRange(0, (n - k) * 16); } ib.needsUpdate = true; this.from = undefined; }
   /** how many grains a stream of `rate` a second owes us now */
-  owed(key, rate, dt) { const d = (this.due[key] || 0) + rate * dt * (this.engine.quality.particles || 1), n = floor(d); this.due[key] = d - n; return min(n, 160); }
+  owed(key, rate, dt) { const d = min(400, (this.due[key] || 0) + rate * dt * (this.engine.quality.particles || 1)), n = floor(d); this.due[key] = d - n; return min(n, 160); }
 
   /** 'splash' 'sand' 'goldDust' 'spark' 'feathers' 'petals' 'embers' 'shards' 'breach' … opts { pos, dir, count, speed, color, size, floor } */
   burst(type, { pos, dir, count = 40, speed = 4, color, size = 1, floor: fl = null } = {}) {
@@ -126,6 +126,15 @@ export class FX {
     else if (type === 'breach') { // something the size of a church leaves the water, or comes home to it
       const c = this.flat ? null : [.06, .07, .08], S = size; for (let i = 0; i < n; i++) { const a = rnd() * TAU, u = rnd(), s = speed * (.25 + u * u), R = S * rr(.5, 1.1); this.put(DROP, x + cos(a) * R, y + .1, z + sin(a) * R, cos(a) * s * .5 + vx, s * rr(.6, 1.25), sin(a) * s * .5 + vz, rr(2, 4.6), rr(.05, .22), rr(.12, .4), 9.8, c || pick(NIGHT).map(k => k * .8), y); } for (let i = 0; i < n * .16; i++) { const a = rnd() * TAU, s = speed * rr(.1, .5); this.put(PUFF, x + cos(a) * S * .8, y + 1, z + sin(a) * S * .8, cos(a) * s * .7, s * rr(.4, 1.1), sin(a) * s * .7, rr(2.5, 5.5), rr(2.5, 6), .7, .5, this.flat ? [.16, .20, .34] : [.8, .83, .88], y); }
       const lake = G.uWaterY.value > -1e3 && this.world.wave; if (lake) for (let i = 0; i < 3; i++) this.world.wave({ x, y, z }, { max: S * (9 + i * 5), speed: 17 - i * 4.5, glow: .8 - i * .2 }); else for (let i = 0; i < 5; i++) this.put(RING, x, y + .05, z, 0, 1, 0, 3.4 + i * 1.5, S * (3 + i * 2.9), .1, 0, (this.flat ? [[.62, .74, 1], [1, .78, .48], [.55, .62, 1], [.9, .7, .5], [.5, .7, .9]][i] : [.3, .33, .36]).map(k => k * .75), y); for (let i = 0; i < n * .35; i++) { const a = rnd() * TAU, s = speed * rr(.2, .9); this.put(MOTE, x + cos(a) * S * .7, y + .3, z + sin(a) * S * .7, cos(a) * s * .5, s * rr(.4, 1), sin(a) * s * .5, rr(3, 8), rr(.03, .07), .6, .3, pick(this.hues), y); } }
+  }
+
+  /** the colour of a drop of this world's water */
+  spray() { return this.flat ? NIGHT[rnd() * 4 | 0].map(k => k * .45) : [.05, .06, .07]; }
+  /** a body as big as a house cuts the surface at (x, y, z), going along (dx, dz), w and h half as wide and as high as it is there, v metres a second through the water: spray all around the cut, and mist */
+  shed({ x, y, z, dx, dz, w, h, v, dt }) {
+    const k = clamp(v / 16, 0, 1.6); if (k < .05) return; const at = f => { const a = rnd() * TAU, c = cos(a), s = sin(a); f(x - dz * c * w * 1.04 + dx * s * h * 1.7, z + dx * c * w * 1.04 + dz * s * h * 1.7, -dz * c + dx * s * .6, dx * c + dz * s * .6); };
+    for (let i = this.owed('shed', 640 * k, dt); i--;) at((X, Z, nx, nz) => { const o = rr(.8, 3.4) * (.5 + k), u = rr(1.5, 5) + 7 * k * rnd() * rnd(); this.put(DROP, X, y + .05, Z, nx * o + dx * v * .22, u, nz * o + dz * v * .22, rr(1.1, 2.8), rr(.03, .13), rr(.12, .4), 9.8, this.spray(), y); });
+    for (let i = this.owed('fog', 22 * k, dt); i--;) at((X, Z, nx, nz) => this.put(PUFF, X, y + .7, Z, nx * 2 + dx * v * .15, rr(.6, 2.6), nz * 2 + dz * v * .15, rr(1.8, 3.6), rr(1, 2.6), .9, .15, this.flat ? [.13, .17, .30] : [.80, .83, .88], y));
   }
 
   /** the hero says what happened; sound hears the same event */
@@ -158,7 +167,7 @@ export class FX {
   }
 
   update(dt) {
-    this.clock += dt; this.u.uFx.value.x = this.clock; if (!this.world.realm) return; this.pour(dt); this.flush(); this.mesh.visible = this.clock < this.until;
+    this.clock += dt; this.u.uFx.value.x = this.clock; this.u.uFx.value.y = this.flat ? 1 : 0; if (!this.world.realm) return; this.pour(dt); this.flush(); this.mesh.visible = this.clock < this.until;
     const a = this.au, w = G.uWind.value, P = F.player, M = this.motes, d = a.uDrift.value, V = P && !P.puppet ? P.vel.length() : 0; const k = 2.6 * w.z * (M?.kind === 1 ? 5 : M?.kind === 3 ? 2 : .35); d.x += w.x * k * dt; d.z += w.y * k * dt; d.y += (M?.rise || 0) * dt;
     const r = a.uRush.value, go = clamp((V - 20) / 26); r.w += (go - r.w) * min(1, dt * 3); if (V > 1) { r.x = P.vel.x / V; r.y = P.vel.y / V; r.z = P.vel.z / V; } this.air.visible = !!M || r.w > .02;
     const W = this.world.waves, f = this.front, live = W.length > 0 && G.uWaveGlow.value > .002; f.visible = live; if (live) { const s = this.fu.uSpeeds.value; for (let i = 0; i < 8; i++) s[i] = W[i]?.speed || 30; if (P) this.fu.uSeed.value.w = P.pos.y; }

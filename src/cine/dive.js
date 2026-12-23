@@ -65,6 +65,7 @@ export function dive(ctx, dir, { to, load }) {
 
 /** the wave runs to the horizon and the camera lets you see it; touch anything and it is yours again */
 export function reveal(ctx, dir, { pos } = {}) {
+  const own = ctx.world.realm.cine?.reveal; if (own) return own(ctx, dir, { pos }); // this world has its own way to show it
   const { player, world } = ctx, r = dir.rigCamera(), c0 = r.pos.clone(), t0 = r.target.clone(), fov = r.fov, out = new THREE.Vector3().subVectors(t0, c0).setY(0).normalize(), vista = world.realm.cine?.vista; if (vista) out.set(vista[0], 0, vista[1]).normalize(); const a0 = Math.atan2(c0.x - t0.x, c0.z - t0.z), a1 = Math.atan2(-out.x, -out.z); let da = (a1 - a0 + Math.PI * 3) % (Math.PI * 2) - Math.PI; void pos;
   return { dur: 11.5, soft: true, bars: true, handover: [9, 11.5], cues: [[8.6, () => dir.veil.bars(false)]], update(t, dt, c) { const k = smoother(0, 5.5, t), a = a0 + da * k + .16 * smooth(3, 11, t), d = mix(c0.distanceTo(t0), 21, k), h = mix(c0.y - t0.y, 6.5, k); c.look.set(player.pos.x, player.pos.y + 1.45, player.pos.z); c.pos.set(c.look.x + Math.sin(a) * d, c.look.y + h, c.look.z + Math.cos(a) * d); const g = world.groundAt(c.pos.x, c.pos.z, c.pos.y + 30) + .8; if (c.pos.y < g) c.pos.y = g; c.look.addScaledVector(out, 30 * k); c.look.y += mix(0, 9, smoother(2, 9, t)); c.fov = mix(fov, 66, k); c.roll = 0; c.up.set(0, 1, 0); } };
 }
