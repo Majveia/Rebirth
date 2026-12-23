@@ -19,7 +19,7 @@ export const chords = s => s.split('|').map(x => { const [b, t] = x.split(':'); 
 /** the chord note closest to m */
 export const near = (m, tones) => { m = Math.round(m); for (let k = 0; k < 12; k++) { if (tones.includes(mod(m - k, 12))) return m - k; if (tones.includes(mod(m + k, 12))) return m + k; } return m; };
 /** every chord note from lo to hi */
-export const ladder = (tones, lo, hi) => { const o = []; for (let m = lo; m <= hi; m++) if (tones.includes(mod(m, 12))) o.push(m); return o; };
+export const ladder = (tones, lo, hi) => { const o = []; for (let m = Math.ceil(lo); m <= hi; m++) if (tones.includes(mod(m, 12))) o.push(m); return o; };
 
 /** ranges run from the top voice to the bass. Small steps, every colour of the chord present, nobody crosses, nothing thick down low */
 export function voicing(ch, ranges, prev) {

@@ -90,8 +90,8 @@ const people = v => (c, o, m) => { const T = THROAT[v][m < 48 ? 0 : m < 58 ? 1 :
 const violins = (c, o, m) => { const E = shape(c, o, [...(m > 57 ? [['peaking', 280, 4, 2], ['peaking', 480, 3, 2], ['peaking', 1100, -3, 1], ['peaking', 2600, 3, 1.2]] : m > 45 ? [['peaking', 220, 4, 2], ['peaking', 400, 3, 2], ['peaking', 1000, -2, 1], ['peaking', 2000, 3, 1]] : [['peaking', 105, 3, 2], ['peaking', 210, 3, 2], ['peaking', 700, -2, 1], ['peaking', 1600, 3, 1]]), ['highshelf', 6000, -9, .7]]); crowd(c, E, m, 'bow', { n: 8, off: 10, vib: 12, rate: 5.9, wide: .95 }); hiss(c, E, 3200, .7, .02); };
 const RINGS = {
   choir: { roots: [38, 44, 50, 56, 62, 68, 74, 80], ch: 2, draw: people('a') }, ooh: { roots: [41, 48, 55, 62, 69, 76], ch: 2, draw: people('u') }, strings: { roots: [33, 40, 47, 54, 61, 68, 75, 82], ch: 2, draw: violins },
-  brass: { roots: [38, 45, 52, 59, 66], ch: 2, draw: (c, o, m) => { crowd(c, o, m, 'brass', { n: 4, off: 6, vib: 5, rate: 4.8, wide: .6 }); hiss(c, o, 1500, .6, .008); } }, organ: { roots: [26, 33, 40, 47, 54, 61, 68, 75, 82], ch: 2, draw: (c, o, m) => { const f = amp(c, .7); crowd(c, o, m, 'plenum', { n: 3, off: 1.8, vib: 0, wide: .6, sway: .05 }); crowd(c, f, m - 12, 'flutes', { n: 2, off: 1.4, vib: 0, wide: .4, sway: .04 }); f.connect(o); hiss(c, o, min(9000, mtof(m) * 6), 1.2, .012); } },
-  glass: { roots: [57, 64, 71, 78, 85, 92], ch: 2, draw: (c, o, m) => { crowd(c, o, m, 'glass', { n: 3, off: 1.6, vib: 2, rate: 3.2, wide: .8, sway: .5 }); hiss(c, o, mtof(m), 16, .10); } }, pipe: { roots: [50, 57, 64, 71, 78], ch: 1, draw: (c, o, m) => { crowd(c, o, m, 'flutes', { n: 2, off: 3, vib: 4, rate: 4.6, wide: .5, sway: .12 }); hiss(c, o, mtof(m) * 2, 2, .04); } },
+  brass: { roots: [38, 45, 52, 59, 66], ch: 1, draw: (c, o, m) => { crowd(c, o, m, 'brass', { n: 4, off: 6, vib: 5, rate: 4.8, wide: .6 }); hiss(c, o, 1500, .6, .008); } }, organ: { roots: [26, 33, 40, 47, 54, 61, 68, 75, 82], ch: 1, draw: (c, o, m) => { const f = amp(c, .7); crowd(c, o, m, 'plenum', { n: 3, off: 1.8, vib: 0, wide: .6, sway: .05 }); crowd(c, f, m - 12, 'flutes', { n: 2, off: 1.4, vib: 0, wide: .4, sway: .04 }); f.connect(o); hiss(c, o, min(9000, mtof(m) * 6), 1.2, .012); } },
+  glass: { roots: [57, 64, 71, 78, 85, 92], ch: 1, draw: (c, o, m) => { crowd(c, o, m, 'glass', { n: 3, off: 1.6, vib: 2, rate: 3.2, wide: .8, sway: .5 }); hiss(c, o, mtof(m), 16, .10); } }, pipe: { roots: [50, 57, 64, 71, 78], ch: 1, draw: (c, o, m) => { crowd(c, o, m, 'flutes', { n: 2, off: 3, vib: 4, rate: 4.6, wide: .5, sway: .12 }); hiss(c, o, mtof(m) * 2, 2, .04); } },
   saws: { roots: [45, 52, 59, 66, 73], ch: 2, draw: (c, o, m) => crowd(c, o, m, 'saw', { n: 7, off: 13, vib: 0, wide: 1, sway: .1 }) }, reese: { roots: [26, 33, 40], ch: 1, draw: (c, o, m) => crowd(c, o, m, 'saw', { n: 3, off: 12, vib: 0, wide: .3, sway: .1 }) },
 };
 for (const k in RINGS) SOUNDS[k] = { ring: 3.4, ...RINGS[k] };
@@ -100,16 +100,16 @@ function fold(b, n, x, s) { const C = b.numberOfChannels, out = new OAC(C, n, b.
 // ---- spaces: decay per band, how late and how softly they answer, and the walls you can still hear one by one
 const BANDS = [110, 260, 620, 1500, 3600, 8200];
 export const HALLS = {
-  nave: { sec: 8, pre: .034, rise: .10, t: [8.4, 8.2, 7.4, 5.8, 3.4, 1.7], g: [.34, .72, 1, .95, .66, .34], early: [[.023, .5, -.7], [.031, .45, .8], [.047, .35, .2], [.062, .3, -.4], [.079, .22, .9]] },
-  sea: { sec: 9, pre: .07, rise: .26, t: [5, 7.5, 9.5, 8.6, 5.6, 2.6], g: [.2, .55, 1, 1.05, .85, .5], early: [] },
-  desert: { sec: 4.2, pre: .02, rise: .03, t: [3, 3, 2.6, 2, 1.2, .6], g: [.45, .9, 1, .8, .45, .2], early: [[.19, .5, -.8], [.31, .3, .8], [.52, .16, -.3]] },
-  forest: { sec: 5, pre: .016, rise: .06, t: [2.6, 3.4, 4.2, 4, 2.7, 1.3], g: [.3, .7, 1, 1, .75, .4], early: [[.013, .4, .5], [.019, .4, -.6], [.028, .35, .9], [.037, .3, -.2], [.051, .25, -.9], [.068, .2, .4]] },
-  cloud: { sec: 7.5, pre: .05, rise: .4, t: [4, 6, 7.5, 7.2, 5.4, 3], g: [.2, .5, .9, 1, .9, .6], early: [] },
-  street: { sec: 5, pre: .012, rise: .03, t: [3.6, 3.8, 3.6, 3, 1.9, 1], g: [.35, .8, 1, .95, .6, .3], early: [[.041, .55, -.9], [.083, .42, .9], [.126, .30, -.9], [.171, .2, .9]] },
-  void: { sec: 10, pre: .09, rise: .7, t: [13, 12, 10, 8, 5, 2.4], g: [.45, .85, 1, .85, .6, .3], early: [] },
+  nave: { sec: 5.4, pre: .034, rise: .10, t: [8.4, 8.2, 7.4, 5.8, 3.4, 1.7], g: [.34, .72, 1, .95, .66, .34], early: [[.023, .5, -.7], [.031, .45, .8], [.047, .35, .2], [.062, .3, -.4], [.079, .22, .9]] },
+  sea: { sec: 5.6, pre: .07, rise: .26, t: [5, 7.5, 9.5, 8.6, 5.6, 2.6], g: [.2, .55, 1, 1.05, .85, .5], early: [] },
+  desert: { sec: 3, pre: .02, rise: .03, t: [3, 3, 2.6, 2, 1.2, .6], g: [.45, .9, 1, .8, .45, .2], early: [[.19, .5, -.8], [.31, .3, .8], [.52, .16, -.3]] },
+  forest: { sec: 4, pre: .016, rise: .06, t: [2.6, 3.4, 4.2, 4, 2.7, 1.3], g: [.3, .7, 1, 1, .75, .4], early: [[.013, .4, .5], [.019, .4, -.6], [.028, .35, .9], [.037, .3, -.2], [.051, .25, -.9], [.068, .2, .4]] },
+  cloud: { sec: 5.2, pre: .05, rise: .4, t: [4, 6, 7.5, 7.2, 5.4, 3], g: [.2, .5, .9, 1, .9, .6], early: [] },
+  street: { sec: 3.6, pre: .012, rise: .03, t: [3.6, 3.8, 3.6, 3, 1.9, 1], g: [.35, .8, 1, .95, .6, .3], early: [[.041, .55, -.9], [.083, .42, .9], [.126, .30, -.9], [.171, .2, .9]] },
+  void: { sec: 6, pre: .09, rise: .7, t: [13, 12, 10, 8, 5, 2.4], g: [.45, .85, 1, .85, .6, .3], early: [] },
 };
 export const bakeHall = (sr, h, short) => { const sec = short ? min(h.sec, 3.2) : h.sec, k = short ? min(1, 3.4 / h.t[2]) : 1; return bake(sr, sec, 2, (c, o) => {
-  const s = c.createBufferSource(), end = amp(c, 1); s.buffer = whiteNoise(sr); s.loop = true; end.gain.setValueAtTime(1, sec * .82); end.gain.linearRampToValueAtTime(0, sec); end.connect(o); s.start(0, rr(0, 5));
+  const s = c.createBufferSource(), end = amp(c, 1); s.buffer = whiteNoise(sr); s.loop = true; end.gain.setValueAtTime(1, sec * .55); end.gain.linearRampToValueAtTime(.3, sec * .85); end.gain.linearRampToValueAtTime(0, sec); end.connect(o); s.start(0, rr(0, 5));
   BANDS.forEach((f, i) => { const n = c.createBiquadFilter(), e = amp(c), at = h.pre, up = h.rise * (1.3 - i * .12); n.type = 'bandpass'; n.frequency.value = f; n.Q.value = .8; e.gain.setValueAtTime(0, at); e.gain.linearRampToValueAtTime(h.g[i], at + up); e.gain.setTargetAtTime(0, at + up, h.t[i] * k / 6.9); s.connect(n); n.connect(e); e.connect(end); }); for (const [t, g, x] of h.early) burst(c, o, 1900, .25, g * 2.2, .0003, .012, t, 'bandpass', x); }); };
 
 /** the instruments that have been drawn so far. want() puts names at the head of the queue; pick() answers null until they are ready */

@@ -5,11 +5,11 @@ const { min, max, random } = Math, rr = (a, b) => a + (b - a) * random();
 
 /** throats, reeds and bows. a, r: seconds to speak and to die · scoop: semitones below the first note · vib: Hz, cents, delay · body: [Hz, loudness, Q] */
 export const LINE = {
-  voice: { wave: 'glottal', g: 1.5, a: .17, r: .6, glide: .08, scoop: .6, vib: [5.5, 28, .45], breath: .05, air: 2600, body: [[800, 1, 6], [1150, .5, 7], [2900, .07, 11], [3900, .08, 13]], low: .22 },
-  hum: { wave: 'glottal', g: 1.1, a: .3, r: .8, glide: .1, scoop: .4, vib: [5.2, 18, .7], breath: .02, air: 1400, body: [[330, 1, 3], [700, .3, 5], [2700, .03, 10]], low: .4 },
-  flute: { wave: 'flute', g: .55, a: .06, r: .22, glide: .03, scoop: .25, vib: [5, 8, .35], breath: .14, air: 3800, lp: 6500 }, duduk: { wave: 'reed', g: .8, a: .11, r: .3, glide: .1, scoop: 1.4, vib: [5.1, 22, .4], breath: .03, air: 1800, body: [[470, 1, 2], [1150, .6, 3], [2100, .2, 4]], low: .5 },
-  horn: { wave: 'brass', g: .7, n: 3, wide: 5, a: .08, r: .38, glide: .05, scoop: .3, vib: [4.8, 5, .7], breath: .008, air: 1500, lp: 1900 }, cello: { wave: 'bow', g: .6, a: .1, r: .34, glide: .06, scoop: .2, vib: [5.7, 16, .3], breath: .018, air: 3000, lp: 3600 },
-  glass: { wave: 'glass', g: .5, n: 2, wide: 3, a: .5, r: 1.3, glide: .12, scoop: 0, vib: [3.1, 4, .9], breath: .015, air: 4000, lp: 9000 }, lead: { wave: 'saw', g: .5, n: 3, wide: 9, a: .012, r: .22, glide: .035, scoop: 0, vib: [5.6, 9, .35], breath: 0, air: 3000, lp: 3400 },
+  voice: { wave: 'glottal', g: 1.74, a: .17, r: .6, glide: .08, scoop: .6, vib: [5.5, 28, .45], breath: .05, air: 2600, body: [[800, 1, 6], [1150, .5, 7], [2900, .07, 11], [3900, .08, 13]], low: .22 },
+  hum: { wave: 'glottal', g: 0.69, a: .3, r: .8, glide: .1, scoop: .4, vib: [5.2, 18, .7], breath: .02, air: 1400, body: [[330, 1, 3], [700, .3, 5], [2700, .03, 10]], low: .4 },
+  flute: { wave: 'flute', g: 0.25, a: .06, r: .22, glide: .03, scoop: .25, vib: [5, 8, .35], breath: .14, air: 3800, lp: 6500 }, duduk: { wave: 'reed', g: 0.59, a: .11, r: .3, glide: .1, scoop: 1.4, vib: [5.1, 22, .4], breath: .03, air: 1800, body: [[470, 1, 2], [1150, .6, 3], [2100, .2, 4]], low: .5 },
+  horn: { wave: 'brass', g: 0.59, n: 3, wide: 5, a: .08, r: .38, glide: .05, scoop: .3, vib: [4.8, 5, .7], breath: .008, air: 1500, lp: 1900 }, cello: { wave: 'bow', g: 0.47, a: .1, r: .34, glide: .06, scoop: .2, vib: [5.7, 16, .3], breath: .018, air: 3000, lp: 3600 },
+  glass: { wave: 'glass', g: 0.25, n: 2, wide: 3, a: .5, r: 1.3, glide: .12, scoop: 0, vib: [3.1, 4, .9], breath: .015, air: 4000, lp: 9000 }, lead: { wave: 'saw', g: 0.48, n: 3, wide: 9, a: .012, r: .22, glide: .035, scoop: 0, vib: [5.6, 9, .35], breath: 0, air: 3000, lp: 3400 },
   whale: { wave: 'sub', g: .7, a: .9, r: 2, glide: 1.3, scoop: 2, vib: [2.1, 40, .5], breath: .03, air: 600, lp: 1200 },
 };
 export class Band {
@@ -19,7 +19,7 @@ export class Band {
   send(g, x, to, strip) { if (x) { const p = pan(this.c, x); g.connect(p); g = p; } g.connect(to || this.s.strip(strip)); }
   /** struck, plucked, hit. dur: stop it early */
   hit(name, m, t, v = 1, { x = 0, dur = 0, r = .15, cut = 0, rate = 1, strip = name, to } = {}) {
-    const c = this.c, S = this.s, now = c.currentTime; if (v < .004 || t < now - .07 || !S.room()) return null; const z = this.k.shelf.pick(name, m); if (!z) return null;
+    const c = this.c, S = this.s, now = c.currentTime; if (v < .004 || t < now - .07 || !S.room(1, v)) return null; const z = this.k.shelf.pick(name, m); if (!z) return null;
     const s = c.createBufferSource(), g = gain(c, v), k = (m === undefined ? 1 : 2 ** ((m - z.m) / 12)) * rate; t = max(t, now + .002); s.buffer = z.buf; s.playbackRate.value = k; s.connect(g); let o = g; if (cut) { o = lp(c, cut); g.connect(o); }
     this.send(o, x, to, strip); let end = t + z.buf.duration / k; s.start(t); if (dur && t + dur + r < end) { g.gain.setValueAtTime(v, t + dur); g.gain.linearRampToValueAtTime(v * .3, t + dur + r * .4); end = t + dur + r; g.gain.linearRampToValueAtTime(0, end); s.stop(end + .02); } S.keep([s], end + .05); return s;
   }
