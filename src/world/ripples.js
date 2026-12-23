@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Pass, rt, NEAREST } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
 
-const MAX = 24, HZ = 120, LV = [{ dx: .07, c2: .22, b: .00025, visc: .0014, damp: .32 }, { dx: .4, c2: 46, b: 1.6, visc: .06, damp: .35 }];
+const MAX = 24, HZ = 60, LV = [{ dx: .07, c2: .22, b: .00025, visc: .0014, damp: .32 }, { dx: .4, c2: 46, b: 1.6, visc: .06, damp: .35 }];
 const PATH = 320, LAGS = [0, .04, .1, .18, .29, .44, .65, .95, 1.4, 2.2]; // steps of the path that are remembered; the wake is drawn through the places where he was so many seconds ago
 const QUEUE = 160, _p = new THREE.Vector3(), _q = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3();
 
@@ -106,6 +106,6 @@ export class Ripples {
   }
   advance() {
     const u = this.u, r = this.engine.renderer, N = this.N, B = u.uBase.value; u.uBaseP.value.copy(B); B.set(Math.floor(this.pos.x / LV[0].dx) - N / 2, Math.floor(this.pos.z / LV[0].dx) - N / 2, Math.floor(this.pos.x / LV[1].dx) - N / 2, Math.floor(this.pos.z / LV[1].dx) - N / 2); const k = Math.min(MAX, this.n), q = this.queue; for (let i = 0; i < k; i++) { u.uDA.value[i].fromArray(q, i * 8); u.uDB.value[i].fromArray(q, i * 8 + 4); } if (k) { q.copyWithin(0, k * 8, this.n * 8); this.n -= k; }
-    u.uFade.value.set(Math.exp(-1 / HZ / 3.6), .03 / HZ); for (let s = 0; s < 2; s++) { u.uK.value = s ? 0 : k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B); }
+    u.uFade.value.set(Math.exp(-1 / HZ / 3.6), .03 / HZ); u.uK.value = k; [u.tS0.value, u.tS1.value] = this.a.textures; this.lap.render(r, this.q); u.tQ.value = this.q.texture; this.step.render(r, this.b); [this.a, this.b] = [this.b, this.a]; u.uBaseP.value.copy(B);
   }
 }
