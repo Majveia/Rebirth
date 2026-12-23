@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { Pass, rt } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
+import { airOf } from '../glsl/sky.js';
 import { CLOUD_TRACE, CLOUD_FORM, CLOUD_LIGHT, CLOUD_MAP, CLOUD_RESOLVE, CLOUD_LAY, CLOUD_LAND, CLOUD_N, CLOUD_D, MAX_TOWERS } from '../glsl/sky/clouds.js';
 export { CLOUD_SHADOW } from '../glsl/sky/clouds.js';
 
@@ -21,8 +22,8 @@ const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(
 const volume = () => new THREE.WebGL3DRenderTarget(CLOUD_N, CLOUD_N, CLOUD_D, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.ClampToEdgeWrapping, depthBuffer: false, generateMipmaps: false });
 const ORDER = { 2: [0, 3, 1, 2], 3: [0, 4, 8, 2, 6, 1, 5, 3, 7] };
 export class CloudPass {
-  constructor(engine) { this.engine = engine; this.enabled = false; this.bolt = new THREE.Vector4(0, 0, 0, 0); this.drift = new THREE.Vector3(); this.lit = new THREE.Vector3(); this.next = 2; this.power = 0; this.age = 9; this.n = this.slice = 0; this.u = { uCloudA: v4(), uBolt: { value: this.bolt }, uSub: v4(), tCur: { value: null }, tFar: { value: null }, tHist: { value: null } }; }
-  setRealm(realm) { this.of = realm.clouds; this.enabled = !!this.of; this.n = 0; if (!this.enabled) { G.uCloudV.value.set(0, 0, 0, 1); return; } this.build(); this.sculpt(this.state(0)); if (this.w) this.resize(this.w, this.h); }
+  constructor(engine) { this.engine = engine; this.enabled = false; this.bolt = new THREE.Vector4(0, 0, 0, 0); this.drift = new THREE.Vector3(); this.lit = new THREE.Vector3(); this.next = 2; this.power = 0; this.age = 9; this.n = this.slice = 0; this.u = { uCloudA: v4(), uBolt: { value: this.bolt }, uSub: v4(), uHaze: { value: 0 }, tCur: { value: null }, tFar: { value: null }, tHist: { value: null } }; }
+  setRealm(realm) { this.of = realm.clouds; this.enabled = !!this.of; this.n = 0; this.u.uHaze.value = airOf(realm) ? 1 : 0; if (!this.enabled) { G.uCloudV.value.set(0, 0, 0, 1); return; } this.build(); this.sculpt(this.state(0)); if (this.w) this.resize(this.w, this.h); }
   state(life) { return { ...BASE, ...(typeof this.of === 'function' ? this.of(life) : this.of) }; }
   /** swells and thunderheads, once, slice by slice */
   sculpt(c) {
@@ -41,7 +42,7 @@ export class CloudPass {
   strike(x, y, z, power = 1) { this.bolt.set(x, y, z, 0); this.power = power; this.age = 0; }
   update() {
     const life = Math.max(G.uLifeSky.value, G.uLifeOverride.value), c = this.state(life), dt = F.dt, b = this.box, cam = G.uCam.value, sun = G.uSunDir.value; this.drift.x -= c.wind[0] * dt; this.drift.y -= c.wind[1] * dt; this.drift.z -= c.wind[2] * dt;
-    G.uCloudL.value.set(c.sea, c.swell, c.tower, c.skin); G.uCloudS.value.set(c.scale, c.density, c.erode, c.billow); G.uCloudW.value.set(this.drift.x, this.drift.y, this.drift.z, c.far); G.uCloudV.value.set(b.y0, 1 / b.h, b.ys, b.tower / c.tower); this.u.uCloudA.value.set(c.ambient, c.sun, c.haze, c.rays);
+    G.uCloudL.value.set(c.sea, c.swell, c.tower, c.skin); G.uCloudS.value.set(c.scale, c.density, c.erode, c.billow); G.uCloudW.value.set(this.drift.x, this.drift.y, this.drift.z, c.far); G.uCloudV.value.set(b.y0, 1 / b.h, b.ys, b.tower / c.tower); this.u.uCloudA.value.set(c.ambient * (1 + .5 * c.storm), c.sun, c.haze, c.rays);
     if (this.fresh) { this.fresh = false; this.lit.copy(sun); this.slice = 0; this.light(CLOUD_D); } else if (this.slice || this.lit.distanceToSquared(sun) > 4e-6) { if (!this.slice) this.lit.copy(sun); this.light(4); }
     // lightning: a few stuttering strokes, then dark again
     this.age += dt; if (!F.test && c.storm > 0 && (this.next -= dt) < 0) { this.next = (2 + 9 * Math.random() ** 2) / c.storm; const a = Math.random() * 6.283, d = 500 + 3800 * Math.random(); this.strike(cam.x + Math.cos(a) * d, c.sea + 60 + Math.random() * c.tower * .5, cam.z + Math.sin(a) * d, .5 + Math.random()); }

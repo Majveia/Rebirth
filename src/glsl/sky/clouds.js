@@ -1,11 +1,13 @@
 // The shape and the light of the cloud ocean (see passes/clouds.js for the parameters).
+import { SKY_CORE } from './core.js';
+import { SKY_AIR } from './air.js';
 // Everything large is sculpted and lit once, into a volume that repeats every 8 km: x how deep inside the cloud (metres), y kilometres of cloud towards the sun, z how much sky it sees.
 // Only billows, crumbs and the light on them are marched per pixel.
 export const CLOUD_LAND = 8192, MAX_TOWERS = 16, CLOUD_N = 256, CLOUD_D = 48;
 const KM = `(1./${CLOUD_LAND}.)`;
 // the lie of the sea: long swells with round backs and sharp troughs
 export const CLOUD_MAP = /* glsl */`
-float bil(vec2 u, float f){ return abs(gnoisedP(u*f, f).x); }
+float bil(vec2 u, float f){ float n = gnoisedP(u*f, f).x; return sqrt(n*n+.012)-.10; }
 void main(){ vec2 u = vUV+.018*vec2(gnoisedP(vUV*5., 5.).x, gnoisedP(vUV.yx*5.+2.5, 5.).x); o = vec4(1.7*bil(u, 7.)+.9*bil(u.yx+.37, 15.)+.50*bil(u+.11, 31.)+.26*bil(u.yx+.71, 63.)-.62, 0., 0., 1.); }`;
 
 // thunderheads: each a central column and a crowd of turrets, all of different height, bulging, leaning, no two alike
@@ -13,9 +15,9 @@ export const CLOUD_FORM = /* glsl */`
 uniform vec4 uTowers[${MAX_TOWERS}], uForm; uniform sampler2D tCloudMap;   // x, z, radius, height 0..1 | height of this slice, sea, swell, tower
 void main(){ vec3 p = vec3(vUV.x*${CLOUD_LAND}., uForm.x, vUV.y*${CLOUD_LAND}.), w = textureLod(tNoise3, p*(1./512.)+.2, 1.).wyz-vec3(.5,.52,.5); float sea = uForm.y+uForm.z*textureLod(tCloudMap, vUV, 0.).x, best = -1e4; p += w*vec3(110., 60., 110.);
   for (int c=0;c<${MAX_TOWERS};c++){ vec4 T = uTowers[c]; if (T.w <= 0.) continue; vec3 g = vec3(pcg3(uvec3(c, 5, 29)))*U2F; vec2 d = (fract((p.xz-T.xy)*${KM}+.5)-.5)*${CLOUD_LAND}.; float R = T.z, H = T.w*uForm.w*mix(.60, 1.10, g.x), r2 = dot(d, d); sea += .13*H*exp(-r2/(R*R)*1.3); if (r2 > sq(R*1.9+160.)) continue;
-    for (int k=0;k<7;k++){ vec3 h = vec3(pcg3(uvec3(c, k, 71)))*U2F, j = vec3(pcg3(uvec3(c, k, 173)))*U2F; bool mid = k == 0; float a = (float(k)+h.y*.85)*1.0472, r = R*(mid ? .46 : mix(.20, .40, j.x)), top = H*(mid ? 1. : mix(.26, .90, h.z)), y = p.y-uForm.y+20., s = saturate(y/max(top-r*.7, 20.));
+    for (int k=0;k<7;k++){ vec3 h = vec3(pcg3(uvec3(c, k, 71)))*U2F, j = vec3(pcg3(uvec3(c, k, 173)))*U2F; bool mid = k == 0; float a = (float(k)+h.y*.85)*1.0472, r = R*(mid ? .44 : mix(.17, .36, j.x)), top = H*(mid ? 1. : mix(.24, .92, h.z*h.z)), y = p.y-uForm.y+20., s = saturate(y/max(top-r*.7, 20.));
       float rr = r*mix(1.24, .64, s)*(.80+.30*abs(sin((s*mix(2.2, 3.8, j.y)+j.z)*PI))); if (mid && g.y > .62) rr *= 1.+1.2*smoothstep(.80, 1., s);   // some spread into an anvil
-      vec2 e = d-(mid ? 0. : R*mix(.42, .95, h.x))*vec2(cos(a), sin(a))-r*.5*s*vec2(sin(s*4.+j.z*6.), cos(s*3.3+h.y*6.)); float yc = clamp(y, 0., max(top-rr*.85, 1.)); best = smax(best, rr-length(vec3(e.x, (y-yc)*1.15, e.y)), 45.); } }
+      vec2 e = d-(mid ? 0. : R*mix(.28, .72, h.x))*vec2(cos(a), sin(a))-r*.5*s*vec2(sin(s*4.+j.z*6.), cos(s*3.3+h.y*6.)); float yc = clamp(y, 0., max(top-rr*.85, 1.)); best = smax(best, rr-length(vec3(e.x, (y-yc)*1.15, e.y)), 45.); } }
   o = vec4(smax((sea-uForm.x)*.86, best, 70.), 0., 0., 1.); }`;
 
 // light, baked: how much cloud lies towards the sun, and five looks at the sky
@@ -34,9 +36,9 @@ float cloudShadow(vec3 P){ return uCloudV.y > 0. ? exp(-clVol(P).y*1000.*uCloudS
 /** cloudShadow(P): sunlight that reaches P through the clouds, 0..1. One tap. */
 export const CLOUD_SHADOW = VOLUME;
 
-export const CLOUD_TRACE = /* glsl */`${VOLUME}
-layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uCloudA, uBolt, uSub;
-#define SOFT .075
+export const CLOUD_TRACE = /* glsl */`${VOLUME}${SKY_CORE}${SKY_AIR}
+layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uCloudA, uBolt, uSub; uniform float uHaze;
+#define SOFT .085
 float hgc(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 // metres inside the cloud. f = depth from the volume. det 1 billows and cauliflower, 2 + crumbs, 3 + threads close to the eye
 float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float d = f+(textureLod(tNoise3, k, 0.).x-.56)*uCloudL.w*uCloudS.w*.62+(textureLod(tNoise3, k*2.3+.31, 0.).y-.52)*uCloudS.z*56.;
@@ -46,21 +48,24 @@ float clSun(vec3 p, float det){ vec3 q = p+uSunDir*5.; float od = saturate(clBod
 void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRes.zw, vec2(1))+uJitter; vec4 bn = blueT(ivec2(px)); vec3 rd = viewRay(uv);   // a grid that does not tremble: the history stays sharp
   float z = linZ(uv), n = bn.x, n2 = bn.y, C = uCloudV.z+(1./uCloudV.y-uCloudV.z+uCloudV.x)/uCloudV.w, far = uCloudW.w, t1 = min(z > 9e4 ? far : z/max(dot(rd, uCamFwd), .05), far), t = 0.; o = vec4(0,0,0,1); oFar = vec4(t1, z, 0., 0.);
   if (uCam.y > C){ if (rd.y >= -1e-4) return; t = (C-uCam.y)/rd.y; } else if (rd.y > 1e-4) t1 = min(t1, (C-uCam.y)/rd.y); if (t >= t1) return;
-  float mu = dot(rd, uSunDir), reach = .27*uCloudL.w*uCloudS.w+uCloudS.z*40., T = 1., dm = 0., dw = 0., last = 0., d0 = -1., od = 0.; vec3 L = vec3(0), up = textureLod(tEnv, vec3(0,1,0), 5.).rgb*uAmbient, side = textureLod(tEnv, normalize(vec3(rd.x, .15, rd.z)), 4.5).rgb*uAmbient;
+  float mu = dot(rd, uSunDir), reach = .27*uCloudL.w*uCloudS.w+uCloudS.z*40., T = 1., dm = 0., dw = 0., last = 0., d0 = -1., od = 0.; vec3 L = vec3(0), up = textureLod(tEnv, vec3(0,1,0), 3.5).rgb*uAmbient, side = textureLod(tEnv, normalize(vec3(rd.x, .15, rd.z)), 4.5).rgb*uAmbient, shade = (up*.52+side*.06)*vec3(.54,.76,1.32)*uCloudA.x;
   // two lobes: silver towards the sun, a soft glow away from it; then what is scattered twice, and many times
-  float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.1), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .6); vec3 sun = mix(uSunColor, vec3(lum(uSunColor))*vec3(1.06,1.,.96), .55*smoothstep(.5, .98, mu))*uCloudA.y*8.5, ray = uSunColor*uCloudA.w*(hgc(mu, .74)*.85+.012);
+  float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.7), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .35); vec3 sun = mix(uSunColor, vec3(lum(uSunColor))*vec3(1.06,1.,.96), .40*smoothstep(.5, .98, mu))*uCloudA.y*10., ray = uSunColor*uCloudA.w*(hgc(mu, .74)*.85+.012);
   bool in_ = false; t += (3.+t*.008)*n; int i = 0;
   for (;i<STEPS;i++){ if (t >= t1 || T < .016) break; vec3 p = uCam+rd*t; vec4 V = clVol(p); float f = V.x;
-    if (f < -reach){ last = max((-f-reach)*.85, 6.+t*.018); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = f; in_ = false; continue; }
+    if (f < -reach){ last = max((-f-reach)*.85, 6.+t*mix(.018, .045, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = f; in_ = false; continue; }
     float det = 1.+smoothstep(5200., 1400., t)+smoothstep(700., 120., t), d = clBody(p, f, det);
-    if (d <= 0.){ last = max(-d*.75, 2.2+t*.011); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = d; in_ = false; continue; }
+    if (d <= 0.){ last = max(-d*.75, 2.2+t*mix(.011, .026, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = d; in_ = false; continue; }
     if (!in_ && last > 0.){ float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
-    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); od = T > .22 ? clSun(p, det) : od+dt*.6; float k = saturate(d*SOFT)*uCloudS.y, q = od*uCloudS.y;
-    vec3 c = sun*(p1*exp(-q)+p2*.42*exp(-q*.30)+.0135*exp(-q*.09)) + (up*.42+side*.13)*V.z*(.55+.45*exp(-d*.06))*vec3(1.,.74,1.02)*uCloudA.x;
+    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); od = T > .22 ? clSun(p, det) : od+dt*.6; float k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y, q = od*uCloudS.y;
+    vec3 c = sun*(p1*exp(-q)+p2*.42*exp(-q*.30)+.0070*exp(-q*.09)) + shade*V.z*(.45+.55*exp(-d*.06));
     float r = distance(p, uBolt.xyz); c += vec3(.60,.70,1.)*uBolt.w*(70.*exp(-r/170.)/(1.+sq(r/60.))+.55*exp(-r/480.));
     float a = exp(-k*dt); L += T*(1.-a)*c; dm += t*T*(1.-a); dw += T*(1.-a); T *= a; t += dt*(.85+.3*n2); }
-  if (i == STEPS && T > .05 && rd.y < 0.){ L += T*(uSunColor*uCloudA.y*.16+up*.35); dm += t*T; dw += T; T = 0.; }   // ran out of breath far away: it is cloud, and haze will cover it
-  if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = 1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35); vec3 air = textureLod(tEnv, normalize(vec3(rd.x, max(rd.y, .03), rd.z)), 2.).rgb; L = mix(L, air*(1.-T), hz); o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
+  if (T > .03 && rd.y < 0. && z > 9e4){   // beyond the reach of the march the sea is a lit sheet: three looks along the pixel's long footprint
+    float Y = uCloudL.x+uCloudL.y*.3, h = max(uCam.y-Y, 12.), s = max(t, h/max(-rd.y, 1e-4)), w = min(s*s*2.*uProjInfo.y*uRes.w/h, 2600.); vec3 c = vec3(0);
+    for (int j=0;j<3;j++){ vec3 p = uCam+rd*(s+w*((float(j)+n2)/3.-.5)); p.y = Y; p.y += clVol(p).x*1.16+6.; vec4 V = clVol(p); float q = V.y*1000.*uCloudS.y; c += sun*(p1*.42*exp(-q)+p2*.42*exp(-q*.30)+.0070*exp(-q*.09))+shade*V.z*.8; }
+    L += T*c/3.; dm += s*T; dw += T; T = 0.; }
+  if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = 1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35); vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air = uHaze > .5 ? skAir(a) : textureLod(tEnv, a, 2.).rgb; L = mix(L, air*(1.-T), hz); o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
 `;
 
 // One pixel of every block is traced per frame; this puts them together at full resolution and keeps what was seen before.
