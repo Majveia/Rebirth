@@ -13,9 +13,12 @@ import { UI } from './ui/ui.js';
 import { Director } from './cine/director.js';
 
 const q = new URLSearchParams(location.search), test = q.has('test'), canvas = document.getElementById('view');
+/** a quiet card instead of a black screen */
+function sorry(a, b, act) { let e = document.getElementById('boot'); if (!e) { e = document.createElement('div'); e.id = 'boot'; document.body.append(e); } e.className = 'sorry'; e.textContent = ''; const p = document.createElement('p'), s = document.createElement('small'); p.textContent = a; s.textContent = b; e.append(p, s); if (act) e.addEventListener('pointerdown', act); }
+if (!document.createElement('canvas').getContext('webgl2')) { sorry('This universe is drawn with WebGL 2, and this browser does not offer it.', 'a current Chrome, Edge, Safari or Firefox with graphics acceleration will'); throw new Error('no WebGL 2'); }
 const engine = new Engine(canvas, { quality: q.get('q') || undefined, test }); if (q.has('scale')) engine.scale = +q.get('scale');
 const size = () => engine.resize(test ? +(q.get('w') || 960) : innerWidth, test ? +(q.get('h') || 540) : innerHeight, test ? 1 : Math.min(devicePixelRatio || 1, 3)); size(); addEventListener('resize', size);
-const ctx = { THREE, G, F, engine, quality: engine.quality, params: q }; ctx.world = new World(engine); ctx.input = new Input(canvas); ctx.player = new Player(engine, ctx.world, ctx.input); ctx.pilgrim = new Pilgrim(engine, ctx); ctx.rig = new CameraRig(engine, ctx.player, ctx.input); ctx.audio = new Audio(ctx); ctx.fx = new FX(engine, ctx.world); ctx.ui = new UI(document.getElementById('ui'), ctx); ctx.director = new Director(ctx); ctx.journey = new Journey(ctx);
+const ctx = { THREE, G, F, engine, quality: engine.quality, params: q }; ctx.progress = p => document.getElementById('boot')?.style.setProperty('--p', p.toFixed(3)); ctx.world = new World(engine); ctx.input = new Input(canvas); ctx.player = new Player(engine, ctx.world, ctx.input); ctx.pilgrim = new Pilgrim(engine, ctx); ctx.rig = new CameraRig(engine, ctx.player, ctx.input); ctx.audio = new Audio(ctx); ctx.fx = new FX(engine, ctx.world); ctx.ui = new UI(document.getElementById('ui'), ctx); ctx.director = new Director(ctx); ctx.journey = new Journey(ctx);
 const { world, input, player, pilgrim, rig, audio, fx, ui, director, journey } = ctx;
 
 /** one tick of the universe. dt = real seconds; the world may run slower (world.timeScale) */
@@ -25,12 +28,14 @@ export function step(dt, render = true) {
 }
 async function boot() {
   const s = save.load(), asked = q.get('realm'); await Promise.all([journey.enter(asked || (s.seen ? s.realm : 'nox')), pilgrim.ready]); if (test) return;
-  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); step(dt); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
+  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); engine.governor.open(); step(dt); engine.governor.close(); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
   if (q.has('skip')) { addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
   const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock();
   if (first) { await director.play('prologue'); save.data.seen = true; save.store(); } else await director.play('arrive');
 }
-const ready = boot();
+const ready = boot(); ready.catch(e => { console.error(e); sorry('Something went dark while this universe was being built.', 'reload to try again'); });
+// a phone may take the picture away to save memory: ask for it back instead of standing there black
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); window.RB.hold = true; sorry('The light went out.', 'touch to bring it back', () => location.reload()); });
 
 // ---- scripted access: tools/shot.mjs, automated playtests, curious people in the console
 let script = null, track = null;
