@@ -9,7 +9,7 @@ G.uOpen ||= { value: 0 }; // 0 black glass … 1 no glass: an iris runs from the
 export const BELOW = 5;   // render layer of things that live beneath the glass: they are drawn into it, so everything that bends the glass bends them
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) });
 /** black glass that is water after all. swell: rms slope of the waves 20 to 70 m long, 6 to 20 m, 2 to 6 m, and of everything finer; smear: how far slopes too fine to see draw light upright; gold: footprints; crest: light on wave edges */
-export const GLASS = { mirrorGain: .9, memory: 1, swell: [.0020, .0028, .0030, .0052], smear: 1, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4] };
+export const GLASS = { mirrorGain: .9, memory: 1, breath: 1, motes: 1, swell: [.0020, .0028, .0030, .0052], smear: 1, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4] };
 
 /** living water. deep/shallow: colour of the water itself under white light; absorb: per metre, r g b + how cloudy; chop 0..1; size of the waves (m); flow (m/s); rain, foam, caustics 0..1; wet: height of the dark band (m) */
 export const POOL = { deep: [.003, .045, .068], shallow: [.02, .15, .17], absorb: [.55, .15, .075, .10], chop: .5, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .42, veil: [0, 0, 0, 24] };
@@ -20,7 +20,7 @@ export class WaterPass {
     this.u = {
       tMirror: { value: null }, tMirrorV: { value: null }, tScene: { value: null }, tBelow: { value: null }, tEnvM: { value: null }, uMem: { value: 1 }, uPad: v4(1, 1, 0, 0), uMirrorLife: { value: 1 }, uSunDirM: v3(0, 1, 0), uSunColorM: v3(),
       tHeaven: { value: null }, tHeavenA: { value: null }, tHeavenB: { value: null }, tSolidA: { value: null }, tSolidB: { value: null }, uLv: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, tSwell: { value: null }, uSwell: v4(), tNear: { value: null },
-      uDeep: v3(), uShallow: v3(0, .02, .03), uAbsorb: v4(.6, .25, .18, 1), uGain: { value: .96 }, uGlass: v4(1, 1, 1, 1), uVeil: v4(.0128, 0, .0003, 24), uBounce: v3(.6, 1, 1.4), uOpen: G.uOpen,
+      uDeep: v3(), uShallow: v3(0, .02, .03), uAbsorb: v4(.6, .25, .18, 1), uGain: { value: .96 }, uMotes: { value: 1 }, uGlass: v4(1, 1, 1, 1), uVeil: v4(.0128, 0, .0003, 24), uBounce: v3(.6, 1, 1.4), uOpen: G.uOpen,
       uPool: v4(), uPool2: v4(),
       ...RIPPLE_U,
     };
@@ -29,7 +29,7 @@ export class WaterPass {
     this.copy = new Pass('water-grab', { out: false, uniforms: { tS: { value: null }, gD: { value: null } }, frag: 'layout(location=0) out vec4 a; layout(location=1) out vec4 b; uniform sampler2D tS, gD; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); a = vec4(texelFetch(tS, p, 0).rgb, step(5.5, texelFetch(gD, p, 0).w)); b = vec4(texelFetch(tDepth, p, 0).x); }' });
     const g = { gA: { value: null }, gB: { value: null } }; this.light = new Pass('water-light', { blend: 'add', uniforms: { ...this.u, ...g, tSH: { value: null } }, frag: LIGHT_FS }); this.shore = new Pass('water-shore', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: SHORE_FS }); this.veil = new Pass('water-veil', { blend: 'over', uniforms: this.u, frag: VEIL_FS });
     this.swell = rt(128, 128, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.u.tSwell.value = this.swell.texture; this.waves = new Pass('water-swell', { frag: SWELL_FS });
-    this.shrink = new Pass('water-pyramid', { out: false, uniforms: { tA: { value: null }, tB: { value: null }, uRow: { value: new Int32Array(4) } }, frag: PYRAMID_FS }); this.heaven = null; this.tick = 0;
+    this.shrink = new Pass('water-pyramid', { out: false, uniforms: { tA: { value: null }, tB: { value: null }, uRow: { value: new Int32Array(4) } }, frag: PYRAMID_FS }); this.heaven = null; this.swung = -1;
     this.gather = new Pass('water-near', { uniforms: { tA: { value: null }, uCell: v3() }, frag: NEAR_FS });
   }
   resize(w, h) {
@@ -40,7 +40,7 @@ export class WaterPass {
   }
   /** water parameters can be changed at any time: water.set({ gold: .5 }) */
   set(p = {}) {
-    const k = this.params = { ...this.params, ...p }, u = this.u; u.uGain.value = k.mirrorGain; u.uMem.value = k.memory ?? 1; u.uGlass.value.set(k.gold, k.crest, k.through, k.smear); u.uSwell.value.fromArray(k.swell); u.uVeil.value.fromArray(k.veil); u.uBounce.value.fromArray(k.bounce); u.uDeep.value.fromArray(k.deep || [0, 0, 0]); u.uShallow.value.fromArray(k.shallow || [0, .02, .03]); if (k.absorb) u.uAbsorb.value.set(k.absorb[0], k.absorb[1], k.absorb[2], k.absorb[3] ?? .3); u.uPool.value.set(k.chop ?? 0, k.size ?? 1, k.rain ?? 0, k.foam ?? 0); u.uPool2.value.set(k.flow?.[0] ?? 0, k.flow?.[1] ?? 0, k.caustics ?? 0, k.wet ?? 0); if (k.y !== undefined) G.uWaterY.value = k.y;
+    const k = this.params = { ...this.params, ...p }, u = this.u; u.uGain.value = k.mirrorGain; u.uMotes.value = k.motes; u.uMem.value = k.memory ?? 1; u.uGlass.value.set(k.gold, k.crest, k.through, k.smear); u.uSwell.value.fromArray(k.swell).multiplyScalar(k.breath); u.uVeil.value.fromArray(k.veil); u.uBounce.value.fromArray(k.bounce); u.uDeep.value.fromArray(k.deep || [0, 0, 0]); u.uShallow.value.fromArray(k.shallow || [0, .02, .03]); if (k.absorb) u.uAbsorb.value.set(k.absorb[0], k.absorb[1], k.absorb[2], k.absorb[3] ?? .3); u.uPool.value.set(k.chop ?? 0, k.size ?? 1, k.rain ?? 0, k.foam ?? 0); u.uPool2.value.set(k.flow?.[0] ?? 0, k.flow?.[1] ?? 0, k.caustics ?? 0, k.wet ?? 0); if (k.y !== undefined) G.uWaterY.value = k.y;
   }
   setRealm(realm) {
     const w = realm.water, mirror = this.engine.passes.mirror; if (this.mesh) { this.scene.remove(this.mesh); this.mesh.material.dispose(); this.mesh = null; } this.enabled = !!w; mirror.enabled = !!w && w.mirror !== false; G.uWaterY.value = w ? w.y ?? 0 : -1e4; G.uOpen.value = 0; this.heaven?.dispose(); this.heaven = null; this.ripples.clear(); this.ripples.shores.length = 0; this.live = null; if (!w) return;
@@ -66,7 +66,7 @@ export class WaterPass {
     const e = this.engine, r = e.renderer, u = this.u, src = m.target, W = src.width, H = src.height;
     if (this.raw?.width !== W || this.raw.height !== H) { for (const k of ['raw', 'pa', 'pb']) this[k]?.dispose(); const h = [H, H >> 1, H >> 2, H >> 3, H >> 4], A = h[1] + h[3] + 4, B = h[2] + h[4] + 4; this.raw = rt(W, H); this.pa = rt(W, A, { count: 2 }); this.pb = rt(W, B, { count: 2 }); // odd steps live in one atlas, even ones in the other: never read what is being written
       this.steps = [[this.raw, 0, H], [this.pa, 0, h[1]], [this.pb, 0, h[2]], [this.pa, h[1] + 4, h[3]], [this.pb, h[2] + 4, h[4]]]; this.steps.forEach(([t, y, n], i) => u.uLv.value[i].set(y / t.height, n / t.height, .5 / n, 1 - .5 / n)); u.tHeaven.value = this.raw.texture; [u.tHeavenA.value, u.tSolidA.value] = this.pa.textures; [u.tHeavenB.value, u.tSolidB.value] = this.pb.textures; for (const t of [this.raw, this.pa, this.pb]) t.scissorTest = true; }
-    e.fx.traverse(o => { if (o.layers.mask === 1 && o.material?.name?.endsWith('-below')) o.layers.set(BELOW); }); const dep = G.tDepth.value; G.tDepth.value = m.far; r.setRenderTarget(this.below); r.setClearColor(0, 0); r.clear(true, false, false); r.render(e.fx, this.deepCam); G.tDepth.value = dep; if (this.tick++ % 3 === 0) this.waves.render(r, this.swell); // slow water: a new swell every third frame is plenty
+    e.fx.traverse(o => { if (o.layers.mask === 1 && o.material?.name?.endsWith('-below')) o.layers.set(BELOW); }); const dep = G.tDepth.value; G.tDepth.value = m.far; r.setRenderTarget(this.below); r.setClearColor(0, 0); r.clear(true, false, false); r.render(e.fx, this.deepCam); G.tDepth.value = dep; const now = G.uTime.value; if (Math.abs(now - this.swung) > .032) { this.swung = now; this.waves.render(r, this.swell); } // slow water: thirty new swells a second are plenty
     // nobody looks at rows above the horizon: how many are needed?
     const p = G.uProjInfo.value, U = G.uCamUp.value.y; let top = 1; if (U > .05 && G.uCam.value.y > G.uWaterY.value) top = Math.min(1, .5 + .5 * (Math.abs(G.uCamRight.value.y) * p.x - G.uCamFwd.value.y) / (U * p.y) + .06); if (top <= 0) return; const rows = top >= 1 ? H : Math.min(H, Math.ceil((top * m.pad.y + m.pad.w) * H) + 2);
     this.raw.scissor.set(0, 0, W, rows); this.heaven.render(r, this.raw); const k = this.shrink.uniforms;
