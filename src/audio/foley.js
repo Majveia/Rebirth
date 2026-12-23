@@ -5,7 +5,7 @@ import { gain, lp, hp, bp, pan, chain, clamp } from './desk.js';
 import { blow } from './worlds.js';
 const { min, max, hypot, exp, random, abs } = Math, rr = (a, b) => a + (b - a) * random(), pick = a => a[random() * a.length | 0];
 /** what the ground is made of, by realm and by the kind of thing you stand on */
-const FEET = { nox: { land: 'stepGlass', water: 'stepGlass', solid: 'stepStone' }, aurum: { land: 'stepSand', water: 'stepSand', solid: 'stepStone' }, sylva: { land: 'stepMoss', water: 'stepStreet', solid: 'stepWood' }, caelum: { land: 'stepStone', water: 'stepGlass', solid: 'stepStone' }, vesper: { land: 'stepStreet', water: 'stepStreet', solid: 'stepStone' }, omega: { land: 'stepGlass', water: 'stepGlass', solid: 'stepStone' } };
+export const FEET = { nox: { land: 'stepGlass', water: 'stepGlass', solid: 'stepStone' }, aurum: { land: 'stepSand', water: 'stepSand', solid: 'stepStone' }, sylva: { land: 'stepMoss', water: 'stepStreet', solid: 'stepWood' }, caelum: { land: 'stepStone', water: 'stepGlass', solid: 'stepStone' }, vesper: { land: 'stepStreet', water: 'stepStreet', solid: 'stepStone' }, omega: { land: 'stepGlass', water: 'stepGlass', solid: 'stepStone' } };
 /** a place when nobody does anything: bands of noise [Hz, Q, loudness], and small things that happen */
 const BEDS = { nox: [[130, .5, .30], [2350, 8, .05]], aurum: [[340, 1.1, .30], [3900, .6, .055]], sylva: [[520, .6, .12], [5200, .5, .07]], caelum: [[620, 2.2, .26], [1750, 5, .07]], vesper: [[75, .6, .40], [900, .5, .035]], omega: [[62, .7, .45], [880, 4, .05]] };
 const MELODY = [7, 5, 4, 1, 2, 4];
