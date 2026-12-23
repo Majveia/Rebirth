@@ -10,8 +10,8 @@ import { makeRing } from '../kit/ring.js';
 import { makeSleeper } from '../kit/sleeper.js';
 import { freeKit } from '../kit/mesh.js';
 const v = (x, y, z) => new THREE.Vector3(x, y, z), CHOIR = v(-330, 0, -330), TREE = v(300, 0, -250), RING = v(0, 0, -620), SLEEPER = v(-190, 0, -910);
-// the first wave stands in front of you; the others lie across every way you might take, about four seconds apart at speed
-const WAVES = [[-46, -150, Math.PI / 2, 17, 52, 1], [70, -190, 2.6, 7, 34, 2], [170, -160, 2.2, 8, 40, 3], [-150, -210, -2.4, 7, 36, 4], [-250, -190, -2.0, 6, 30, 5], [30, -330, 3.3, 9, 44, 6], [-90, -430, -2.9, 8, 38, 7], [180, -420, 2.9, 10, 52, 8], [-420, -520, -2.6, 9, 46, 3], [420, -420, 2.4, 12, 60, 4], [140, 170, .6, 8, 40, 2], [-190, 130, -.5, 9, 44, 6], [-560, -200, -1.5, 14, 70, 9], [560, -80, 1.6, 13, 66, 10], [-300, -760, -2.7, 11, 54, 8], [330, -820, 2.8, 12, 58, 7]];
+// the first wave stands to your left, clear of the gate; the others lie across every way you might take, about four seconds apart at speed
+const WAVES = [[-132, -176, Math.PI / 2 + .35, 17, 56, 1], [112, -170, 2.6, 7, 34, 2], [170, -160, 2.2, 8, 40, 3], [-150, -210, -2.4, 7, 36, 4], [-250, -190, -2.0, 6, 30, 5], [30, -330, 3.3, 9, 44, 6], [-90, -430, -2.9, 8, 38, 7], [180, -420, 2.9, 10, 52, 8], [-420, -520, -2.6, 9, 46, 3], [420, -420, 2.4, 12, 60, 4], [140, 170, .6, 8, 40, 2], [-190, 130, -.5, 9, 44, 6], [-560, -200, -1.5, 14, 70, 9], [560, -80, 1.6, 13, 66, 10], [-300, -760, -2.7, 11, 54, 8], [330, -820, 2.8, 12, 58, 7]];
 export default {
   id: 'nox', name: 'NOX', title: 'The Sea of Glass', spawn: [0, 0, 0], yaw: 0, walkWater: true,
   water: { y: 0, amp: .012, freq: .35, speed: .5, mirrorLife: 1, deep: [0, 0, 0], memory: .27, veil: [.0042, 0, .0001, 16] },

@@ -25,7 +25,7 @@ export function step(dt, render = true) {
 }
 async function boot() {
   const s = save.load(), asked = q.get('realm'); await Promise.all([journey.enter(asked || (s.seen ? s.realm : 'nox')), pilgrim.ready]); if (test) return;
-  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden) return; const dt = Math.min(.05, ms / 1000); step(dt); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
+  let last = performance.now(); const loop = now => { requestAnimationFrame(loop); const ms = now - last; last = now; if (document.hidden || window.RB.hold) return; const dt = Math.min(.05, ms / 1000); step(dt); engine.governor.tick(ms, dt); }; requestAnimationFrame(loop);
   if (q.has('skip')) { addEventListener('pointerdown', () => audio.unlock(), { once: true }); return; }
   const first = !asked && !s.seen; if (first) director.play('gate'); director.veil.ready(); await ui.gate(first); audio.unlock();
   if (first) { await director.play('prologue'); save.data.seen = true; save.store(); } else await director.play('arrive');
@@ -50,5 +50,7 @@ window.RB = {
       if (render) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i % 4 === 3) await new Promise(r => setTimeout(r));
     }
   },
+  /** true: the live loop stands still and only run() moves time (films then count its steps instead of the clock) */
+  hold: false,
   shot: () => new Promise(r => canvas.toBlob(b => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }, 'image/png')),
 };
