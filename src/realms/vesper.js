@@ -52,7 +52,7 @@ export default {
       groundAt(x, z, y, h, info) { const r = y > 60 ? sky.ground(x, z, y, info) : null; if (r !== null) return Math.max(r, h > r ? h : r); const s = Math.max(street(x, z), 0); if (h < s + .35 && h > s - 1.2) { if (info) { info.kind = s > .03 ? 'solid' : 'water'; info.surface = 'stone'; } return s; } return h; },
       update(dt, t) {
         blocks.update(engine.camera, 0); signs.update(world, t); nave.update(dt, world, story, t); people.update(engine.camera, G.uTime.value); places.update(world, t); air.update(dt, story, 0); for (const b of bells) b.update(dt, t);
-        streetU.tMir.value = mirror.target?.textures[0] || null; streetU.tMirV.value = mirror.target?.textures[1] || null; streetU.uMPad.value = mirror.pad; streetU.tMirSky.value = engine.passes.water.u.tEnvM.value || G.tEnv.value;
+        streetU.tMir.value = mirror.coming; streetU.tMirV.value = mirror.target?.textures[1] || null; streetU.uMPad.value = mirror.pad; streetU.tMirSky.value = engine.passes.water.u.tEnvM.value || G.tEnv.value;
         beat += (G.uAudio.value.w - beat) * Math.min(1, dt * 9); neonU.uNeon.value.set(.92 + .22 * beat, .20, 0, 0); streetU.uRain.value = story.state === 'silence' ? 0 : 1;
       },
       dispose() { engine.passes.volumetric.beams = []; for (const o of [towers, signs, nave, people, places, sky, air, ...bells]) o.dispose(); neonU.tNeon.value?.dispose(); neonU.tNeonD.value?.dispose(); neonU.tNeon.value = neonU.tNeonD.value = null; },
