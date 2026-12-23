@@ -1,5 +1,6 @@
 // The frame graph. Owns the renderer, the shared targets and the order of passes.
 import * as THREE from 'three';
+import { setRoom } from './room.js';
 import { G, F } from './globals.js';
 import { Pass, rt, NEAREST } from './fsq.js';
 import { endFrameMatrices } from './surface.js';
@@ -56,7 +57,7 @@ export class Engine {
     this.t = { gbuf, hdr, hdrd, lin, depth, prevColor: this.passes.taa.b }; for (const p of ['mirror', 'ao', 'reflections', 'pathtrace', 'clouds', 'volumetric', 'water']) this.passes[p].resize(w, h); this.passes.taa.u.uReset.value = 1;
   }
   cut() { this.passes.taa.u.uReset.value = 1; this.passes.post.first = true; this._cut = true; }
-  setRealm(realm) { this.realm = realm; for (const p of ['env', 'background', 'clouds', 'water']) this.passes[p].setRealm(realm); this.passes.env.dirty = true; this.cut(); }
+  setRealm(realm) { this.realm = realm; setRoom(realm); for (const p of ['env', 'background', 'clouds', 'water', 'lighting']) this.passes[p].setRealm(realm); this.passes.env.dirty = true; this.cut(); }
   updateCamera() {
     const c = this.camera, g = G; c.updateMatrixWorld(true); c.updateProjectionMatrix(); const w = this.w, h = this.h; const first = this._cut || !this._had; this._had = true; this._cut = false;
     if (!first) { g.uPrevVP.value.copy(g.uVP.value); g.uPrevCam.value.copy(g.uCam.value); }
