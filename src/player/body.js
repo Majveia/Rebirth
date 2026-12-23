@@ -1,4 +1,5 @@
 // The porcelain: loads the sculpture (tools/sculpt/pilgrim.mjs), bends it with dual quaternions, breaks it into shards and mends it with gold.
+import { bytes } from '../core/bytes.js';
 import * as THREE from 'three';
 import { makeSurface, surfaceMesh } from '../core/surface.js';
 import { NEAREST } from '../core/fsq.js';
@@ -64,7 +65,7 @@ export class Body {
   constructor() {
     this.group = new THREE.Group(); this.bones = dataTex(NB * 2, 2); this.pieces = dataTex(3, 512); this.cur = new Float32Array(256 * 12); this.fresh = true; this.apart = false;
     const u = this.u = { ...hero, tBones: { value: this.bones }, tShards: { value: this.pieces }, uApart: { value: 0 } }, mk = lo => makeSurface({ name: lo ? 'porcelain-light' : 'porcelain', defines: lo ? { LO: 1 } : {}, doubleSided: true, attributes: 'in vec4 aNor, aBI, aBW, aMisc; in vec2 aLine;', varyings: 'vec3 vB; vec3 vL; vec3 vM; float vHeat', uniforms: u, vertexPars: SKIN, vertex: VERT, fragmentPars: HERO, surface: FRAG, shadow: lo, mirror: lo });
-    this.hi = mk(false); this.lo = mk(true); this.ready = fetch(new URL('mesh/pilgrim.bin', document.baseURI)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => this.build(b)).catch(e => console.warn('The Pilgrim has no body:', e.message));
+    this.hi = mk(false); this.lo = mk(true); this.ready = bytes('mesh/pilgrim.bin').then(b => this.build(b)).catch(e => console.warn('The Pilgrim has no body:', e.message));
   }
   build(b) {
     const n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, arr = (T, at, c) => new T(b.slice(o + at, o + at + c * T.BYTES_PER_ELEMENT));

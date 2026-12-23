@@ -1,8 +1,9 @@
 // Baked kit meshes: quantised, delta coded, deflated (tools/sculpt/pack.mjs writes them). loadKit('sleeper') → { lods, meta }
 import * as THREE from 'three';
+import { bytes } from '../core/bytes.js';
 const cache = new Map();
 /** name → { lods: [BufferGeometry, …] finest first, meta }. Geometries are shared: do not dispose them with a realm unless you call freeKit */
-export function loadKit(name) { if (!cache.has(name)) cache.set(name, fetch(new URL(`mesh/${name}.kit`, document.baseURI)).then(r => { if (!r.ok) throw new Error('no mesh ' + name); return r.arrayBuffer(); }).then(decodeKit)); return cache.get(name); }
+export function loadKit(name) { if (!cache.has(name)) cache.set(name, bytes(`mesh/${name}.kit`).then(decodeKit)); return cache.get(name); }
 export const freeKit = name => { cache.get(name)?.then(k => k.lods.forEach(g => g.dispose())); cache.delete(name); };
 const inflate = async u8 => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
 export async function decodeKit(buf) {
