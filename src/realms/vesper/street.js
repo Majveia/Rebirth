@@ -3,9 +3,10 @@ import { PLAN_GLSL, NAVE, PLAZA } from './plan.js';
 import { BUMP, SEAM } from '../parts/shapes.js';
 import { GLYPH_GLSL, textGLSL } from '../../kit/glyphs.js';
 import { HUE_GLSL } from './towers.js';
+import * as THREE from 'three';
 import { G } from '../../core/globals.js';
 const f = v => (+v).toFixed(2);
-export const streetU = { tMir: { value: null }, tMirV: { value: null }, tMirSky: { value: null }, uMPad: { value: null }, uRain: { value: 1 } };
+export const streetU = { tMir: { value: null }, tMirV: { value: null }, tMirSky: { value: null }, uMPad: { value: new THREE.Vector4(1, 1, 0, 0) }, uRain: { value: 1 } };
 export const LAND = PLAN_GLSL + 'float landHeight(vec2 p){ return streetH(p); }';
 export const DETAIL = PLAN_GLSL + 'float landDetail(vec2 p, vec3 n, float dist){ float k = smoothstep(90., 40., dist); if (k <= 0.) return 0.; return (streetH(p)-landS(p).x)*k; }';
 export const PARS = BUMP + SEAM + GLYPH_GLSL + HUE_GLSL + textGLSL('PRAYER', 'REMEMBER·THE·LIGHT·') + /* glsl */`
@@ -34,7 +35,7 @@ export const STREET = /* glsl */`
     pnt *= wear; base = mix(base, vec3(.34,.33,.30)*(.7+.5*fg), pnt); em += vec3(1.,.72,.40)*pnt*al*(.05+.30*pow(.5+.5*sin(p.y*.10+uBeat*1.5708), 6.));
     // iron lids: a sign on each, steam from below
     vec2 mg = vec2(kk.x*64.+(kk.x == 0. ? 4.2 : 1.8), (floor(p.y/23.)+.5)*23.+3.); vec2 md = p-mg; float mr = length(md); if (mr < .52){ float a = atan(md.y, md.x), rr = mr/.46; float rel = max(max(lineAA(abs(rr-.93), .03, px), lineAA(abs(rr-.62), .03, px)), step(.64, rr)*step(rr, .92)*smoothstep(-.2, .2, sin(a*24.))); rel = max(rel, smoothstep(.2, -.2, glyph(md/.085+vec2(2., 3.), int(hash12(floor(mg))*26.), .42))*step(rr, .6)); base = mix(base, vec3(.05,.047,.045)*(1.+1.4*rel*fine_(px)), step(mr, .47)); h += rel*.006*step(mr, .46); em += vec3(1.,.5,.16)*rel*al*.35*step(mr, .46); }
-    s.albedo = base; h += (fg-.5)*.0075-crack*.012; float low = .55*smoothstep(-1.3, -.15, d)+.62*smoothstep(.05, -.35, big+.35*mid)+.18*(ff-.5); wet = smoothstep(.34, .58, low); s.rough = mix(.40+.25*fg, .06, wet);
+    s.albedo = base; h += (fg-.5)*.0075-crack*.012; float low = .55*smoothstep(-1.3, -.15, d)+.62*smoothstep(.05, -.35, big+.35*mid)+.18*(ff-.5)+(kk.x == 0. ? .13 : .05)+.24*(1.-al); wet = smoothstep(.34, .58, low); s.rough = mix(.40+.25*fg, .06, wet);
   } else if (d < .32){ float along = abs(p.x-kk.x*64.)-wayX(kk.x).x < abs(p.y-kk.y*64.)-wayZ(kk.y).x ? p.x : p.y; along = abs(abs(p.x-kk.x*64.)-wayX(kk.x).x) < .4 ? p.y : p.x; float j = lineAA(abs(fract(along/1.2)-.5)*1.2-.0, .008, px); j = lineAA((.5-abs(fract(along/1.2)-.5))*1.2, .009, px); s.albedo = vec3(.16,.158,.155)*(.6+.7*fg)*(1.-.6*j); s.rough = .34+.3*fg; wet = 0.; h += (fg-.5)*.006-j*.008; if (d < .25){ vec2 g = vec2(road(p+vec2(.05, 0.)).x-road(p-vec2(.05, 0.)).x, road(p+vec2(0., .05)).x-road(p-vec2(0., .05)).x); s.N = normalize(vec3(-g.x*9., .35+smoothstep(.12, .25, d)*3., -g.y*9.)); up = .3; }
     float strip = lineAA(abs(d-.27), .018, px); vec3 hu = hueOf(mod(kk.y+9., 6.)); em += hu*strip*al*(1.2+7.*pow(.5+.5*sin(along*.16+uBeat*3.1416), 8.)); em += vec3(1.,.6,.25)*strip*fr*6.;
   } else { // stone underfoot
@@ -48,7 +49,7 @@ export const STREET = /* glsl */`
   // ---- the mirror in the ground
 #ifndef MIRROR_FRAG
   if (!drowned && up > .5){ vec2 uv = gl_FragCoord.xy*uRes.zw; vec3 rr = rainRings(p, px); float nv = saturate(V.y), F = .025+.975*pow5(1.-nv); vec2 g = rr.xy*.9+(1.-wet)*vec2(s.N.x, s.N.z)*.55+vec2(gnoise(p*1.3+uTime*.35), gnoise(p*1.3-uTime*.31+7.))*.0045*wet; vec3 N2 = normalize(vec3(g.x, 1., g.y)), Rf = reflect(-V, N2); vec4 bn = blueT(ivec2(gl_FragCoord.xy));
-    vec2 bend = vec2(dot(vec3(g.x, 0., g.y), uCamRight), dot(vec3(g.x, 0., g.y), uCamFwd)*.8)*(.42/max(.4, uProjInfo.y*2.)); float damp = (1.-wet)*(1.-gold*.6); vec3 m = wetMirror(uv, bend, mix(.004, .085+.05*fg, damp), dist, vec3(Rf.x, abs(Rf.y), Rf.z), bn); float k = mix(F*mix(.42, .30, fg)+.012, F*.92+.055, wet); em += min(m, vec3(40.))*k*(1.-.35*gold)*(1.+rr.z*.0); em += vec3(.5,.55,.65)*rr.z*wet*.05; s.ao = mix(.55, .15, wet); }
+    vec2 bend = vec2(dot(vec3(g.x, 0., g.y), uCamRight), dot(vec3(g.x, 0., g.y), uCamFwd)*.8)*(.42/max(.4, uProjInfo.y*2.)); float damp = (1.-wet)*(1.-gold*.6); vec3 m = wetMirror(uv, bend, mix(.003, .058+.03*fg, damp), dist, vec3(Rf.x, abs(Rf.y), Rf.z), bn); float k = mix(F*mix(.42, .30, fg)+.012, F*.92+.055, wet); em += min(m, vec3(40.))*k*(1.-.35*gold)*(1.+.9*(1.-al)*wet); em += vec3(.5,.55,.65)*rr.z*wet*.05; s.ao = mix(.22, .08, wet); }
 #endif
   s.emissive = em;
 `.replaceAll('fine_(px)', 'saturate(.05/px)');

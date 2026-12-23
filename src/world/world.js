@@ -7,7 +7,7 @@ import { Solids } from './solids.js';
 import { Story } from './story.js';
 
 // every file in src/realms is a realm; its file name is its id. `dream:<seed>` loads realms/dream.js with the seed
-const FILES = import.meta.glob('../realms/*.js'); export const REALMS = Object.fromEntries(Object.entries(FILES).map(([k, v]) => [k.split('/').pop().replace('.js', ''), v]));
+const FILES = import.meta.env.DEV || import.meta.env.VITE_LABS ? import.meta.glob('../realms/*.js') : import.meta.glob(['../realms/*.js', '!../realms/lab*.js']); export const REALMS = Object.fromEntries(Object.entries(FILES).map(([k, v]) => [k.split('/').pop().replace('.js', ''), v]));
 const _v = new THREE.Vector3(), STEP = .75;
 export class World {
   constructor(engine) { F.world = this; this.engine = engine; this.waves = []; this.listeners = {}; this.root = null; this.terrain = null; this.time = 0; this.timeScale = 1; this.solids = new Solids(); this.movers = []; this.story = new Story(this); this.lookOverride = null; }

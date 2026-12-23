@@ -4,7 +4,7 @@ export const SIZE = 2048, P = 64, CORE = 470, DROWN = 690;                      
 export const WAY = { x: k => k === 0 ? [8, 14] : Math.abs(k) === 2 ? [7, 9] : [4, 6], z: k => k === 1 ? [6, 10] : [4, 6] }; // half width of the roadway, half width of the street
 export const NAVE = { x: 0, front: -262, back: -520, half: 18, aisle: 38, eye: -424 }, PLAZA = { x: 70, z0: -262, z1: -186 };
 export const STATION = { x: 94.5, z: 30, hx: 24.5, hz: 24, y: -3.4 }, GARDEN = { x: -94.5, z: 30, hx: 24, hz: 23.5, y: 58 }, ARCADE = { z: 224, hw: 5, x0: -14, x1: -44, court: [-51, 224, 9] };
-export const GATES = [330, 198, 66, -66, -178];                                   // torii over the avenue
+export const GATES = [330, 124, 40, -62, -178];                                   // torii over the avenue
 export const HUES = [[1, .07, .42], [.04, .62, 1], [.36, .09, 1], [.10, 1, .42], [1, .50, .10], [1, .16, .05], [1, .76, .46]]; // magenta, cyan, ultraviolet, laser green, gold, vermilion, warm white
 const TAU = Math.PI * 2, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -87,8 +87,13 @@ export function makePlan(seed = 7) {
       if (Math.abs(a - X0) < .1) dress(t, -1, 0, bx === 0); if (Math.abs(b - X1) < .1) dress(t, 1, 0, bx === -1); if (Math.abs(c - Z0) < .1) dress(t, 0, -1, false); if (Math.abs(d - Z1) < .1) dress(t, 0, 1, false);
     }
   }
+  // the nave: two towers, walls with buttresses, and no roof for a thousand years
+  const both = fn => { for (const q of [-1, 1]) fn(q); }, blk = (x, z) => (Math.floor(x / P) + 16) * 32 + Math.floor(z / P) + 16, put = (x, y, z, w, h, d, style, sd, hue = 0, main = 0) => both(q => { B = blk(q * x, z); box(q * x, y, z, w, h, d, style, sd, hue, main); blocks[B].top = Math.max(blocks[B].top, y + h + 12); }), pin = (x, y, z, w, h, kind, hue = 0) => both(q => { B = blk(q * x, z); spires.push({ x: q * x, y, z, w, h, kind, sd: .31, hue, b: B }); blocks[B].top = Math.max(blocks[B].top, y + h); });
+  { const X = 28, Z = NAVE.front - 11; let y = -1; [[20, 36.2], [18.6, 34.2], [17, 34.2], [14.6, 22.8]].forEach(([w, h], i) => { put(X, y, Z, w, h, w + 1.6, 0, .213 + i * .017, i & 1 ? 2 : 0, 1); const e = w / 2 - .55; for (const a of [-1, 1]) for (const b of [-1, 1]) { put(X + a * e, y, Z + b * (e + .8), 2.5 - i * .3, h + 3.4, 2.5 - i * .3, 4, .4, 0); pin(X + a * e, y + h + 3.4, Z + b * (e + .8), 2.2 - i * .25, 9.5 - i, 0, i & 1 ? 2 : 0); } for (const a of [-1, 1]) put(X + a * 1.9, y, Z + (w + 1.6) / 2 + .3, .7, h + .4, .9, 4, .4, 0); y += h; put(X, y, Z, w + 1.7, 1.25, w + 3.3, 4, .62, 0); y += 1.15; }); pin(X, y, Z, 14.2, 66, 1, 0);
+    for (let k = 0; k < 14; k++) { const z = NAVE.front - 30.25 - 16.5 * k; put(NAVE.aisle, -1, z, 1.6, 24, 16.5, 0, .517 + k * .003, [2, 0, 1, 0][k % 4], 1); put(NAVE.aisle, 23, z, 2.4, .9, 16.5, 4, .4, 2); put(NAVE.aisle + 3.4, -1, z - 8.25, 5.6, 21, 1.9, 4, .4, 0, 1); put(NAVE.aisle + 4.4, 20, z - 8.25, 2.6, 7, 1.9, 4, .4, 0); pin(NAVE.aisle + 4.4, 27, z - 8.25, 1.9, 8, 0, 0); }
+    put(28, -1, NAVE.back - 1.5, 20, 34.2, 1.8, 0, .7, 2, 1); put(28, 33.2, NAVE.back - 1.5, 21, 1, 2.8, 4, .4, 2); put(9, -1, NAVE.back - 8, 18, 58, 1.8, 0, .71, 0, 1); put(9, 57, NAVE.back - 8, 19, 1.2, 3, 4, .4, 2); }
   // lamps along the avenue; the one you wake beside still works, more or less
-  for (let z = 396; z > -186; z -= 33) for (const s of [-1, 1]) lamps.push({ x: s * 9.1, z, s, alive: z === 396 && s === 1 });
+  for (let z = 396; z > -186; z -= 33) for (const s of [-1, 1]) lamps.push({ x: s * 9.1, z, s, alive: z === 396 && s === 1 ? 1 : z === 231 && s < 0 ? .5 : z === 66 && s > 0 ? .4 : z === -132 && s < 0 ? .5 : 0 });
   // wires over the avenue and the streets that cross it
   for (let z = 400; z > -180; z -= 11 + 9 * R()) { const y = 15 + 20 * R(), k = R(); wires.push({ a: [-14, y + 6 * (R() - .5), z + 8 * (R() - .5)], b: [14, y + 6 * (R() - .5), z + 8 * (R() - .5)], sag: 1.2 + 2.2 * R(), kind: k < .42 ? 1 : k < .6 ? 2 : 0, hue: Math.floor(R() * 6) }); }
   vents.push([-64, 30, 3.4, 0, 88, 13], [64, -96, 3.4, 0, 132, 14], [0, 300, 2.6, 0, 60, 11], [64, 150, 3, 0, 120, 13], [-64, -150, 3, 0, 120, 13]);
