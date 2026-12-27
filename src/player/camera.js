@@ -26,6 +26,8 @@ export class CameraRig {
     Object.assign(this, { engine, player, input, yaw: 0, pitch: REST, dist: 6, free: false, calm: false, photo: null, blend: null, wasFree: false }); player.rig = this;
     for (const k of ['focus', 'focusV', 'gaze', 'gazeV', 'trust', 'lead', 'last', 'P', 'aim', 'nudge']) this[k] = V3(); this.Q = new THREE.Quaternion(); this.fov = 50; this.rest();
   }
+  /** the same for films: how far from F towards (x, z) before a trunk stands in the way */
+  trunkAt(F, x, z, L) { return trunk(this.player.world, F, x, 0, z, L); }
   rest() { Object.assign(this, { quiet: 9, swing: 0, auto: 0, zoom: .85, zoomV: 0, wide: 0, wideV: 0, raise: 0, raiseV: 0, shake: 0, fly: 0, low: .3, slipY: 0, slipP: 0, toY: 0, toP: 0, tSeek: 0, arm: 1, blocked: 0, hold: 0, bank: 0, trauma: 0, dip: 0, dipV: 0, t: 0, idle: 0, vista: 0 }); }
   /** how far the player has lifted (+) or lowered (-) the gaze from rest: gliding steers by it */
   get lookPitch() { return this.pitch - REST; }

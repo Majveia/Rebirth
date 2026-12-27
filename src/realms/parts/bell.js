@@ -48,7 +48,12 @@ export class Bell {
   ring() { this.t = 0; this.rung = true; }
   update(dt, t) {
     this.t += dt; this.lit += ((this.rung ? 1 : 0) - this.lit) * Math.min(1, dt * 2.5); const s = this.rung ? Math.exp(-this.t * 1.5) : 0, v = this.u.uBell.value; v.x = this.lit; v.y = s; v.z = this.t;
-    const sw = (this.rung ? .42 * Math.exp(-this.t * .32) * Math.sin(this.t * 2.6 + .15) : 0), w = .022 * Math.sin(t * .7 + this.phase) + .012 * Math.sin(t * 1.31 + this.phase * 2); this.group.quaternion.setFromEuler(_e.set(sw + w, 0, .5 * sw * .3 + .015 * Math.sin(t * .9 + this.phase))); this.tongue.quaternion.setFromEuler(_e.set(-sw * 1.5 - w * 2, 0, w)); this.l.intensity = 1.2 + this.light * this.lit * (.8 + .2 * Math.sin(t * 2.1 + this.phase)) + 60 * s;
+    const sw = (this.rung ? .42 * Math.exp(-this.t * .32) * Math.sin(this.t * 2.6 + .15) : 0), w = .022 * Math.sin(t * .7 + this.phase) + .012 * Math.sin(t * 1.31 + this.phase * 2); const h = this.swing; this.group.quaternion.setFromEuler(_e.set(sw + w - (h ? h.z : 0), 0, .5 * sw * .3 + .015 * Math.sin(t * .9 + this.phase) + (h ? h.x : 0))); this.tongue.quaternion.setFromEuler(_e.set(-sw * 1.5 - w * 2 + (h ? h.z * 1.3 : 0), 0, w - (h ? h.x * 1.3 : 0))); this.l.intensity = 1.2 + this.light * this.lit * (.8 + .2 * Math.sin(t * 2.1 + this.phase)) + 60 * s;
+  }
+  /** hang it on something that walks: v = where the middle of the bell is now. It swings the way a weight on a rope swings */
+  hang(v, dt) {
+    const h = this.swing ||= { p: v.clone(), v: new THREE.Vector3(), x: 0, z: 0, vx: 0, vz: 0 }; if (dt > 0) { const ax = Math.max(-9, Math.min(9, ((v.x - h.p.x) / dt - h.v.x) / Math.max(dt, .008))), az = Math.max(-9, Math.min(9, ((v.z - h.p.z) / dt - h.v.z) / Math.max(dt, .008))); h.v.set((v.x - h.p.x) / dt, 0, (v.z - h.p.z) / dt); h.vx += (-h.x * 5.2 - h.vx * .55 - ax * .34) * dt; h.vz += (-h.z * 5.2 - h.vz * .55 - az * .34) * dt; h.x = Math.max(-.6, Math.min(.6, h.x + h.vx * dt)); h.z = Math.max(-.6, Math.min(.6, h.z + h.vz * dt)); }
+    h.p.copy(v); this.pos.copy(v); this.top = v.y + this.size * .52; this.group.position.set(v.x, this.top, v.z); this.uS.uTop.value.set(v.x, this.top - .02 * this.size, v.z, this.uS.uTop.value.w); this.l.pos.set(v.x, v.y - this.size * .4, v.z);
   }
   /** what the story needs to know */
   spec(extra = {}) { return { pos: this.pos, reach: 24, onRing: () => this.ring(), ...extra }; }

@@ -41,7 +41,7 @@ export class Player {
     this.I = { m: 0, x: 0, z: -1, yaw: 0, cam: 0, look: 0, jump: false, heavy: false, dive: false }; this.way = {}; this.was = { p: V3(), yaw: 0, pitch: 0, roll: 0, lift: 0 }; this.reset(0); this.energy = 1; this.pitch = this.roll = 0;
   }
   reset(yaw) {
-    Object.assign(this, { acc: 0, sYaw: yaw, sPitch: 0, sRoll: 0, leanV: 0, turn: 0, climb: 0, lift: 0, state: 'idle', stateTime: 0, grounded: true, surfing: false, deep: false, kind: 'land', speed: 0, rel: 0, flow: 0, wing: 0, tuck: 0, carve: 0, skim: 0, height: 0, stride: 0, curve: 0, charge: 0, boost: 0, perfect: 0, free: false,
+    Object.assign(this, { acc: 0, sYaw: yaw, sPitch: 0, sRoll: 0, leanV: 0, turn: 0, climb: 0, lift: 0, state: 'idle', stateTime: 0, grounded: true, surfing: false, deep: false, kind: 'land', speed: 0, rel: 0, flow: 0, wing: 0, tuck: 0, loose: 0, carve: 0, skim: 0, height: 0, stride: 0, curve: 0, charge: 0, boost: 0, perfect: 0, free: false,
       tAir: 0, tJump: -1, tCoyote: -1, tHeavy: 9, tKick: 0, tFlap: 0, tLeap: 0, tLand: 0, tCall: 0, tWall: 0, tFloat: 0, tQuiet: 0, stroke: 0, strokeA: 0, cut: false, fresh: false, ran: 0, vault: null, wall: null, rail: null, saved: null, stuck: 0, hops: 0, tSafe: 0, tRail: -9, tSail: 0, tOpen: 0, sink: 0, next: null, wasSkim: false, plunge: false, ribbon: 0, onRoad: false, heave: 0, hem: 0, veer: 0, veerTo: 0, side: 0, tLook: 0, tBump: 0 }); this.normal?.set(0, 1, 0); this.air?.set(0, 0, 0); this.carry?.set(0, 0, 0);
   }
   spawn(p, yaw = 0) {
@@ -128,6 +128,7 @@ export class Player {
     const edge = tan(this.sRoll - this.ribbon * 1.6) / tan(T.bank); this.turn = T.grip * edge / max(sp, 8) + this.ribbon + this.hem; rot(v, n, this.turn * h); const u = v.length(), s = -v.y / u, k = T.slip * T.pull * h; // s > 0 = downhill
     v.x += (n.x * n.y - s * v.x / u) * k; v.y += (n.y * n.y - 1 - s * v.y / u) * k; v.z += (n.z * n.y - s * v.z / u) * k;                                                                    // the fall line tugs sideways a little
     let a = T.pull * s * (s > 0 ? (hold ? T.down : .85) : (hold ? T.up : .5)) - drag(sp); if (!hold) a -= .5 + .02 * sp; else { const top = this.onRoad ? T.ribbon : T.cruise; if (sp < top) a += min(15, (top - sp) * 1.4 + drag(top)) * (1 + .4 * min(0, s)); if (this.curve > 0) a += min(9, .32 * sp * sp * this.curve); } // heavy in the hollow = pump
+    this.loose = m > .1 || hold || this.onRoad ? 0 : this.loose + h; if (this.loose > 2) a -= 16 * ramp(2, 4.5, this.loose); // both hands off for a while: come to rest, wherever the slope would take you
     if (back) a -= 17; else if (I.brake && sp > 9) a -= 13; const c = abs(edge); if (c > .5 && sp > 12) this.charge = min(1, this.charge + 1.2 * c * h); else if (c < .3) { if (this.charge > .4) { this.boost += 4.6 * this.charge * sat(1.9 - sp / 34); this.say('carve', { power: this.charge }); } this.charge = 0; } // a held edge pays out as you roll off it
     const b = this.boost * ease(7, h); this.boost -= b; this.flow = min(1, this.flow + h / 2.5); return sp + a * h + b;
   }
