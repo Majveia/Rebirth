@@ -10,10 +10,11 @@ import { PLAN, GLASS, ROOM, NX, Z0, Z1, POOL, zOf } from './sylva/plan.js';
 import { BUMP, SEAM } from './parts/shapes.js';
 import { Bell } from './parts/bell.js';
 import { Stag, BELLH } from './sylva/stag.js';
+import { wakes } from './sylva/wakes.js';
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const v = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, l) => a + (b - a) * l;
 export default {
-  id: 'sylva', name: 'SYLVA', title: 'The First Cathedral', spawn: [0, 0, 30], yaw: 0, walkWater: true, water: { y: 0, mode: 'glass', mirrorLife: 1, memory: .5, veil: [0, 0, 0, 24], breath: .7, gold: .8 },
+  id: 'sylva', name: 'SYLVA', title: 'The First Cathedral', spawn: [0, 0, 30], yaw: 0, walkWater: true, cine: { reveal: wakes }, water: { y: 0, mode: 'glass', mirrorLife: 1, memory: .5, veil: [0, 0, 0, 24], breath: .7, gold: .8 },
   land: { size: 2048, res: 2048, spacing: .22, detail: DETAIL, albedo: [.09, .11, .05], rough: .9, glsl: LAND, surface: MOSS, surfacePars: BUMP + SEAM + PLAN + METRIC },
   look: l => ({ sunDir: [-.47, .76, -.45], sunColor: [mix(.9, 7.4, l), mix(.95, 6.3, l), mix(1.05, 4.6, l)], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [mix(.0085, .0072, l), .010, 0, 1], clear: [-NX - 1, -4, Z1 + 1, NX + 1, 80, Z0 + 20, .93], fogSun: [.7, .7, .7, .6], mist: [mix(.0007, .0017, l), .012, 0, .75], shaft: [1.5, 1.5, 1.5, 240], wind: [.4, .3, .35], ember: [1, .56, .2, 1.8], grade: { exposure: 1.0, autoMin: .7, autoMax: 1.7, bloom: .07, halation: .2, vignette: .24 } }),
   roomGLSL: PLAN + GLASS + ROOM,
