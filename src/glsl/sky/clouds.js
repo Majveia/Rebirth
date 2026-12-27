@@ -35,38 +35,52 @@ float cloudShadow(vec3 P){ return uCloudV.y > 0. ? exp(-clVol(P).y*1000.*uCloudS
 `;
 /** cloudShadow(P): sunlight that reaches P through the clouds, 0..1. One tap. */
 export const CLOUD_SHADOW = VOLUME;
+/** cloudVeil(P): what the clouds in front of P leave of it, 0..1, for effects drawn after them. Two taps, one where the air is clear */
+export const CLOUD_VEIL = /* glsl */`
+uniform sampler2D tCloudSeen, tCloudFar;
+float cloudVeil(vec3 P){ vec2 u = gl_FragCoord.xy*uRes.zw; float T = textureLod(tCloudSeen, u, 0.).a; if (T > .99) return 1.; float D = textureLod(tCloudFar, u, 0.).x; return mix(1., T, smoothstep(D-50., D+70., distance(P, uCam))); }
+`;
 
 export const CLOUD_TRACE = /* glsl */`${VOLUME}${SKY_CORE}${SKY_AIR}
-layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uCloudA, uBolt, uSub; uniform float uHaze;
+layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uCloudA, uBolt, uSub, uHaze;   // uHaze: does the realm have air, radius of the sun's disc, its road
 #define SOFT .085
 float hgc(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 // metres inside the cloud. f = depth from the volume. det 1 billows and cauliflower, 2 + crumbs, 3 + threads close to the eye. clLod: how much noise fits into a pixel here
-float clLod = 0.;
-float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+(textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)).y-.52)*uCloudS.z*56.;
+// clBulge: on the back of a billow (> 0) or in the crease between two (< 0). clAhead: how deep the great form is 48 m nearer to the sun
+float clLod = 0., clBulge = 0., clAhead = 0.;
+float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float b = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)).y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.; clBulge = b;
   if (det > 1.) d += (textureLod(tNoise3, k*8.1+.17, max(clLod+3., 0.)).y-.52)*uCloudS.z*17.*min(det-1., 1.); if (det > 2.) d += (textureLod(tNoise3, k*25.3+.07+uTime*.002, max(clLod+4.7, 0.)).z-.45)*uCloudS.z*7.*(det-2.); return d; }
 // metres of cloud between p and the sun: three close steps for the relief, the volume for the rest
-float clSun(vec3 p, float det){ vec3 q = p+uSunDir*5.; float od = saturate(clBody(q, clVol(q).x, min(det, 2.))*SOFT)*10.; q = p+uSunDir*18.; od += saturate(clBody(q, clVol(q).x, 1.)*SOFT)*20.; q = p+uSunDir*48.; vec4 V = clVol(q); return od+saturate(clBody(q, V.x, 1.)*SOFT)*36.+V.y*1000.; }
+float clSun(vec3 p, float det){ vec3 q = p+uSunDir*5.; float od = saturate(clBody(q, clVol(q).x, min(det, 2.))*SOFT)*10.; q = p+uSunDir*18.; od += saturate(clBody(q, clVol(q).x, 1.)*SOFT)*20.; q = p+uSunDir*48.; vec4 V = clVol(q); clAhead = V.x; return od+saturate(clBody(q, V.x, 1.)*SOFT)*36.+V.y*1000.; }
 void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRes.zw, vec2(1))+uJitter; vec4 bn = blueT(ivec2(px)); vec3 rd = viewRay(uv);   // a grid that does not tremble: the history stays sharp
   float z = linZ(uv), n = bn.x, n2 = bn.y, C = uCloudV.z+(1./uCloudV.y-uCloudV.z+uCloudV.x)/uCloudV.w, far = uCloudW.w, t1 = min(z > 9e4 ? far : z/max(dot(rd, uCamFwd), .05), far), t = 0.; o = vec4(0,0,0,1); oFar = vec4(t1, z, 0., 0.);
   if (uCam.y > C){ if (rd.y >= -1e-4) return; t = (C-uCam.y)/rd.y; } else if (rd.y > 1e-4) t1 = min(t1, (C-uCam.y)/rd.y); if (t >= t1) return;
-  float mu = dot(rd, uSunDir), reach = .27*uCloudL.w*uCloudS.w+uCloudS.z*40., T = 1., dm = 0., dw = 0., last = 0., d0 = -1., od = 0.; vec3 L = vec3(0), up = textureLod(tEnv, vec3(0,1,0), 3.5).rgb*uAmbient, side = textureLod(tEnv, normalize(vec3(rd.x, .15, rd.z)), 4.5).rgb*uAmbient, shade = (up*.52+side*.06)*vec3(.54,.76,1.32)*uCloudA.x;
+  float mu = dot(rd, uSunDir), reach = .27*uCloudL.w*uCloudS.w+uCloudS.z*40., T = 1., dm = 0., dw = 0., last = 0., d0 = -1., od = 0., high = .5; vec3 L = vec3(0), low = normalize(vec3(uSunDir.x, .20, uSunDir.z)), tint = vec3(.54,.76,1.32)*uAmbient*uCloudA.x, up = textureLod(tEnv, vec3(0,1,0), 3.5).rgb*tint, dawn = textureLod(tEnv, low, 4.5).rgb*uAmbient*uCloudA.x*.30, dusk = textureLod(tEnv, low*vec3(-1,1,-1), 4.5).rgb*tint*vec3(.80,.90,1.10)*.24, shade = up*.55+dusk*.3;
   // two lobes: silver towards the sun, a soft glow away from it; then what is scattered twice, and many times
-  float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.7), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .35); vec3 sun = mix(uSunColor, vec3(lum(uSunColor))*vec3(1.06,1.,.96), .40*smoothstep(.5, .98, mu))*uCloudA.y*10., ray = uSunColor*uCloudA.w*(hgc(mu, .74)*.85+.012);
+  float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.7), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .35); vec3 sun = uSunColor*uCloudA.y*10., ray = uSunColor*uCloudA.w*(hgc(mu, .74)*.85+.012);
+  float road = uHaze.z > 0. && rd.y < .06 ? exp(-(1.-dot(normalize(rd.xz), normalize(uSunDir.xz)))/.006)*smoothstep(.06, -.02, rd.y) : 0.; sun *= 1.+uHaze.z*road*(.55+1.6*exp(rd.y*9.));   // the road of a low sun over the crests, brightest where it begins
   bool in_ = false; t += (3.+t*.008)*n; int i = 0; float fine = 2.*uProjInfo.y*uRes.w*64./uCloudS.x*uSub.z*.7;
   for (;i<STEPS;i++){ if (t >= t1 || T < .016) break; vec3 p = uCam+rd*t; vec4 V = clVol(p); float f = V.x; clLod = log2(t*fine+1e-4);
     if (f < -reach){ last = max((-f-reach)*.85, 6.+t*mix(.018, .045, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = f; in_ = false; continue; }
     float det = 1.+smoothstep(5200., 1400., t)+smoothstep(700., 120., t), d = clBody(p, f, det);
     if (d <= 0.){ last = max(-d*.75, 2.2+t*mix(.011, .026, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = d; in_ = false; continue; }
     if (!in_ && last > 0.){ float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
-    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); od = T > .22 ? clSun(p, det) : od+dt*.6; float k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y, q = od*uCloudS.y;
-    vec3 c = sun*(p1*exp(-q)+p2*.42*exp(-q*.36)+.0070*exp(-q*.09)) + shade*V.z*(.45+.55*exp(-d*.06))*mix(.50, 1.40, saturate(.5-f*.020));   // where the surface lies behind the great form it is a fold: less sky
+    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y;
+    // far behind the light three looks at the sun would tell nothing: one look upwards shows the billows, light backs and dark bellies
+    if (T <= .22) od += dt*.6; else { vec3 u = p+vec3(0., 30., 0.); float fu = clVol(u).x, deep = smoothstep(3.6, 6.4, V.y*1000.*uCloudS.y);   // where both views meet they are blended: chosen by noise they would sparkle
+      if (deep < 1.){ od = clSun(p, det); high = saturate((f-fu)*.018+.5); }
+      if (deep > 0.){ od = mix(od, V.y*1000., deep); clAhead = mix(clAhead, f+22., deep); high = mix(high, smoothstep(26., -20., clBody(u, fu, 1.)), deep); } }
+    float q = od*uCloudS.y;
+    // the great form decides where the sun reaches: a rim on its side, a blush around the corner, none behind. Folds and creases see less of the sky
+    float face = clamp((f-clAhead)*.024, -1., 1.), lit = mix(.14, 1., smoothstep(-.20, .45, face)), fold = mix(.50, 1.40, saturate(.5-f*.022))*mix(.74, 1.20, smoothstep(-.26, .24, bulge));
+    vec3 c = sun*(p1*lit*exp(-q)+p2*.42*mix(.45, 1., lit)*exp(-q*.36)+.0070*exp(-q*.09)) + (up*(.12+.62*high*high)+mix(dusk, dawn, sq(face*.5+.5))*(1.15-.75*high))*V.z*(.45+.55*exp(-d*.06))*fold;
     float r = distance(p, uBolt.xyz); c += vec3(.60,.70,1.)*uBolt.w*(70.*exp(-r/170.)/(1.+sq(r/60.))+.55*exp(-r/480.));
     float a = exp(-k*dt); L += T*(1.-a)*c; dm += t*T*(1.-a); dw += T*(1.-a); T *= a; t += dt*(.85+.3*n2); }
   if (T > .03 && rd.y < 0. && z > 9e4){   // beyond the reach of the march the sea is a lit sheet: three looks along the pixel's long footprint
     float Y = uCloudL.x+uCloudL.y*.3, h = max(uCam.y-Y, 12.), s = max(t, h/max(-rd.y, 1e-4)), w = min(s*s*2.*uProjInfo.y*uRes.w/h, 2600.); vec3 c = vec3(0);
     for (int j=0;j<3;j++){ vec3 p = uCam+rd*(s+w*((float(j)+n2)/3.-.5)); p.y = Y; p.y += clVol(p).x*1.16+6.; vec4 V = clVol(p); float q = V.y*1000.*uCloudS.y; c += sun*(p1*.42*exp(-q)+p2*.42*exp(-q*.36)+.0070*exp(-q*.09))+shade*V.z*.8; }
     L += T*c/3.; dm += s*T; dw += T; T = 0.; }
-  if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = 1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35); vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air = uHaze > .5 ? skAir(a) : textureLod(tEnv, a, 2.).rgb; L = mix(L, air*(1.-T), hz); o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
+  if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = (1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35))*(1.-.35*road); vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air = uHaze.x > .5 ? skAir(a)+uSunColor*skHalo(dot(a, uSunDir), uHaze.y) : textureLod(tEnv, a, 2.).rgb; L = mix(L, air*(1.-T), hz); o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
 `;
 
 // One pixel of every block is traced per frame; this puts them together at full resolution and keeps what was seen before.
