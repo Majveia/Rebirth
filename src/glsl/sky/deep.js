@@ -42,7 +42,7 @@ vec3 beads(vec3 rd, SkPix k, float gas){ if (gas < .003) return vec3(0); const f
   vec3 v = rd-skDir((g+.2+.6*h.xy)/N, F.z); return mix(vec3(1.,.66,.34), vec3(.72,.82,1.), smoothstep(.45, .8, fract(h.x*7.3)))*(.030+.0022/(u*u+.0012))*min(5.3e-6/(k.px*k.px), 9.)*exp(-dot(v, v)/(k.px*k.px)*2.6)*smoothstep(1., .8, u); }
 /** the web of all galaxies, for realms whose skyPaint is WEB_PAINT. wake from skWake: a third of it glows before the light has passed; gas = how strongly the threads shine here */
 vec3 web(vec3 rd, vec2 wake, float detail, float gas){ vec4 f; float hue = .5+.5*sin(dot(rd, vec3(3.7,-2.7,1.8))+.8), g = .32+.68*wake.x; vec3 thin = mix(vec3(.08,.24,1.), vec3(.46,.12,1.), hue);
-  if (detail < .5){ f = textureLod(tSkyLow, rd, 2.); f *= f*${FIELD_MAX}; return (f.w*thin*1.5+f.z*vec3(1.,.50,.24)+f.x*vec3(.5,.43,.37))*g*gas; }
-  SkPix k = skPix(rd); f = skFields(rd, k.px); float dens = 1.6+90.*f.w; vec3 c = (f.w*1.5*mix(thin, vec3(.62,.70,1.), smoothstep(.010, .10, f.w)) + f.z*vec3(1.,.50,.24) + f.x*vec3(.5,.43,.37))*gas;
+  if (detail < .5){ f = textureLod(tSkyLow, rd, 2.); f *= f*${FIELD_MAX}; return (f.w*thin*1.9+f.z*vec3(1.,.40,.30)+f.x*vec3(.50,.30,.50))*g*gas; }
+  SkPix k = skPix(rd); f = skFields(rd, k.px); float dens = 1.6+90.*f.w; vec3 c = (f.w*1.9*mix(thin, vec3(.42,.40,1.), smoothstep(.010, .12, f.w)) + f.z*vec3(1.,.40,.30) + f.x*vec3(.50,.30,.50))*gas;   // violet to the core: gas and the light of unseen stars must not add up to grey
   float on = 1.+2.5*smoothstep(.0025, .020, f.w); c += beads(rd, k, f.w) + deepField(rd, k, dens)*on; c += deepField(rd.yzx*vec3(1,-1,1), k, dens)*.8*on; return c*g + (vec3(1.,.66,.30)*f.w*4.+vec3(1.,.45,.12)*f.z*6.)*wake.y; }
 `;
