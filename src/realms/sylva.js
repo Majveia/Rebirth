@@ -9,6 +9,7 @@ import { LAND, MOSS, DETAIL, METRIC, PLACES } from './sylva/land.js';
 import { PLAN, GLASS, ROOM, NX, Z0, Z1, POOL, zOf } from './sylva/plan.js';
 import { BUMP, SEAM } from './parts/shapes.js';
 import { Bell } from './parts/bell.js';
+import { Stag, BELLH } from './sylva/stag.js';
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const v = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, l) => a + (b - a) * l;
 export default {
@@ -35,11 +36,11 @@ export default {
   build(k) {
     const { scene, world, engine } = k, story = world.story, nave = new Nave(k), forest = new Forest(k), air = new Air(k), lamps = new Lamps(k), crypt = new Crypt(k), g = (x, z) => world.terrain.heightAt(x, z);
     const G3 = NX + 3.6, [ux, uz] = PLACES.undercroft, [lx, lz] = PLACES.clearing, wind = new Wind({ ...k, columns: [[0, zOf(3) - 12, 5.2, 0, 54, 12], [0, zOf(7) - 12, 5.2, 0, 54, 12], [0, zOf(11) - 12, 5.2, 0, 54, 12], [lx, lz, 9, 0, 66, 12]] });
-    const vines = new Vines({ ...k, lamps, list: [[[-G3, 30.5, zOf(5) - 10], [ux + 34, g(ux + 34, uz + 26) + 4.5, uz + 26], 5], [[G3, 30.5, zOf(9) - 14], [lx - 36, g(lx - 36, lz) + 5, lz], 6], [[-G3 + 2, 31.5, zOf(10) - 6], [6, 5.2, POOL.z + 19], 5], [[G3 - 2, 31.5, zOf(2) - 6], [-G3 + 2, 30.2, zOf(6) - 12], 13]] });
-    const P = [v(-26, 6.2, zOf(4) - 12), v(NX + 3.6, 30.6, zOf(8) - 12), v(ux, 6.4, uz), v(PLACES.clearing[0], g(...PLACES.clearing) + 9, PLACES.clearing[1])], notes = [0, 2, 4, 7], bells = P.map((pos, i) => new Bell({ ...k, pos, size: [2.4, 2.2, 3, 4][i], skin: 2, note: notes[i], hue: i === 2 ? [.30, 1, .86] : [1, .62, .22], string: [9, 9, 20, 620][i] }));
-    story.bells = bells.map((b, i) => b.spec({ note: notes[i], reach: [24, 22, 26, 34][i], wave: { max: [70, 105, 150, 230][i], speed: 26, glow: 1.2 }, onRing: () => b.ring() })); story.eye = { pos: v(0, 0, POOL.z), radius: POOL.r - 1.5, to: 'caelum' };
-    return { nave, forest, air, lamps, crypt, vines, wind, bells, rails: vines.rails, updraft: p => wind.updraft(p), update(dt, t) { nave.update(engine.camera.position);
+    const vines = new Vines({ ...k, lamps, list: [[[-G3, 30.5, zOf(5) - 10], [ux + 34, g(ux + 34, uz + 26) + 4.5, uz + 26], 5], [[G3, 30.5, zOf(9) - 14], [lx - 36, g(lx - 36, lz) + 5, lz], 6], [[-G3 + 2, 31.5, zOf(10) - 6], [-14.4, 4.6, POOL.z + 18], 0, [[-15.2, 26, zOf(10) - 14], [-14.2, 14, zOf(11) - 8]]], [[G3 - 2, 31.5, zOf(2) - 6], [G3 - 2, 30.2, zOf(6) - 10], 0, [[14.6, 27, zOf(2) - 15], [13.8, 15, -57], [14.6, 26, zOf(6) - 1]]]] });
+    const stag = new Stag(k), P = [v(-26, 6.2, zOf(4) - 12), v(NX + 3.6, 30.6, zOf(8) - 12), v(ux, 6.4, uz), v(...BELLH).applyMatrix4(stag.B[6])], notes = [0, 2, 4, 7], bells = P.map((pos, i) => new Bell({ ...k, pos, size: [2.4, 2.2, 3, 4][i], skin: 2, note: notes[i], hue: i === 2 ? [.30, 1, .86] : [1, .62, .22], string: [9, 9, 20, 620][i] }));
+    stag.bell = bells[3]; story.bells = bells.map((b, i) => b.spec({ note: notes[i], reach: [24, 22, 26, 34][i], wave: { max: [70, 105, 150, 230][i], speed: 26, glow: 1.2 }, onRing: () => b.ring() })); story.eye = { pos: v(0, 0, POOL.z), radius: POOL.r - 1.5, to: 'caelum' };
+    return { nave, forest, air, lamps, crypt, vines, wind, bells, stag, rails: vines.rails, updraft: p => wind.updraft(p), update(dt, t) { nave.update(engine.camera.position);
       { const c = engine.camera.position, d = Math.hypot(c.x - ux, c.z - uz), a = 1 - sst(62, 46, d), b = sst(45, 30, d) * sst(40, 26, c.y); if (b > 0) { G.uClearA.value.set(ux - 23, -4, uz - 23, .97 * b); G.uClearB.value.set(ux + 23, 29, uz + 23, 0); } else G.uClearA.value.w *= a; }   /* one box of clear air: the nave, or the crypt when you stand in it */
-      forest.update(engine.camera.position); forest.collide(k.player.pos); lamps.update(world, t); crypt.update(world, t); for (const b of bells) b.update(dt, t); }, dispose() { nave.dispose(); forest.dispose(); air.dispose(); lamps.dispose(); crypt.dispose(); vines.dispose(); wind.dispose(); for (const o of [...lamps.lights, ...crypt.lights]) { const i = engine.lights.indexOf(o); if (i >= 0) engine.lights.splice(i, 1); } bells.forEach(b => b.dispose()); } };
+      forest.update(engine.camera.position); forest.collide(k.player.pos); lamps.update(world, t, dt, stag.state === 'sleep' ? null : stag); crypt.update(world, t); stag.update(dt, t); for (const b of bells) b.update(dt, t); }, dispose() { nave.dispose(); forest.dispose(); air.dispose(); lamps.dispose(); crypt.dispose(); vines.dispose(); wind.dispose(); stag.dispose(); for (const o of [...lamps.lights, ...crypt.lights]) { const i = engine.lights.indexOf(o); if (i >= 0) engine.lights.splice(i, 1); } bells.forEach(b => b.dispose()); } };
   },
 };
