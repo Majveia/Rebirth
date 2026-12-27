@@ -8,15 +8,16 @@ import { Bell } from './parts/bell.js';
 import { Hall } from './aurum/hall.js';
 import { Mantas, mantaUniforms, ridgeAt, MANTA_DETAIL, MANTA_LAND, MANTA_PARS, MANTA_LIGHT } from './aurum/mantas.js';
 import { rise } from './aurum/rise.js';
+import { Bloom, bloomUniforms, BLOOM_PARS, BLOOM_LAND } from './aurum/bloom.js';
 import { makeKing } from '../kit/king.js';
 import { makeHand } from '../kit/hand.js';
 import { freeKit } from '../kit/mesh.js';
 
-const MU = mantaUniforms(); // what the sand knows about those who swim in it
+const MU = { ...mantaUniforms(), ...bloomUniforms() }; // what the sand knows about those who swim in it, and about its flowers
 
 export default {
   id: 'aurum', name: 'AURUM', title: 'Dunes of the Buried Kings', spawn: [-26, 0, 900], yaw: 0, walkWater: false, cine: { reveal: rise }, water: { y: POOL_Y, amp: .010, freq: .5, speed: .6, mirrorLife: 1, deep: [.004, .055, .065], shallow: [.03, .32, .30] },
-  land: { size: 4096, res: 2048, spacing: .3, albedo: [.42, .28, .16], rough: .8, glsl: LAND, uniforms: MU, detail: MANTA_DETAIL, surface: MANTA_LAND + SAND + MANTA_LIGHT, surfacePars: SAND_PARS + MANTA_PARS },
+  land: { size: 4096, res: 2048, spacing: .3, albedo: [.42, .28, .16], rough: .8, glsl: LAND, uniforms: MU, detail: MANTA_DETAIL, surface: MANTA_LAND + SAND + BLOOM_LAND + MANTA_LIGHT, surfacePars: SAND_PARS + BLOOM_PARS + MANTA_PARS },
   look: l => ({ sunDir: [-.80, .23 + .06 * l, -.44], sunColor: [1.40 + l * 3.9, .83 + l * 2.45, .45 + l * 1.3], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [.00020, .010, 0, .95], fogSun: [.9, .7, .5, .6], mist: [.0005, .03, 0, .7], shaft: [1, 1, 1, 420], wind: [.8, .5, .9], ember: [1, .56, .2, 1.2], grade: { exposure: .92, autoMin: .6, autoMax: 1.4, bloom: .06, vignette: .22 } }),
   skyGLSL: `${SKY_LIB}
     vec3 skyColor(vec3 rd, float life, float detail){ return skyAurum(rd, life, detail); }`,
@@ -27,6 +28,7 @@ export default {
     const bells = [[hand.bell.clone(), 7], [at('hall', 10), 5], [at('oasis', 17), 3], [at('observatory', 5), 4.5]].map(([pos, size]) => new Bell({ ...k, pos, size, skin: 1 }));
     story.bells = bells.map((b, i) => b.spec({ note: [0, 2, 4, 7][i], reach: [Math.max(40, bells[0].pos.y - at('hand').y + 22), 30, 34, 40][i], wave: { max: [220, 240, 240, 330][i], speed: 40, glow: 1.3 }, onRing: () => { b.ring(); if (i === 3) obs.ring(); } })); story.eye = { pos: at('eye'), radius: 66, to: 'sylva' };
     const mantas = new Mantas({ ...k, uniforms: MU }), off = [world.on('call', p => mantas.answer(p)), world.on('climax', ({ pos }) => mantas.rise(pos))];
-    return { king, hand, hall, obs, bells, mantas, whale: mantas, update(dt, t) { mantas.update(dt, t); king.update(dt, t, world); hand.update(dt, t, world); hall.update(dt, t); obs.update(dt, t, story.state === 'wave' || story.state === 'alive'); obs.collide(world.player?.pos || k.player.pos); for (const b of bells) b.update(dt, t); }, dispose() { off.forEach(f => f()); mantas.dispose(); king.dispose(); hand.dispose(); hall.dispose(); for (const n of ['king', 'king-gold', 'hand', 'hand-carry']) freeKit(n); obs.dispose(); oasis.dispose(); bells.forEach(b => b.dispose()); } };
+    const bloom = new Bloom({ ...k, uniforms: MU, spots: [...bells.map((b, i) => [b.pos.x, b.pos.z, [12, 26, 16, 34][i], [130, 150, 150, 170][i]]), [-26, 880, 7, 70], [...PLACES.eye, 60, 210], [...PLACES.king, 110, 300]] });
+    return { king, hand, hall, obs, bells, mantas, bloom, whale: mantas, update(dt, t) { mantas.update(dt, t); bloom.update(dt); king.update(dt, t, world); hand.update(dt, t, world); hall.update(dt, t); obs.update(dt, t, story.state === 'wave' || story.state === 'alive'); obs.collide(world.player?.pos || k.player.pos); for (const b of bells) b.update(dt, t); }, dispose() { off.forEach(f => f()); mantas.dispose(); bloom.dispose(); king.dispose(); hand.dispose(); hall.dispose(); for (const n of ['king', 'king-gold', 'hand', 'hand-carry']) freeKit(n); obs.dispose(); oasis.dispose(); bells.forEach(b => b.dispose()); } };
   },
 };

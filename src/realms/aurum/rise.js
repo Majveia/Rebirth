@@ -28,5 +28,5 @@ export function rise({ player, world, engine }, dir, { pos } = {}) {
     } else { // and it comes to look at who sang
       if (shot < 3) { shot = 3; engine.cut(); way = m.visit(player.pos, 5.3); spun = 1; } const q = t - c1, [px, pz] = way, k = sm(.3, 6.4, q), sx = -pz, sz = px; c.pos.set(H.x + px * mix(8.2, 10.5, k) + sx * 2.4, H.y - .62, H.z + pz * mix(8.2, 10.5, k) + sz * 2.4); dry(c, .38, 3);
       const up = mix(mix(5.2, 14, sm(1.8, 4.9, q)), 5.5, sm(5.2, 8.4, q)); c.look.set(H.x - px * 20, H.y + up, H.z - pz * 20); c.fov = mix(mix(58, 76, sm(1.4, 5, q)), 62, sm(5.6, 8.4, q)); const s = .03 * exp(-(((q - 5.1) / 1.2) ** 2)); c.pos.y += s * sin(t * 37); c.pos.x += s * sin(t * 29);
-    } void spun; void abs; void cos; } };
+    } } };
 }
