@@ -50,12 +50,14 @@ vec3 ringLight(GB g, vec3 P, vec3 V, float vis){
 /** What glows lights what stands beside it: a crack its stone, a sign its wall, a seam of gold the cloth around it. Three looks at a small picture of all that glows, each four times as wide as the last. Every look also tells where in space its light sits */
 export const GLOW_LIGHT = /* glsl */`
 uniform sampler2D tGlow;
-vec3 glowLight(vec3 P, vec3 N, float z){ vec3 c = vec3(0); vec2 m1 = 2.*z*uProjInfo.xy; float px = m1.y*uRes.w*8.; vec3 fw = (P-uCam)/z;
-  for (int i=0;i<3;i++){ int l = i*2; vec2 n = vec2(textureSize(tGlow, l)), p = vUV*uRes.xy/8./vec2(textureSize(tGlow, 0))*n-.5, f = fract(p), b = floor(p)+.5; // a soft B-spline in four taps, or the squares of the small picture would show
-    vec2 g = 1.-f, w0 = g*g*g/6., w1 = (4.-6.*f*f+3.*f*f*f)/6., w3 = f*f*f/6., w2 = 1.-w0-w1-w3, a = w0+w1, k = w2+w3, pa = b-1.+w1/a, pc = b+1.+w3/k; vec4 t = vec4(0); vec2 at = vec2(0); float all = 0.;
-    for (int j=0;j<4;j++){ vec2 h = vec2(j & 1, j >> 1), q = mix(pa, pc, h), w = mix(a, k, h); vec4 v = textureLod(tGlow, q/n, float(l))*(w.x*w.y); float e = v.r+v.g+v.b; t += v; at += (q-.5-p)/n*e; all += e; }
-    if (all < 1e-4) continue; float R = px*float(1 << l), dz = exp2(t.a/all)-1.-z; vec3 D = (uCamRight*(at.x*m1.x)+uCamUp*(at.y*m1.y))/all+fw*dz; // from here to the middle of that light
-    c += t.rgb*saturate(.30+dot(N, D)/(length(D)+R*.25))/(1.+sq(dz/(R*1.5+.02))); }
+// all that glows around this pixel (a: its distance), and at: where most of it is, as a part of the picture. A soft B-spline over nine texels, weighed one by one: taps between them would be cheaper, but could not say where their light came from, and every border between texels would show
+vec4 glowAt(int l, out vec2 at){ ivec2 n = textureSize(tGlow, l); vec2 p = vUV*uRes.xy/8./vec2(textureSize(tGlow, 0))*vec2(n), b = floor(p), f = p-b, wa = .5*(1.-f)*(1.-f), wc = .5*f*f, wb = 1.-wa-wc; vec4 t = vec4(0); at = vec2(0);
+  for (int j=0;j<9;j++){ vec2 o = vec2(j%3-1, j/3-1), w = mix(mix(wa, wb, step(-.5, o)), wc, step(.5, o)); vec4 v = texelFetch(tGlow, clamp(ivec2(b+o), ivec2(0), n-1), l)*(w.x*w.y); t += v; at += (o+.5-f)*(v.r+v.g+v.b); }
+  float all = max(t.r+t.g+t.b, 1e-5); at /= all*vec2(n); t.a = exp2(t.a/all)-1.; return t; }
+vec3 glowLight(vec3 P, vec3 N, float z){ vec3 c = vec3(0); vec2 m1 = 2.*z*uProjInfo.xy, at; float px = m1.y*uRes.w*8., much = 1.; vec3 fw = (P-uCam)/z;
+  for (int i=0;i<3;i++, much *= .55){ vec4 t = glowAt(i*2, at); if (t.r+t.g+t.b < 1e-4) continue; float R = px*float(1 << i*2), dz = t.a-z; dz *= smoothstep(.005, .02, abs(dz)/z); // half floats know that distance to half a percent
+    vec3 D = uCamRight*(at.x*m1.x)+uCamUp*(at.y*m1.y)+fw*dz; // from here to the middle of that light
+    c += t.rgb*(much*clamp(.42+.58*dot(N, D)/(length(D)+R*.4), .08, 1.)/(1.+sq(dz/(R*1.5+.02)))); }
   return c; }`;
 export class LightingPass {
   constructor(engine) {
@@ -118,13 +120,14 @@ export class LightingPass {
           for (int i = 0; i < 10; i++){ ivec2 q = clamp(px+ivec2(round(vogel(i, 10, n*TAU)*r)), ivec2(0), hi); vec3 Q = worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x); if (abs(dot(Q-P, N)) > tol) continue; vec4 m = texelFetch(tSun, q, 0); if (m.a > .5){ s += m.r*m.r; w++; } } }
         float g = c.g, k = 1.; int f = int(mod(uFrame, 2.))*2-1; for (int i = 1; i < 4; i++){ ivec2 q = clamp(px+ivec2(i & 1, i >> 1)*f, ivec2(0), ivec2(uRes.xy)-1); vec4 m = texelFetch(tSun, q, 0); if (m.a > .5 && abs(dot(worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x)-P, N)) < z*.0035+.012){ g += m.g; k++; } } // the short ray starts at one of four places in every block of 2x2: the block together knows them all, and no grain is left
         return vec2(s/w, g/k); }
-      // the last hand's breadth, where two things meet: two to nine pixels that the half-size AO is too coarse to see. It puts feet, petals and stones on the ground
+      // the last hand's breadth, where two things meet: two to nine pixels that the half-size AO is too coarse to see. It puts feet, petals and stones on the ground, and leaves alone what the AO has darkened already
       float touch(ivec2 px, vec3 P, vec3 N, float z){ float m = z*2.*uProjInfo.y*uRes.w, R = clamp(.13/m, 2.6, 9.), rw = R*m, occ = 0.; ivec2 hi = ivec2(uRes.xy)-1;
         for (int i=0;i<8;i++){ float a = float(i)*2.3561945+.4, r = R*(.36+.64*float(i)/7.); ivec2 q = clamp(px+ivec2(round(vec2(cos(a), sin(a))*r)), ivec2(0), hi); vec3 v = worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x)-P; float d2 = dot(v, v); occ += max(dot(N, v)*inversesqrt(d2+1e-8)-.22, 0.)*saturate(1.6-d2/(rw*rw*2.5)); }
-        return 1.-min(occ*.42, .80); }
-      // a light has a heart: the middle of a strong stroke burns white, its rim keeps the colour. Broad ones stay calm, a little hotter where most of them is around; lines too fine to have a middle keep out, or they would break into beads
-      vec3 heart(vec3 e){ float m = max3(e), top = m, n = 0.; if (m < .12) return e; vec2 s = uRes.zw*max(uRes.y/540., 1.)*1.2; for (int i=0;i<4;i++){ float v = max3(textureLod(gC, vUV+(i < 2 ? vec2(i*2-1, 0) : vec2(0, i*2-5))*s, 0.).rgb); top = max(top, v); n += min(v/m, 1.); }
-        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), broad = max3(textureLod(tGlow, vUV, 2.).rgb)*q, rim = m/top, k = smoothstep(.74, .97, rim*n*.25)*smoothstep(.25, 1., m)*(1.-smoothstep(.22, .42, broad)); return mix(e*(.7+.3*rim), mix(e, m*vec3(1., .94, .84), .55)*1.35, k)*(.86+.30*body); }
+        return 1.-min(occ*.36, .62); }
+      // a light has a heart: the middle of a strong stroke burns, its rim keeps the colour. Gold turns white with heat, neon stays what it is, and where much glows close together all of it is calmer. Lines too fine to have a middle keep out, or they would break into beads
+      vec3 heart(vec3 e){ float m = max3(e), top = m, n = 0.; if (m < .12) return e; float big = max(uRes.y/540., 1.); vec2 s = uRes.zw*big*1.2, at; for (int i=0;i<4;i++){ float v = max3(textureLod(gC, vUV+(i < 2 ? vec2(i*2-1, 0) : vec2(0, i*2-5))*s, 0.).rgb); top = max(top, v); n += min(v/m, 1.); }
+        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), much = smoothstep(.22, .60, max3(glowAt(int(2.5+log2(big)), at).rgb)*q), rim = m/top, warm = saturate(6.7*e.r/m-5.7)*saturate((e.g-e.b)/m*2.2);
+        return mix(e*(.7+.3*rim), mix(e, m*vec3(1., .94, .84), (.54-.28*much)*(.3+.7*warm))*(1.35-.25*much), smoothstep(.74, .97, rim*n*.25)*smoothstep(.25, 1., m))*(.86+.30*body); }
       void main(){
         ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4){ o = vec4(0); return; }
         GB g = readG(px); g.emissive = heart(g.emissive); vec3 P = worldFrom(vUV, z), V = normalize(uCam-P); if (g.model == M_UNLIT){ o = vec4(mix(applyFog(g.emissive, uCam, P), g.emissive, g.param), 0.); return; } // param: how little the haze between us and it matters
@@ -133,20 +136,20 @@ export class LightingPass {
         vec4 ag = vec4(0); float aw = 0.; vec2 hs = vec2(textureSize(tAO, 0)); vec2 f = vUV*hs-.5; ivec2 b = ivec2(floor(f)); vec2 fr = fract(f);
         for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1, i>>1), ivec2(0), ivec2(hs)-1); float w = ((i&1)==1?fr.x:1.-fr.x)*((i>>1)==1?fr.y:1.-fr.y)+.02; float dz = abs(linZ((vec2(q)+.5)/hs)-z); w *= exp(-dz/(z*.015+.01)); ag += texelFetch(tAO, q, 0)*w; aw += w; }
         ag /= max(aw, 1e-4); if (aw < 1e-3) ag = vec4(0,0,0,1);
-        float tch = touch(px, P, g.N, z); if (g.model == M_FOLIAGE) tch = mix(1., tch, .5); float vis = min(g.ao, ag.a)*tch; vec3 aoC = max(vec3(vis), pow(vec3(vis), 1.+1.5*(1.-saturate(g.albedo)))); // coloured multi-bounce AO
+        float tch = touch(px, P, g.N, z); if (g.model == M_FOLIAGE) tch = mix(1., tch, .5); float vis = min(min(g.ao, ag.a), tch); vec3 aoC = max(vec3(vis), pow(vec3(vis), 1.+1.5*(1.-saturate(g.albedo)))); // coloured multi-bounce AO
         float sh = 0.; if (uSunOn > .5){ vec2 m = sunMask(px, P, g.N, z, bn.z); sh = m.x*m.y*mix(1., tch, .6); }
         vec3 c = shadeDirect(g, V, uSunDir, uSunColor*shaftTint(P), sh, 1.);
         // sky
         vec3 kd = g.albedo*(1.-g.metal), f0 = mix(vec3(.04), g.albedo, g.metal); float nv = max(abs(dot(g.N, V)), .02); vec3 R = reflect(-V, g.N);
         if (g.model == M_CLEARCOAT) f0 = mix(f0, thinFilm(nv, 220.+520.*g.param), .85*g.param2+.15);
         Field gf = giField(P, g.N, V); vec3 irr = softLight(gf, P, g.N); if (g.model == M_FOLIAGE) irr = mix(irr, softLight(gf, P, -g.N), .35*g.param);
-        c += kd*irr*aoC; c += kd*ag.rgb*uGI; c += (kd+f0*.25*(1.-.5*g.rough)+.08)*glowLight(P, g.N, z)*vis*2.2;
+        c += kd*irr*aoC; c += kd*ag.rgb*uGI; c += (kd+f0*.15*(1.-.5*g.rough)+.012+.068/(1.+24.*lum(irr)))*glowLight(P, g.N, z)*vis*1.8; // in the dark even black things answer a light
         vec2 e = envBRDF(nv, g.rough); vec3 Fe = f0*e.x+e.y; Fe *= 1.+f0*(1./max(e.x+e.y, .05)-1.); // multi-scatter energy compensation
         float so = saturate(pow(nv+vis, exp2(-16.*g.rough-1.))-1.+vis); vec3 Rr = normalize(mix(R, g.N, g.rough*g.rough*.6)); float hor = saturate(1.+dot(Rr, g.N)*1.2); hor *= hor;
         vec3 spec = seen(gf, textureLod(tEnv, Rr, g.rough*5.).rgb*uAmbient, P, Rr, g.rough); if (uRefl > .5){ vec4 rf = textureLod(tRefl, vUV, 0.); spec = mix(spec, rf.rgb, rf.a); }
         spec += vec3(.42, .60, 1.)*(starry(P)*smoothstep(.06, .46, g.rough)*(1.15-.75*g.rough)*(g.model == M_LIT || g.model == M_CLOTH ? 1. : .3)/(1.+8.*lum(Fe))/(1.+40.*lum(shIrr(vec3(0., 1., 0.))*uAmbient))*(.22+.78*smoothstep(-.6, .8, Rr.y))); c += spec*Fe*so*hor*(g.model == M_CLOTH ? .35 : 1.);
         if (g.model == M_CLEARCOAT) c += seen(gf, textureLod(tEnv, R, .4).rgb*uAmbient, P, R, .05)*(.04+.96*pow5(1.-nv))*so;
-        if (g.model == M_CLOTH) c += irr*vis*(g.param*pow(1.-nv, 3.5)*.55+(vec3(.052, .048, .050)+vec3(.30, .26, .25)*pow(1.-nv, 1.8))*saturate(1.-8.*lum(g.albedo))); // the blackest wool still gives back a little of the sky, most where a fold turns away: a cape by day is dark, not a hole
+        if (g.model == M_CLOTH) c += irr*vis*(g.param*pow(1.-nv, 3.5)*.55+(vec3(.052, .048, .050)+vec3(.30, .26, .25)*pow(1.-nv, 1.8))*saturate(1.-8.*lum(g.albedo))*saturate(1.15-2.*g.param)); // the blackest wool still gives back a little of the sky, most where a fold turns away: a cape by day is dark, not a hole
         if (g.model == M_SAND){ // glints: sparse mirror grains that flash as you move
           vec3 q = P*vec3(190.); float fade = exp(-z*.045); vec3 cell = floor(q); vec3 h = hash33(cell); vec3 gn = normalize(g.N + (h-.5)*1.15); float s = pow(saturate(dot(gn, normalize(uSunDir+V))), 900.)*step(.55, h.x); c += uSunColor*s*sh*fade*22.*g.param; }
         // the ember we carry
