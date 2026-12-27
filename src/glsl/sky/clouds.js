@@ -70,6 +70,7 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
 `;
 
 // One pixel of every block is traced per frame; this puts them together at full resolution and keeps what was seen before.
+// Its grid does not move with the camera's jitter (every ray is taken at uv+uJitter), so the memory is read at p itself, without uJitterWas.
 export const CLOUD_RESOLVE = /* glsl */`
 uniform sampler2D tCur, tFar, tHist; uniform vec4 uSub;   // offset in the block, block, weight of a new sample (< 0: forget)
 void main(){ ivec2 P = ivec2(gl_FragCoord.xy); int n = int(uSub.z); ivec2 q = P/n, R = textureSize(tCur, 0)-1; bool mine = P-q*n == ivec2(uSub.xy); float z = min(linZ(vUV+uJitter), 3e4), D = 1e9, W = 0.; vec3 rd = viewRay(vUV+uJitter); vec4 a = vec4(0), m = vec4(0), v = vec4(0);
@@ -80,5 +81,5 @@ void main(){ ivec2 P = ivec2(gl_FragCoord.xy); int n = int(uSub.z); ivec2 q = P/
   h = clamp(textureLod(tHist, p, 0.), m-v*1.6-.002, m+v*1.6+.002); o = mix(h, a, mine ? uSub.w : .03); }`;
 
 export const CLOUD_LAY = /* glsl */`uniform sampler2D tCur;
-void main(){ float z = min(linZ(vUV), 3e4), W = 0.; vec2 f = (vUV-uJitter)*uRes.xy-.5, r = fract(f); ivec2 b = ivec2(floor(f)), R = ivec2(uRes.xy)-1; vec4 s = vec4(0);
-  for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1, i>>1), ivec2(0), R); float e = (min(texelFetch(tDepth, q, 0).x, 3e4)-z)/(.3+z*.02), w = (((i&1) == 1 ? r.x : 1.-r.x)*((i>>1) == 1 ? r.y : 1.-r.y)+.002)/(1.+e*e); s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; }`;
+void main(){ float z = min(linZ(vUV), 3e4), W = 0.; vec2 f = (vUV-uJitter)*uRes.xy-.5, r = fract(f); ivec2 b = ivec2(floor(f)), R = ivec2(uRes.xy)-1, J = ivec2(floor(uJitter*uRes.xy+.5)); vec4 s = vec4(0);
+  for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1, i>>1), ivec2(0), R); float e = (min(texelFetch(tDepth, clamp(q+J, ivec2(0), R), 0).x, 3e4)-z)/(.3+z*.02), w = (((i&1) == 1 ? r.x : 1.-r.x)*((i>>1) == 1 ? r.y : 1.-r.y)+.002)/(1.+e*e); s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; }`;
