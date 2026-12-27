@@ -68,7 +68,7 @@ const FLY = /* glsl */`${ROAD} ${ENAMEL} uniform float uGate; // where on the ro
 export class Mantas extends Swimmer {
   constructor(o) {
     const { scene, fx, engine, world, player, uniforms } = o, tier = engine.quality.id, n = { low: 7, medium: 13, high: 21, ultra: 29 }[tier] || 13, posts = [['king', 175, 300], ['hand', 62, 90], ['hall', 168, 46], ['oasis', 120, 34], ['observatory', 116, 80]].map(([k, r, h]) => [...PLACES[k], r, (world.terrain?.heightAt(...PLACES[k]) || 0) + h]);
-    const X = player.pos.x + 90, Z = player.pos.z - 170; super({ size: 84, speed: 14, hue: [1, .62, .22], hue2: [.2, .7, .9], hears: 900, from: [X, world.terrain.heightAt(X, Z) - 11, Z], dir: [-1, 0, -.25], ...o, posts, way: null, mind: null, avoid: null }); delete this.mind; delete this.avoid; // it has its own mind
+    const at = world.realm?.spawn || [0, 0, 0], X = at[0] + 150, Z = at[2] - 170; super({ size: 84, speed: 14, hue: [1, .62, .22], hue2: [.2, .7, .9], hears: 900, from: [X, world.terrain.heightAt(X, Z) - 11, Z], dir: [-1, 0, -.25], ...o, posts, way: null, mind: null, avoid: null }); delete this.mind; delete this.avoid; // it has its own mind
     this.asleep = true; this.stirs = 1; this.k = uniforms; this.R = rng(1907); this.n = n; this.legs = 0; this.under = true; this.v = this.pace = 9; this.beats = 0; this.sense = 1; this.hum = 0; this.u.uGate = { value: -1e6 }; this.u.uNow = { value: 0 }; this.u.uV = { value: 9 }; this.u.uRate = { value: .16 }; this.girth = 6; this.wide = new THREE.Vector3();
     // ---- the school: its leader, and the others where the golden angle puts them
     const R = this.R, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = this.C = new Float32Array(n * 4); this.I = [];
@@ -146,7 +146,7 @@ export class Mantas extends Swimmer {
       const P = [], put = (x, z, s) => P.push([x, 0, z, s]); let u = e; if (e) put(o.x + cos(a0) * e * .5, o.z + sin(a0) * e * .5, e * .5 - len - run); q.trace(9, (x, z) => { u += 9; put(x, z, u - len - run); }); for (let k = -run + 6; k <= 150; k += 8) put(p.x + ux * k, p.z + uz * k, k);
       let hit = 0; for (const [x, , z, s] of P) if (this.posts.some(([X, Z, r, H]) => r < 170 && s < 0 && hypot(X - x, Z - z) < r * .8 && h0 < H - 40)) hit++; cost += hit * 90; if (!best || cost < best.cost) best = { cost, P, len }; } }
     const y0 = o.y, L = best.len + run, sm = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, low_ = this.asleep ? -8 : -10; // down, along under the sand, and up: its back is where the feet are when the middle of it is there
-    for (const q of best.P) { const [x, , z, s] = q, h = this.land(x, z), dn = sm(0, min(150, max(70, L * .45)), s + L), lift = this.asleep ? 2.2 * exp(-sq(s / 34)) : sm(-52, 4, s) * (-low_ - 1.7); let y = (y0 + (h + low_ - y0) * dn) + lift; if (s > 4 && !this.asleep) y = max(h0 - 1.7 + (s - 4) * .26, h + sm(4, 60, s) * 16); q[1] = y; }
+    for (const q of best.P) { const [x, , z, s] = q, h = this.land(x, z), dn = sm(0, min(150, max(70, L * .45)), s + L), lift = this.asleep ? 2.2 * exp(-sq(s / 34)) : sm(-46, 0, s) * (.4 - low_); let y = (y0 + (h + low_ - y0) * dn) + lift; if (s > 0 && !this.asleep) y = max(h0 + .4 + s * .24, h + sm(4, 60, s) * 16); q[1] = y; } // the ground swells, sinks again, and by then its back is there
     this.pass = { c: p.clone(), t: this.t, P: best.P.map(q => q.slice(0, 3)), i: 0 }; this.under = false;
   }
   /** the great wave has left from pos. It crosses the crest above the valley, the light falls on the sand there, one breath, and then */
@@ -180,7 +180,7 @@ export class Mantas extends Swimmer {
     return best === null ? null : o;
   }
   update(dt, t) {
-    const u = this.u, sing = this.pass; this.swim(dt, t);
+    const u = this.u, sing = this.pass; if (this.asleep && dt > 0) { const P = this.player.pos, far = hypot(this.pos.x - P.x, this.pos.z - P.z); if (far > 430) { const c = G.uCamFwd.value, l = hypot(c.x, c.z) || 1, X = P.x - c.x / l * 120 + c.z / l * 90, Z = P.z - c.z / l * 120 - c.x / l * 90; this.place([X, this.land(X, Z) - 11, Z], [c.x / l, 0, c.z / l]); this.mind(); } } this.swim(dt, t); // whoever walks here, some of them are always near
     if (sing && this.pass) { const q = hypot(this.pos.x - this.pass.c.x, this.pos.z - this.pass.c.z); this.pace = q > 260 ? 34 : q > 110 ? 20 : 8.5; this.v += (this.pace - this.v) * min(1, dt * .7); } else if (this.asleep) this.v += (this.pace - this.v) * min(1, dt * .5);
     this.rate = .165 * (.62 + .38 * this.v / this.speed) * (this.d.y > .12 ? 1.35 : 1) * (this.ridden ? .82 : 1); const b = dt * this.rate; this.beats += b; u.uWhale.value.w = this.beats; u.uBeatW.value = b; u.uNow.value = t; u.uV.value = this.v; u.uRate.value = this.rate;
     // each of them: over the sand or under it, wings folded for the plunge, sand on its back
