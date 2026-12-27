@@ -122,9 +122,9 @@ export class LightingPass {
       float touch(ivec2 px, vec3 P, vec3 N, float z){ float m = z*2.*uProjInfo.y*uRes.w, R = clamp(.13/m, 2.6, 9.), rw = R*m, occ = 0.; ivec2 hi = ivec2(uRes.xy)-1;
         for (int i=0;i<8;i++){ float a = float(i)*2.3561945+.4, r = R*(.36+.64*float(i)/7.); ivec2 q = clamp(px+ivec2(round(vec2(cos(a), sin(a))*r)), ivec2(0), hi); vec3 v = worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x)-P; float d2 = dot(v, v); occ += max(dot(N, v)*inversesqrt(d2+1e-8)-.22, 0.)*saturate(1.6-d2/(rw*rw*2.5)); }
         return 1.-min(occ*.42, .80); }
-      // a light has a heart: the middle of a strong thin line burns white, its rim keeps the colour. Broad ones stay calm, a little hotter where most of them is around
+      // a light has a heart: the middle of a strong stroke burns white, its rim keeps the colour. Broad ones stay calm, a little hotter where most of them is around; lines too fine to have a middle keep out, or they would break into beads
       vec3 heart(vec3 e){ float m = max3(e), top = m, n = 0.; if (m < .12) return e; vec2 s = uRes.zw*max(uRes.y/540., 1.)*1.2; for (int i=0;i<4;i++){ float v = max3(textureLod(gC, vUV+(i < 2 ? vec2(i*2-1, 0) : vec2(0, i*2-5))*s, 0.).rgb); top = max(top, v); n += min(v/m, 1.); }
-        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), broad = max3(textureLod(tGlow, vUV, 2.).rgb)*q, rim = m/top, k = smoothstep(.42, .80, rim*n*.25)*smoothstep(.25, 1., m)*(1.-smoothstep(.22, .42, broad)); return mix(e*(.55+.45*rim), mix(e, m*vec3(1., .94, .84), .55)*1.35, k)*(.86+.30*body); }
+        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), broad = max3(textureLod(tGlow, vUV, 2.).rgb)*q, rim = m/top, k = smoothstep(.74, .97, rim*n*.25)*smoothstep(.25, 1., m)*(1.-smoothstep(.22, .42, broad)); return mix(e*(.7+.3*rim), mix(e, m*vec3(1., .94, .84), .55)*1.35, k)*(.86+.30*body); }
       void main(){
         ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4){ o = vec4(0); return; }
         GB g = readG(px); g.emissive = heart(g.emissive); vec3 P = worldFrom(vUV, z), V = normalize(uCam-P); if (g.model == M_UNLIT){ o = vec4(mix(applyFog(g.emissive, uCam, P), g.emissive, g.param), 0.); return; } // param: how little the haze between us and it matters
