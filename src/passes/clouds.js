@@ -22,7 +22,7 @@ const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(
 const volume = () => new THREE.WebGL3DRenderTarget(CLOUD_N, CLOUD_N, CLOUD_D, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, colorSpace: THREE.NoColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.ClampToEdgeWrapping, depthBuffer: false, generateMipmaps: false });
 const ORDER = { 2: [0, 3, 1, 2], 3: [0, 4, 8, 2, 6, 1, 5, 3, 7] };
 export class CloudPass {
-  constructor(engine) { this.engine = engine; this.enabled = false; this.bolt = new THREE.Vector4(0, 0, 0, 0); this.drift = new THREE.Vector3(); this.lit = new THREE.Vector3(); this.next = 2; this.power = 0; this.age = 9; this.n = this.slice = 0; this.u = { uCloudA: v4(), uBolt: { value: this.bolt }, uSub: v4(), uHaze: { value: 0 }, tCur: { value: null }, tFar: { value: null }, tHist: { value: null } }; }
+  constructor(engine) { this.engine = engine; this.enabled = false; this.bolt = new THREE.Vector4(0, 0, 0, 0); this.drift = new THREE.Vector3(); this.lit = new THREE.Vector3(); this.next = 2; this.power = 0; this.age = 9; this.n = this.slice = 0; this.u = { uCloudA: v4(), uBolt: { value: this.bolt }, uSub: v4(), uHaze: { value: 0 }, uCalm: { value: 0 }, tCur: { value: null }, tFar: { value: null }, tHist: { value: null } }; }
   setRealm(realm) { this.of = realm.clouds; this.enabled = !!this.of; this.n = 0; this.u.uHaze.value = airOf(realm) ? 1 : 0; if (!this.enabled) { G.uCloudV.value.set(0, 0, 0, 1); return; } this.build(); this.sculpt(this.state(0)); if (this.w) this.resize(this.w, this.h); }
   state(life) { return { ...BASE, ...(typeof this.of === 'function' ? this.of(life) : this.of) }; }
   /** swells and thunderheads, once, slice by slice */
@@ -50,7 +50,7 @@ export class CloudPass {
   }
   render(t) {
     if (!this.enabled || !this.raw) return; const r = this.engine.renderer, u = this.u, B = this.block, m = B * B; this.update(); if (this.engine.passes.taa.u.uReset.value > .5) this.n = 0;
-    const k = ORDER[B][this.n % m]; u.uSub.value.set(k % B, k / B | 0, B, this.n ? Math.max(.14, 1 / (1 + Math.floor(this.n / m))) : -1); this.n++;
+    const k = ORDER[B][this.n % m], calm = u.uCalm.value = this.engine.still || 0; u.uSub.value.set(k % B, k / B | 0, B, this.n ? Math.max(.14 - .06 * calm, 1 / (1 + Math.floor(this.n / m))) : -1); this.n++;
     this.trace.render(r, this.raw); u.tCur.value = this.raw.textures[0]; u.tFar.value = this.raw.textures[1]; u.tHist.value = this.b.texture; this.resolve.render(r, this.a); u.tCur.value = this.a.texture; this.lay.render(r, t.hdr);[this.a, this.b] = [this.b, this.a];
   }
 }

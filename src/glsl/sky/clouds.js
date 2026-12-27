@@ -72,13 +72,13 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
 // One pixel of every block is traced per frame; this puts them together at full resolution and keeps what was seen before.
 // Its grid does not move with the camera's jitter (every ray is taken at uv+uJitter), so the memory is read at p itself, without uJitterWas.
 export const CLOUD_RESOLVE = /* glsl */`
-uniform sampler2D tCur, tFar, tHist; uniform vec4 uSub;   // offset in the block, block, weight of a new sample (< 0: forget)
+uniform sampler2D tCur, tFar, tHist; uniform vec4 uSub; uniform float uCalm;   // offset in the block, block, weight of a new sample (< 0: forget) · 1 while the eye is still: then the past is trusted further
 void main(){ ivec2 P = ivec2(gl_FragCoord.xy); int n = int(uSub.z); ivec2 q = P/n, R = textureSize(tCur, 0)-1; bool mine = P-q*n == ivec2(uSub.xy); float z = min(linZ(vUV+uJitter), 3e4), D = 1e9, W = 0.; vec3 rd = viewRay(vUV+uJitter); vec4 a = vec4(0), m = vec4(0), v = vec4(0);
   for (int i=0;i<9;i++){ ivec2 s = clamp(q+ivec2(i%3-1, i/3-1), ivec2(0), R); vec4 c = texelFetch(tCur, s, 0); vec2 f = texelFetch(tFar, s, 0).xy, e = vec2(s*n)+uSub.xy-vec2(P); float k = (min(f.y, 3e4)-z)/(.3+z*.02), w = exp(-dot(e, e)*(n == 2 ? .42 : .20))+1e-4; m += c; v += c*c; D = min(D, f.x);
     if (k > 1.){ c = mix(vec4(0,0,0,1), c, smoothstep(z, z*.8, f.x*max(dot(rd, uCamFwd), .05))); w *= .12; } else w /= 1.+k*k; a += c*w; W += w; }   // a ray that went on behind this surface: keep only the cloud hanging before it
   a /= W; m /= 9.; v = sqrt(max(v/9.-m*m, 0.)); vec4 g = uPrevVP*vec4(uCam+rd*D, 1.), h; vec2 p = g.xy/g.w*.5+.5; if (mine) a = texelFetch(tCur, q, 0);
-  if (uSub.w < 0. || g.w < 0. || any(lessThan(p, vec2(0))) || any(greaterThan(p, vec2(1)))){ o = a; return; }
-  h = clamp(textureLod(tHist, p, 0.), m-v*1.6-.002, m+v*1.6+.002); o = mix(h, a, mine ? uSub.w : .03); }`;
+  if (uSub.w < 0. || !(g.w > .01) || any(lessThan(p, vec2(0))) || any(greaterThan(p, vec2(1)))){ o = a; return; }
+  v = v*(1.6+2.6*uCalm)+.002; h = clamp(textureLod(tHist, p, 0.), m-v, m+v); o = mix(h, a, mine ? uSub.w : .03*(1.-uCalm)); }`;
 
 export const CLOUD_LAY = /* glsl */`uniform sampler2D tCur;
 void main(){ float z = min(linZ(vUV), 3e4), W = 0.; vec2 f = (vUV-uJitter)*uRes.xy-.5, r = fract(f); ivec2 b = ivec2(floor(f)), R = ivec2(uRes.xy)-1, J = ivec2(floor(uJitter*uRes.xy+.5)); vec4 s = vec4(0);
