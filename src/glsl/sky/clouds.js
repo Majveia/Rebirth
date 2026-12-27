@@ -65,9 +65,9 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     float det = 1.+smoothstep(5200., 1400., t)+smoothstep(700., 120., t), d = clBody(p, f, det);
     if (d <= 0.){ last = max(-d*.75, 2.2+t*mix(.011, .026, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = d; in_ = false; continue; }
     if (!in_ && last > 0.){ float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
-    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y; vec3 above = p+vec3(0., 30., 0.); vec4 A = clVol(above);
+    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y;
     // far behind the light three looks at the sun would tell nothing: one look upwards shows the billows, light backs and dark bellies
-    bool deep = V.y*1000.*uCloudS.y > 4.+2.*n2; if (T <= .22) od += dt*.6; else if (deep){ od = V.y*1000.; clAhead = f+22.; high = smoothstep(26., -20., clBody(above, A.x, 1.)); } else { od = clSun(p, det); high = saturate((f-A.x)*.018+.5); }
+    if (T <= .22) od += dt*.6; else { vec3 u = p+vec3(0., 30., 0.); float fu = clVol(u).x; if (V.y*1000.*uCloudS.y > 4.+2.*n2){ od = V.y*1000.; clAhead = f+22.; high = smoothstep(26., -20., clBody(u, fu, 1.)); } else { od = clSun(p, det); high = saturate((f-fu)*.018+.5); } }
     float q = od*uCloudS.y;
     // the great form decides where the sun reaches: a rim on its side, a blush around the corner, none behind. Folds and creases see less of the sky
     float face = clamp((f-clAhead)*.024, -1., 1.), lit = mix(.14, 1., smoothstep(-.20, .45, face)), fold = mix(.50, 1.40, saturate(.5-f*.022))*mix(.74, 1.20, smoothstep(-.26, .24, bulge));

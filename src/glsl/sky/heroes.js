@@ -31,7 +31,7 @@ vec3 skyCaelum(vec3 rd, float life, float detail){ vec3 c = skAir(normalize(vec3
   if (detail < .5) return rd.y > 0. ? c : mix(c, c*.45+uSunColor*(.10+.55*max(s.y, 0.)), smoothstep(0., -.35, rd.y));   // to light probes the cloud sea is a wide soft reflector
   if (rd.y < -.03) return c; float up = smoothstep(-.012, .004, rd.y), d = skSheet(rd, px), roof = (1.-life)*smoothstep(.02, .22, rd.y);
   if (roof > .01){ vec2 p = rd.xz/(rd.y+.10); float n = textureLod(tNoise3, vec3(p*.16+uTime*.0016, .2), 0.).x*.6+textureLod(tNoise3, vec3(p*.47-uTime*.0021, .7), 0.).x*.4; c *= mix(1., .35+1.35*smoothstep(.25, .85, n), roof); }
-  else c += stars(rd, .5)*T*smoothstep(.30, .85, rd.y)*.6;
+  else if (rd.y > .30) c += stars(rd, .5)*T*smoothstep(.30, .85, rd.y)*.6;
   vec3 lit = uSunColor*(skHG(dot(rd, s), .62)*1.1+.13); c = c*(1.-d*.30)+lit*d*sqrt(T)*up;
   return life > .01 ? c+skSun(rd, s, .033, vec3(.0116,.0058,.00150), s, 0., px)*up*life*(1.-d*.25) : c; }
 `;
