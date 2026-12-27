@@ -70,7 +70,7 @@ export class LightingPass {
         return mix(1., sh, far); }
       void main(){ ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; vec3 P = worldFrom(vUV, z); if (z > 9e4){ o = vec4(1., 1., 0., 0.); return; }
         vec3 N = octD(texelFetch(gB, px, 0).xy); float nl = dot(N, uSunDir), sh = terrainSun(P)*cloudShadow(P), ct = 1., pen = 0., known = 1.; vec4 bn = blueT(px);
-        if (sh > .004 && (nl > -.02 || floor(texelFetch(gD, px, 0).w+.5) == M_FOLIAGE)){ vec2 s = sunSoft(P, N, z, bn.xz); sh *= s.x; pen = s.y/(z*uProjInfo.y*2.*uRes.w); if (sh > .01 && nl > 0.) ct = contact(P, N, z, bn.y); } else if (sh > .004) known = 0.; // turned away: nobody asked, so nobody may believe it
+        if (sh > .004 && (nl > -.02 || floor(texelFetch(gD, px, 0).w+.5) == M_FOLIAGE)){ vec2 s = sunSoft(P, N, z, bn.xz); sh *= s.x; pen = s.y/(z*uProjInfo.y*2.*uRes.w); if (sh > .01 && nl > 0.) ct = contact(P, N, z, (float((px.x & 1)*2+((px.x^px.y) & 1))+fract(uFrame*.618034))*.25); } else if (sh > .004) known = 0.; // turned away: nobody asked, so nobody may believe it
         o = vec4(sqrt(sh), ct, pen > 0. ? clamp(pen/24., .01, 1.) : 0., known); }` });
     // colour, and the logarithm of its distance times its brightness: small pictures of both can be averaged
     this.glowPass = new Pass('glow', { uniforms: this.u, frag: `uniform sampler2D gC;
@@ -83,7 +83,7 @@ export class LightingPass {
       vertexShader: `${PRECISION}${G_DECL}\nin vec3 position; in vec4 iPos, iCol; flat out vec4 vP, vL; void main(){ vP = iPos; vL = iCol; gl_Position = uVPJ*vec4(iPos.xyz+position*iPos.w, 1.); }`,
       fragmentShader: `${PRECISION}${G_DECL}${COMMON}${MODEL_DEFS}${BRDF}${GBUF_READ}${SHADE}${FOG}\nflat in vec4 vP, vL; layout(location=0) out vec4 o;
         void main(){ ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4) discard; vec3 P = worldFrom(gl_FragCoord.xy*uRes.zw, z); vec3 L = vP.xyz-P; float d2 = dot(L,L), r2 = vP.w*vP.w; if (d2 > r2) discard;
-          GB g = readG(px); if (g.model == M_UNLIT) discard; float at = sq(saturate(1.-sq(d2/r2)))/(d2+.04); L *= inversesqrt(d2+1e-5); o = vec4(shadeDirect(g, normalize(uCam-P), L, vL.rgb*at, 1., 1.)*mix(1., g.ao, .5)*(1.-fogAmount(uCam, P)), 0.); }` });
+          GB g = readG(px); if (g.model == M_UNLIT) discard; float at = sq(saturate(1.-sq(d2/r2)))/(d2+.04); L *= inversesqrt(d2+1e-5); g.rough = sqrt(min(g.rough*g.rough+.06*inversesqrt(d2+.01), 1.)); o = vec4(shadeDirect(g, normalize(uCam-P), L, vL.rgb*at, 1., 1.)*mix(1., g.ao, .5)*(1.-fogAmount(uCam, P)), 0.); }` });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh);
     // ---- the halo of the one who walks here
     const add = { glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
@@ -116,14 +116,18 @@ export class LightingPass {
       // the mask is grainy where an edge is soft; the neighbours on the same plane know the rest. x: sun, y: contact shadow
       vec2 sunMask(ivec2 px, vec3 P, vec3 N, float z, float n){ vec4 c = texelFetch(tSun, px, 0); float r = min(c.b*12., 5.), s = c.r*c.r, w = 1.; if (c.b > 0.){ r = max(r, 1.6); float tol = z*.0035+.012; ivec2 hi = ivec2(uRes.xy)-1;
           for (int i = 0; i < 10; i++){ ivec2 q = clamp(px+ivec2(round(vogel(i, 10, n*TAU)*r)), ivec2(0), hi); vec3 Q = worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x); if (abs(dot(Q-P, N)) > tol) continue; vec4 m = texelFetch(tSun, q, 0); if (m.a > .5){ s += m.r*m.r; w++; } } }
-        return vec2(s/w, c.g); }
+        float g = c.g, k = 1.; int f = int(mod(uFrame, 2.))*2-1; for (int i = 1; i < 4; i++){ ivec2 q = clamp(px+ivec2(i & 1, i >> 1)*f, ivec2(0), ivec2(uRes.xy)-1); vec4 m = texelFetch(tSun, q, 0); if (m.a > .5 && abs(dot(worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x)-P, N)) < z*.0035+.012){ g += m.g; k++; } } // the short ray starts at one of four places in every block of 2x2: the block together knows them all, and no grain is left
+        return vec2(s/w, g/k); }
       // the last hand's breadth, where two things meet: two to nine pixels that the half-size AO is too coarse to see. It puts feet, petals and stones on the ground
       float touch(ivec2 px, vec3 P, vec3 N, float z){ float m = z*2.*uProjInfo.y*uRes.w, R = clamp(.13/m, 2.6, 9.), rw = R*m, occ = 0.; ivec2 hi = ivec2(uRes.xy)-1;
         for (int i=0;i<8;i++){ float a = float(i)*2.3561945+.4, r = R*(.36+.64*float(i)/7.); ivec2 q = clamp(px+ivec2(round(vec2(cos(a), sin(a))*r)), ivec2(0), hi); vec3 v = worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x)-P; float d2 = dot(v, v); occ += max(dot(N, v)*inversesqrt(d2+1e-8)-.22, 0.)*saturate(1.6-d2/(rw*rw*2.5)); }
-        return 1.-min(occ*.30, .72); }
+        return 1.-min(occ*.42, .80); }
+      // a light has a heart: the middle of a strong thin line burns white, its rim keeps the colour. Broad ones stay calm, a little hotter where most of them is around
+      vec3 heart(vec3 e){ float m = max3(e), top = m, n = 0.; if (m < .12) return e; vec2 s = uRes.zw*max(uRes.y/540., 1.)*1.2; for (int i=0;i<4;i++){ float v = max3(textureLod(gC, vUV+(i < 2 ? vec2(i*2-1, 0) : vec2(0, i*2-5))*s, 0.).rgb); top = max(top, v); n += min(v/m, 1.); }
+        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), broad = max3(textureLod(tGlow, vUV, 2.).rgb)*q, rim = m/top, k = smoothstep(.42, .80, rim*n*.25)*smoothstep(.25, 1., m)*(1.-smoothstep(.22, .42, broad)); return mix(e*(.55+.45*rim), mix(e, m*vec3(1., .94, .84), .55)*1.35, k)*(.86+.30*body); }
       void main(){
         ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4){ o = vec4(0); return; }
-        GB g = readG(px); vec3 P = worldFrom(vUV, z), V = normalize(uCam-P); if (g.model == M_UNLIT){ o = vec4(mix(applyFog(g.emissive, uCam, P), g.emissive, g.param), 0.); return; } // param: how little the haze between us and it matters
+        GB g = readG(px); g.emissive = heart(g.emissive); vec3 P = worldFrom(vUV, z), V = normalize(uCam-P); if (g.model == M_UNLIT){ o = vec4(mix(applyFog(g.emissive, uCam, P), g.emissive, g.param), 0.); return; } // param: how little the haze between us and it matters
         vec4 bn = blueT(px);
         // joint-bilateral upsample of half-res AO + bounce
         vec4 ag = vec4(0); float aw = 0.; vec2 hs = vec2(textureSize(tAO, 0)); vec2 f = vUV*hs-.5; ivec2 b = ivec2(floor(f)); vec2 fr = fract(f);
@@ -136,13 +140,13 @@ export class LightingPass {
         vec3 kd = g.albedo*(1.-g.metal), f0 = mix(vec3(.04), g.albedo, g.metal); float nv = max(abs(dot(g.N, V)), .02); vec3 R = reflect(-V, g.N);
         if (g.model == M_CLEARCOAT) f0 = mix(f0, thinFilm(nv, 220.+520.*g.param), .85*g.param2+.15);
         Field gf = giField(P, g.N, V); vec3 irr = softLight(gf, P, g.N); if (g.model == M_FOLIAGE) irr = mix(irr, softLight(gf, P, -g.N), .35*g.param);
-        c += kd*irr*aoC; c += kd*ag.rgb*uGI; c += (kd+f0*.25*(1.-.5*g.rough)+.02)*glowLight(P, g.N, z)*vis;
+        c += kd*irr*aoC; c += kd*ag.rgb*uGI; c += (kd+f0*.25*(1.-.5*g.rough)+.08)*glowLight(P, g.N, z)*vis*2.2;
         vec2 e = envBRDF(nv, g.rough); vec3 Fe = f0*e.x+e.y; Fe *= 1.+f0*(1./max(e.x+e.y, .05)-1.); // multi-scatter energy compensation
         float so = saturate(pow(nv+vis, exp2(-16.*g.rough-1.))-1.+vis); vec3 Rr = normalize(mix(R, g.N, g.rough*g.rough*.6)); float hor = saturate(1.+dot(Rr, g.N)*1.2); hor *= hor;
         vec3 spec = seen(gf, textureLod(tEnv, Rr, g.rough*5.).rgb*uAmbient, P, Rr, g.rough); if (uRefl > .5){ vec4 rf = textureLod(tRefl, vUV, 0.); spec = mix(spec, rf.rgb, rf.a); }
         spec += vec3(.42, .60, 1.)*(starry(P)*smoothstep(.06, .46, g.rough)*(1.15-.75*g.rough)*(g.model == M_LIT || g.model == M_CLOTH ? 1. : .3)/(1.+8.*lum(Fe))/(1.+40.*lum(shIrr(vec3(0., 1., 0.))*uAmbient))*(.22+.78*smoothstep(-.6, .8, Rr.y))); c += spec*Fe*so*hor*(g.model == M_CLOTH ? .35 : 1.);
         if (g.model == M_CLEARCOAT) c += seen(gf, textureLod(tEnv, R, .4).rgb*uAmbient, P, R, .05)*(.04+.96*pow5(1.-nv))*so;
-        if (g.model == M_CLOTH) c += irr*g.param*pow(1.-nv, 3.5)*.55*vis;
+        if (g.model == M_CLOTH) c += irr*vis*(g.param*pow(1.-nv, 3.5)*.55+(vec3(.052, .048, .050)+vec3(.30, .26, .25)*pow(1.-nv, 1.8))*saturate(1.-8.*lum(g.albedo))); // the blackest wool still gives back a little of the sky, most where a fold turns away: a cape by day is dark, not a hole
         if (g.model == M_SAND){ // glints: sparse mirror grains that flash as you move
           vec3 q = P*vec3(190.); float fade = exp(-z*.045); vec3 cell = floor(q); vec3 h = hash33(cell); vec3 gn = normalize(g.N + (h-.5)*1.15); float s = pow(saturate(dot(gn, normalize(uSunDir+V))), 900.)*step(.55, h.x); c += uSunColor*s*sh*fade*22.*g.param; }
         // the ember we carry
@@ -157,7 +161,7 @@ export class LightingPass {
     const w = Math.ceil(e.w / 8), h = Math.ceil(e.h / 8); if (this.glow?.width !== w || this.glow.height !== h) { this.glow?.dispose(); this.glow = rt(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); u.tGlow.value = this.glow.texture; } this.glowPass.render(r, this.glow);
     this.pass.render(r, t.hdr);
     const L = this.engine.lights, cam = this.engine.camera.position; let n = 0; const list = L.length > this.max ? [...L].sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam)).slice(0, this.max) : L;
-    for (const l of list) { if (!(l.intensity > 0) || l.ring) continue; const k = l.intensity; this.aPos.setXYZW(n, l.pos.x, l.pos.y, l.pos.z, l.radius); this.aCol.setXYZW(n, l.color.r * k, l.color.g * k, l.color.b * k, 0); n++; }
+    for (const l of list) { if (!(l.intensity > 0) || l.ring) continue; const k = l.intensity * (1 + 2.6 * Math.exp(-l.intensity / 3)); /* in the dark even a weak lamp counts */ this.aPos.setXYZW(n, l.pos.x, l.pos.y, l.pos.z, l.radius); this.aCol.setXYZW(n, l.color.r * k, l.color.g * k, l.color.b * k, 0); n++; }
     this.geo.instanceCount = n; if (n) { this.aPos.needsUpdate = this.aCol.needsUpdate = true; r.setRenderTarget(t.hdr); r.render(this.scene, this.engine.camera); }
     const H = this.engine.halo; if (H && H.pos.w > .003 && Math.hypot(H.pos.x - cam.x, H.pos.y - cam.y, H.pos.z - cam.z) < 300) { const R = u.uRing.value; R[0].copy(H.pos); R[1].copy(H.axis); R[2].copy(H.head); r.setRenderTarget(t.hdr); r.render(this.ringScene, this.engine.camera); }
   }

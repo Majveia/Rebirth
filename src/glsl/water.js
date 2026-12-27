@@ -258,7 +258,7 @@ void main(){ bool shines = uShed.x > 0. && max3(textureLod(tShed, vec2(.5), 12.)
   vec3 L = shIrr(vec3(N.x, -N.y, N.z))*(.5-.5*N.y)*uBounce.x*uShed.y*(1.-known); vec3 K = shines ? near(P, N, h, z)*uShed.x : vec3(0);
   if (h < 8. && z < 140. && uShed.z > 0.){ vec2 q = P.xz+N.xz*h*.8; Rip r = ripples(q, .08+h*.12); float fo = 1./max(abs(1.+1.8*h/(1.+h*.9)*dot(r.cv, vec2(1))), .25)-1., fade = exp(-h*.7); vec4 rg = rings(vec3(q.x, uWaterY, q.y), .02, .05+h*.1);
     L += textureLod(tEnvM, normalize(vec3(N.x, 1., N.z)), 4.).rgb*max(fo, -.6)*fade*uBounce.y*2.2 + uEmber.rgb*rg.z*fade*uBounce.z; }
-  o = vec4(max((a+.035)*L+(.10+.9*sqrt(mix(a, vec3(max3(a)), .25)))*K, vec3(0))*mix(1., min(ga.a, textureLod(tAO, vUV, 0.).a), .8)*(1.-fogAmount(uCam, P)), 0.); }`;
+  o = vec4(max((a+.035)*L+(.055+.945*sqrt(mix(a, vec3(max3(a)), .25)))*K, vec3(0))*mix(1., min(ga.a, textureLod(tAO, vUV, 0.).a), .8)*(1.-fogAmount(uCam, P)), 0.); }`;
 
 /** a small, soft picture of whatever shines at the level of the water: the sheet itself, or a street the rain has turned into one. A frame later the water lights its surroundings with it.
  *  It keeps squares: a few bright stars in black glass are what the eye sees there, a plain mean would drown them */
