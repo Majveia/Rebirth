@@ -125,9 +125,9 @@ vec3 part(ivec2 p){ int m = textureSize(tA, 0).x-1; vec4 c = texelFetch(tA, p, 0
 void main(){ ivec2 p = ivec2(gl_FragCoord.xy)*ivec2(1, 2); o = vec4(.5*(part(ivec2(p.x, min(p.y, uRows)))+part(ivec2(p.x, min(p.y+1, uRows)))), 1.); }`;
 
 /** cells of eight pixels: 1 / metres along the mirrored ray to the nearest solid (0 = only sky) · whether anything is there at all: strings and sparks store no distance, yet they are light. Gathered first, then spread to the neighbours */
-export const NEAR_FS = /* glsl */`uniform sampler2D tA, tB; uniform vec3 uCell; // a cell in texels · 1 = spread
+export const NEAR_FS = /* glsl */`uniform sampler2D tA, tB; uniform vec3 uCell; uniform vec2 uGo; // a cell in texels · 1 = spread · where this frame's grid stands: distances are in it, the picture has settled out of it
 void main(){ vec2 w = vec2(0); ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tA, 0)-1;
-  if (uCell.z < .5){ vec2 a = floor(gl_FragCoord.xy)*uCell.xy; for (int k=0;k<32;k++){ vec4 v = texelFetch(tA, min(ivec2(a+vec2(float(k%8)+.5, float(k/8)*2.+1.)*uCell.xy*.125), m), 0); if (v.w > .03) w.x = max(w.x, v.w/max(v.z, 1e-3)); }
+  if (uCell.z < .5){ vec2 a = floor(gl_FragCoord.xy)*uCell.xy; for (int k=0;k<32;k++){ vec4 v = texelFetch(tA, clamp(ivec2(a+uGo+vec2(float(k%8)+.5, float(k/8)*2.+1.)*uCell.xy*.125), ivec2(0), m), 0); if (v.w > .03) w.x = max(w.x, v.w/max(v.z, 1e-3)); }
     for (int k=0;k<16;k++){ vec4 v = textureLod(tB, (a+(vec2(k%4, k/4)+.5)*uCell.xy*.25)/vec2(m+1), 0.); w.y = max(w.y, max(v.a, max3(v.rgb))); } }
   else for (int k=0;k<9;k++) w = max(w, texelFetch(tA, clamp(p+ivec2(k%3-1, k/3-1), ivec2(0), m), 0).xy); o = vec4(w, 0., 0.); }`;
 

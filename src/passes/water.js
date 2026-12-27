@@ -30,7 +30,7 @@ export class WaterPass {
     const g = { gA: { value: null }, gB: { value: null } }; this.light = new Pass('water-light', { blend: 'add', uniforms: { ...this.u, ...g, tSH: { value: null } }, frag: LIGHT_FS }); this.shore = new Pass('water-shore', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: SHORE_FS }); this.veil = new Pass('water-veil', { blend: 'over', uniforms: this.u, frag: VEIL_FS });
     this.swell = [0, 1].map(() => rt(128, 128, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.waves = new Pass('water-swell', { frag: SWELL_FS });
     this.still = new Pass('water-calm', { uniforms: { tA: { value: null }, uRows: { value: 0 } }, frag: CALM_FS }); this.heaven = null; this.swung = -1;
-    this.gather = new Pass('water-near', { uniforms: { tA: { value: null }, tB: { value: null }, uCell: v3() }, frag: NEAR_FS });
+    this.gather = new Pass('water-near', { uniforms: { tA: { value: null }, tB: { value: null }, uCell: v3(), uGo: { value: new THREE.Vector2() } }, frag: NEAR_FS });
   }
   resize(w, h) {
     const e = this.engine, t = e.t; this.grab?.dispose(); this.below?.dispose(); if (this.sheet) { this.sheet.depthTexture = null; this.sheet.dispose(); }
@@ -53,7 +53,7 @@ export class WaterPass {
   /** how near solids are to the water, for glass and pool alike */
   nearness(m) {
     const r = this.engine.renderer, W = m.target.width, H = m.target.height, w = Math.ceil(W / 8), h = Math.ceil(H / 8), k = this.gather.uniforms; if (this.nb?.width !== w || this.nb.height !== h) { this.na?.dispose(); this.nb?.dispose(); this.na = rt(w, h, { format: THREE.RGFormat }); this.nb = rt(w, h, { format: THREE.RGFormat }); this.u.tNear.value = this.nb.texture; }
-    k.tA.value = m.target.textures[1]; k.tB.value = m.picture; k.uCell.value.set(W / w, H / h, 0); this.gather.render(r, this.na); k.tA.value = this.na.texture; k.uCell.value.z = 1; this.gather.render(r, this.nb);
+    k.tA.value = m.target.textures[1]; k.tB.value = m.picture; k.uCell.value.set(W / w, H / h, 0); if (m.past) k.uGo.value.set(G.uJitter.value.x * m.pad.x * W, G.uJitter.value.y * m.pad.y * H); else k.uGo.value.set(0, 0); this.gather.render(r, this.na); k.tA.value = this.na.texture; k.uCell.value.z = 1; this.gather.render(r, this.nb);
   }
   /** whatever stands in the water moves it: islands and trunks along the box of their waterline, bells by the tear that falls from them. Once per realm */
   shores(world) {
