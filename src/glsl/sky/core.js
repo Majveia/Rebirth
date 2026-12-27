@@ -59,7 +59,7 @@ vec3 skStars(vec3 d, SkPix k, float gain, float sc){
   vec3 F = skFace(d), c = vec3(0); float e = gain*SK_REF/k.sr;
   for (int l=0;l<2;l++){ float N = l==0 ? SK_C : SK_B, row = l==0 ? SK_A+SK_B : SK_A; vec2 g = floor(F.xy*N-.5);   // 2×2 cells: no star is ever cut
     for (int i=0;i<4;i++){ vec2 q = g+vec2(i&1,i>>1); if (any(lessThan(q, vec2(0)))||any(greaterThanEqual(q, vec2(N)))) continue;
-      vec4 s = texelFetch(tStars, ivec2(q.x+F.z*N, row+q.y), 0); if (s.z <= 0.) continue; vec2 p = skPx(k, skDir((q+s.xy)/N, F.z)-d); float r2 = dot(p,p); if (r2 > 70.) continue;
+      vec4 s = texelFetch(tStars, ivec2(q.x+F.z*N, row+q.y), 0); if (s.z <= 0.) continue; vec2 p = skPx(k, skDir((q+s.xy)/N, F.z)-d); float r2 = dot(p,p); if (r2 > 5.) continue;
       float b = min(exp2(s.z*18.-8.)*e*SK_MANY, SK_CAP); if (l==1) b *= 1.+sc*sin(uTime*(4.+s.x*9.)+s.y*40.); c += mix(vec3(1), skTint(s.w), .12+.46*smoothstep(.18, .62, s.z))*b*exp(-r2*SK_POINT); } }
   vec2 q = floor(F.xy*SK_A), f = F.xy*SK_A-q; vec4 s = texelFetch(tStars, ivec2(q.x+F.z*SK_A, q.y), 0);
   if (s.z > 0.){ vec2 p = skPx(k, skDir((q+s.xy)/SK_A, F.z)-d); float flux = exp2(s.z*18.-8.), r2 = dot(p,p), r = sqrt(r2), u = .0022*sqrt(flux/70.)/k.px, b = min(flux*e, SK_CAP)*(1.+sc*sin(uTime*(5.+s.x*7.)+s.y*40.)); vec2 m = min(f, 1.-f); float win = smoothstep(0., .22, min(m.x, m.y))*min(1., SK_CAP*.2);

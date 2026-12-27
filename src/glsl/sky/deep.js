@@ -35,7 +35,7 @@ vec3 galaxy(vec3 rd, vec3 axis, vec3 core, float detail){ vec3 q = rd*skFrame(ax
 // distant galaxies: tilted discs a few pixels wide, warm hearts and blue rims, no two alike
 vec3 deepField(vec3 rd, SkPix k, float dens){ const float N = 30.; vec3 F = skFace(rd); vec2 g = floor(F.xy*N); vec3 h = vec3(pcg3(uvec3(ivec3(g, int(F.z)+7))))*U2F; if (h.z > .22*dens) return vec3(0); vec3 j = vec3(pcg3(uvec3(ivec3(g, int(F.z)+99))))*U2F; float full = saturate((.22*dens-h.z)*9.+step(dens, 1.61));   // where the crowd thins out they fade: none is ever cut in two
  
-  vec3 c = skDir((g+.3+.4*h.xy)/N, F.z), v = rd-c; mat3 B = basis(c); vec2 p = vec2(dot(v, B[0]), dot(v, B[1])); p = rot2(j.x*PI)*p; float R = mix(.0011, .0075, pow(j.y, 5.)), tilt = mix(.16, .95, j.z); p.y /= tilt; float r = length(p)/R, w = k.px/R; if (r > 7.) return vec3(0);
+  vec3 c = skDir((g+.3+.4*h.xy)/N, F.z), v = rd-c; float R = mix(.0011, .0075, pow(j.y, 5.)); if (dot(v, v) > R*R*49.2) return vec3(0); mat3 B = basis(c); vec2 p = vec2(dot(v, B[0]), dot(v, B[1])); p = rot2(j.x*PI)*p; float tilt = mix(.16, .95, j.z); p.y /= tilt; float r = length(p)/R, w = k.px/R; if (r > 7.) return vec3(0);
   float a = atan(p.y, p.x), arm = .62+.5*cos(2.*(a-log(r+.15)*2.6)+j.x*9.)*smoothstep(.4, 1.2, r)*smoothstep(.7, .1, w); float I = exp(-r*1.5)*arm+1.6*exp(-r*r*9.); I *= smoothstep(7., 4., r)/(1.+w*w*1.4);
   return mix(vec3(1.,.70,.44), mix(vec3(.50,.70,1.), vec3(1.,.62,.45), step(.7, h.x)), smoothstep(.15, 1.3, r))*I*mix(.10, .34, h.y)*full; }
 // what is too small to have a shape: one point in every cell the gas has filled, few of them bright
