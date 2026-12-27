@@ -1,7 +1,7 @@
 // Shader text of the water family: what every sheet shares, black glass, living water.
 import { PRECISION, COMMON, SH_EVAL, FOG, BRDF } from './common.js';
 import { G_DECL } from '../core/globals.js';
-import { RIPPLE_GLSL } from '../world/ripples.js';
+import { RIPPLE_GLSL, SOFT } from '../world/ripples.js';
 import { SHADOW_GLSL } from '../passes/shadows.js';
 
 /** the realm's sky, asked for in the light of the reborn world and at any footprint (rRes.zw = size of the "pixel" that looks at it) */
@@ -18,6 +18,7 @@ ${glsl}
 
 /** waves that need no simulation: the call, and the fronts of rebirth */
 export const WAVES_GLSL = /* glsl */`
+#define SOFT ${SOFT}
 // a line w metres wide that never gets thinner than a pixel, only dimmer. aa = metres per pixel across it
 float thin(float x, float w, float aa){ float k = max(w, aa*.8); return exp(-sq(x/k))*w/k; }
 // slope of a ring that has travelled: sharp in front, finer and finer behind. x = metres ahead of the front; y = how strongly it curves, without the beat
@@ -38,11 +39,33 @@ void shores(vec3 P, float foot, inout vec4 r){ for (int i=0;i<4;i++){ vec4 S = u
   float f = x-.5*uTime, beat = .5+.5*sin(f*1.55+dot(P.xz, vec2(.21, .33))), A = .03*K.y*beat*beat*smoothstep(-1., .1, x)*exp(-max(x, 0.)*.4)*exp(-sq(foot*7.)); r.xyw += vec3(g/gl*cos(f*17.)*A, A*17.); } }
 // xy = slope, z = light on the lines, w = curvature
 vec4 rings(vec3 P, float foot, float aa0){ vec4 r = vec4(0); wEdge = wTrough = wChurn = 0.;
-  if (uCall.w >= 0.){ vec2 q = P.xz-uCall.xz; float L = max(length(q), .05), x = L-uCall.w*34., k = exp(-uCall.w*.75); vec2 a = ring(x, .42, foot)*.16*k; r.xyw += vec3(q/L*a.x, a.y); float aa = wide(q/L, aa0); r.z += (thin(x, .035, aa)*7. + thin(x+1.1, .018, aa)*3. + thin(x+2., .012, aa)*1.6 + exp(-abs(x)*1.7)*.05)*k; wTrough += shade(x, .10, aa)*k; }
+  if (uCall.w >= 0.){ // far out it is seen from the side: there it would be a brown line across the whole picture
+    vec2 q = P.xz-uCall.xz; float L = max(length(q), .05), x = L-uCall.w*34., k = exp(-uCall.w*.75); vec2 a = ring(x, .42, foot)*.16*k; r.xyw += vec3(q/L*a.x, a.y); float aa = wide(q/L, aa0); r.z += (thin(x, .035, aa)*7. + thin(x+1.1, .018, aa)*3. + thin(x+2., .012, aa)*1.6 + exp(-abs(x)*1.7)*.05)*k*(wLook.z > 0. ? smoothstep(.045, .13, wLook.w/wLook.z) : 1.); wTrough += shade(x, .10, aa)*k; }
   if (uWaveGlow > .002){ float e = waveEdge(P); for (int i=0;i<8;i++){ vec4 w = uWaves[i]; if (w.w > 0.){ vec2 q = P.xz-w.xz; float L = max(length(q), .05), x = L+e-w.w, s = 1.+min(w.w, 500.)*.004; vec2 a = ring(x, 1.1*s, foot)*.26*uWaveGlow; r.xyw += vec3(q/L*a.x, a.y); float aa = wide(q/L, aa0); r.z += (thin(x, .07*s, aa)*9. + thin(x+2.3*s, .03, aa)*3. + thin(x+4.1*s, .02, aa)*1.4 + (x < 0. ? exp(x/(5.*s)) : exp(-x*1.4))*.14)*uWaveGlow; wTrough += .7*shade(x, .2*s, aa)*uWaveGlow; } } }
   if (uTrailN > 0) wake(P, foot, aa0, r); if (foot < .3 && uShoreK[0].y > 0.) shores(P, foot, r); return r; }
+// A slow ring is a lens laid on the picture: a crest, and two fainter ones behind it. It pushes by pixels, not by slopes, and never by more than a small part of its own wave on the screen: a golden line bends through it and stays one line.
+uniform vec4 uSoft[SOFT], uSoftK[SOFT]; uniform int uSoftN; // centre, radius now and a frame ago · from crest to crest (m), push (pixels of a screen 1600 wide), light on the crests, a number of its own
+vec2 wStep, wOut; float wNear, wSeed; // how far the brightest crest here has travelled since the last frame (m), and which way it runs · the light of a crest two pixels away · a number of its own
+// vd = the way we look on the sheet, mx, my = metres per pixel across it and along it. xy = push in pixels, right and up · z = light of crests one pixel wide · w = the dark between them
+vec4 softRings(vec2 p, bool past, vec2 vd, float mx, float my){ vec4 r = vec4(0); float k = uRes.x/1600.; if (!past) wNear = 0.;
+  for (int i=0;i<uSoftN;i++){ vec4 S = uSoft[i], K = uSoftK[i]; vec2 D = p-S.xy; float L = length(D)+1e-4, x = L-(past ? S.w : S.z); if (x > K.x || x < -K.x*4.) continue; vec2 e = D/L, n = vec2(dot(e, vec2(-vd.y, vd.x))*mx, dot(e, vd)*my); float m = length(n)+1e-6, q = TAU/K.x, A = K.y*k;
+    float env = (x > 0. ? exp(-sq(x/(K.x*.36))) : exp(x/(K.x*1.1)))*smoothstep(0., K.x*.8, L)*smoothstep(5., 12., K.x/m); r.xy += n/m*sin(x*q)*env*A/(1.+1.7*A*m*q); if (past) continue;
+    float u = (x-K.x*min(round(x/K.x), 0.))/m, c = exp(-sq(u/.8))*env*K.z; if (c > r.z){ wStep = e*(S.z-S.w); wOut = e; wSeed = K.w; r.z = c; } if (abs(u) < 2.2) wNear = max(wNear, env*K.z); r.w += (.5-.5*cos(x*q))*env*K.z; }
+  return r; }
 vec3 lensRing(vec4 r, float T){ return vec3(r.xy, r.w)/(1.+4.5*r.w*T); } // like lens()
 vec2 bendRing(vec4 r, float T){ return lensRing(r, T).xy; }
+`;
+
+/** the bank as the land is meant, not as its triangles have it: the same height map, read smoothly, and the same detail. A waterline drawn from this is a clean curve down to the pixel */
+export const BANK = detail => /* glsl */`
+vec3 landS(vec2 xz){ float n = float(textureSize(tHeight, 0).x); vec2 p = (xz*uTerrain.y+.5)*n-.5, i = floor(p), f = p-i, w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (4.-6.*f*f+3.*f*f*f)/6., w3 = f*f*f/6., w2 = 1.-w0-w1-w3, g0 = w0+w1, g1 = w2+w3, a = (i-.5+w1/g0)/n, b = (i+1.5+w3/g1)/n;
+  return g0.y*(g0.x*landTap(a)+g1.x*landTap(vec2(b.x, a.y)))+g1.y*(g0.x*landTap(vec2(a.x, b.y))+g1.x*landTap(b)); }
+${detail || 'float landDetail(vec2 p, vec3 n, float dist){ return 0.; }'}
+// metres above the water. The finest bumps are averaged away: they would only fray the line
+float bankAt(vec2 p){ vec3 t = landS(p), n = normalize(vec3(-t.y, 1., -t.z)); float d = distance(p, uCam.xz); return t.x+(landDetail(p+vec2(.15, .02), n, d)+landDetail(p+vec2(-.09, .12), n, d)+landDetail(p-vec2(.06, .14), n, d))/3.-uWaterY; }
+// pixels from the waterline, where the ray rd meets the sheet: above zero over land. y = metres of height per pixel
+vec2 bankLine(vec3 rd){ float h = bankAt(uCam.xz+rd.xz*min((uCam.y-uWaterY)/max(-rd.y, 2e-4), 4e3)), g = length(vec2(dFdx(h), dFdy(h)))+1e-6; return vec2(h/g, g); }
+bool isBank(vec3 P){ float h = P.y-uWaterY; return abs(h) < .6 && abs(bankAt(P.xz)-h) < .14; } // is this point the ground itself, or something that stands on it?
 `;
 
 /** the sheet is a full-screen triangle that intersects the plane itself: no cracks, no far edge, and the eye may pass through it */
@@ -68,8 +91,10 @@ vec4 unfold(vec4 m){ m = clamp(m, 0., 1.); return vec4(m.rgb/max(1.-max3(m.rgb),
 vec4 softAt(vec2 q){ return unfold(textureLod(tMirror, inside(q), 0.)); }
 #ifdef LOW
 #define solidAt softAt
+#define SEEN (lum(uSunColorM) > .6 ? .4 : 1.) /* by day the cheap sky, without its planets */
 const int NEAREST_OF = 1;
 #else
+#define SEEN 1.
 const int NEAREST_OF = 5;
 // Catmull-Rom in five taps: a line stays as thin as it was drawn, wherever a wave carries it
 vec4 solidAt(vec2 q){ vec2 n = vec2(textureSize(tMirror, 0)), p = inside(q)*n, b = floor(p-.5)+.5, f = p-b, w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w = w1+w2, m = (b+w2/w)/n, a = (b-1.)/n, c = (b+2.)/n; vec4 k = vec4(w.x*w0.y, w0.x*w.y, w3.x*w.y, w.x*w3.y); float k0 = w.x*w.y;
@@ -89,32 +114,24 @@ vec2 uvPrev(vec3 d){ vec4 c = uPrevVP*vec4(uPrevCam+d*1e4, 1.); return c.xy/c.w*
 export const HEAVEN_FS = sky => /* glsl */`${SKY(sky)}
 uniform sampler2D tBelow; uniform vec4 uPad; uniform vec2 uDepths;
 // lights that drift at real depths under the glass: parallax tells the eye that there is no floor. They are part of the mirrored picture, so the water bends them too
-vec3 deepLights(vec3 rd){ const float DEPTH[4] = float[4](1.7, 14., .55, 5.); vec3 sum = vec3(0); float inv = 1./max(-rd.y, .02), px = 2.*uProjInfo.y*uRes.w;
+vec3 deepLights(vec3 rd){ const float DEPTH[4] = float[4](1.7, 14., .55, 5.); vec3 sum = vec3(0); float inv = 1./max(-rd.y, .02), px = 2.*uProjInfo.y*uRes.w; vec2 vd = normalize(rd.xz+1e-5);
   for (int i=0;i<4;i++){ float d = DEPTH[i], L = (uCam.y-uWaterY+d)*inv, cell = .55*d+.12, seed = float(i)*131.; vec2 q = (uCam.xz+rd.xz*L)/cell+vec2(.011,.007)*uTime/(1.+d*.1)*float(1+(i&1))+float(i)*17.3, id = floor(q); vec3 a = hash32(id+seed); if (a.z > .42) continue;
-    vec2 f = q-id-.22-a.xy*.56; vec3 k = hash32(id+seed+57.); float r = .0035+.011*pow(k.x, 6.), w = max(L*px*.8/cell, r), n = dot(f, f);
-    sum += (exp(-n/(w*w))*sq(r/w)+.00016*k.x*k.x/(n+.0022)*smoothstep(.2, .05, sqrt(n)))*mix(vec3(1.,.62,.28), vec3(.55,.75,1.), smoothstep(.35, .65, k.y))*(.55+.45*sin(uTime*(.4+k.z*1.3)+k.y*TAU))*exp(-d*inv*.006); }
+    vec2 f = q-id-.22-a.xy*.56; vec3 k = hash32(id+seed+57.); float r = .0035+.011*pow(k.x, 6.), w = max(L*px*.8/cell, r), al = dot(f, vd), n = dot(f, f)-al*al*(1.-rd.y*rd.y), fit = min(1., -1.1*rd.y), h = n/(fit*fit); // round for the eye, not for the plane they lie in
+    sum += (exp(-n/(w*w))*sq(r/w)*smoothstep(.22, .11, w*inv)+.00016*k.x*k.x/(h+.0022)*smoothstep(.2, .05, sqrt(h)))*mix(vec3(1.,.62,.28), vec3(.55,.75,1.), smoothstep(.35, .65, k.y))*(.55+.45*sin(uTime*(.4+k.z*1.3)+k.y*TAU))*exp(-d*inv*.006); }
   return sum*4.2; }
 void main(){ vec2 uv = (vUV-uPad.zw)/uPad.xy; vec3 rd = viewRay(uv); rRes = uRes; vec3 c = max(skyColor(vec3(rd.x, abs(rd.y)+1e-5, rd.z), uMirrorLife, 1.), vec3(0)); c *= min(1., 8./(lum(c)+1e-4)); if (uDepths.x > 0. && rd.y < -.004 && uCam.y > uWaterY) c += deepLights(rd)*uDepths.x; vec4 b = max(textureLod(tBelow, clamp(uv, .5*uRes.zw, 1.-.5*uRes.zw), 0.), vec4(0)); c *= 1.-saturate(b.a); b.rgb *= min(1., 8./(lum(b.rgb)+1e-4)); o = vec4(c+b.rgb, lum(c)); }`;
 
-/** halves two pictures in height only. rgb = average. Sky picture: a = the strongest star in the rows, which is what lets a star become a stroke without fading */
-export const PYRAMID_FS = /* glsl */`
-layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; uniform sampler2D tA, tB; uniform ivec4 uRow; // source: first row, rows · target: first row · 1 = source is the full picture
-// rgb = the sky without its stars, a = the star: what rises above five pixels to the left and right, kept only on its ridge, so that strokes stay thin
-vec4 part(ivec2 p, ivec2 m){ vec4 c = texelFetch(tA, p, 0); float e = max(c.a-.625*(texelFetch(tA, ivec2(max(p.x-5, 0), p.y), 0).a+texelFetch(tA, ivec2(min(p.x+5, m.x), p.y), 0).a)-.003, 0.); if (e <= 0.) return vec4(c.rgb, 0.);
-  float n = max(texelFetch(tA, ivec2(max(p.x-1, 0), p.y), 0).a, texelFetch(tA, ivec2(min(p.x+1, m.x), p.y), 0).a); return vec4(c.rgb*(1.-min(e/(lum(c.rgb)+1e-4), 1.)), e*saturate(1.-4.*(n/(c.a+1e-5)-1.))); }
-vec4 solid(ivec2 p){ vec4 c = clamp(textureLod(tB, (vec2(p)+.5)/vec2(textureSize(tA, 0)), 0.), 0., 1.); c.rgb /= max(1.-max3(c.rgb), .016); return vec4(c.rgb*min(1., 8./(lum(c.rgb)+1e-4)), c.a); }
-void main(){ int x = int(gl_FragCoord.x), y = (int(gl_FragCoord.y)-uRow.z)*2; ivec2 m = textureSize(tA, 0)-1;
-  #define R(k) ivec2(x, uRow.x+clamp(y+k, 0, uRow.y-1))
-  if (uRow.w == 1){ vec4 a = part(R(0), m), b = part(R(1), m); o0 = vec4(.5*(a.rgb+b.rgb), max(a.a, b.a)); o1 = .5*(solid(R(0))+solid(R(1))); return; }
-  vec4 a = texelFetch(tA, R(-1), 0), b = texelFetch(tA, R(0), 0), c = texelFetch(tA, R(1), 0), d = texelFetch(tA, R(2), 0); o0 = vec4((a.rgb+d.rgb+3.*(b.rgb+c.rgb))/8., max(max(b.a, c.a), .5*max(a.a, d.a)));
-  #define Q(k, d) textureLod(tB, (vec2(R(k))+vec2(.5+d, .5))/vec2(m+1), 0.)
-  o1 = (Q(-1, .5)+Q(2, -.5)+3.*(Q(0, -.5)+Q(1, .5)))/8.; }`; // between two columns: solids spread a little sideways as well, silk and not fur
+/** the sky without its stars, half as many rows: what is left of it where the water is too restless to show a single star. A star = what rises above five pixels to the left and right */
+export const CALM_FS = /* glsl */`uniform sampler2D tA; uniform int uRows;
+vec3 part(ivec2 p){ int m = textureSize(tA, 0).x-1; vec4 c = texelFetch(tA, p, 0); float e = max(c.a-.625*(texelFetch(tA, ivec2(max(p.x-5, 0), p.y), 0).a+texelFetch(tA, ivec2(min(p.x+5, m), p.y), 0).a)-.003, 0.); return c.rgb*(1.-min(e/(lum(c.rgb)+1e-4), 1.)); }
+void main(){ ivec2 p = ivec2(gl_FragCoord.xy)*ivec2(1, 2); o = vec4(.5*(part(ivec2(p.x, min(p.y, uRows)))+part(ivec2(p.x, min(p.y+1, uRows)))), 1.); }`;
 
-/** 1 / metres along the mirrored ray to the nearest solid, in cells of eight pixels (0 = only sky): gathered first, then spread to the neighbours */
-export const NEAR_FS = /* glsl */`uniform sampler2D tA; uniform vec3 uCell; // a cell in texels · 1 = spread
-void main(){ float w = 0.; ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tA, 0)-1;
-  if (uCell.z < .5){ vec2 a = floor(gl_FragCoord.xy)*uCell.xy; for (int k=0;k<32;k++){ vec4 v = texelFetch(tA, min(ivec2(a+vec2(float(k%8)+.5, float(k/8)*2.+1.)*uCell.xy*.125), m), 0); if (v.w > .03) w = max(w, v.w/max(v.z, 1e-3)); } }
-  else for (int k=0;k<9;k++) w = max(w, texelFetch(tA, clamp(p+ivec2(k%3-1, k/3-1), ivec2(0), m), 0).x); o = vec4(w); }`;
+/** cells of eight pixels: 1 / metres along the mirrored ray to the nearest solid (0 = only sky) · whether anything is there at all: strings and sparks store no distance, yet they are light. Gathered first, then spread to the neighbours */
+export const NEAR_FS = /* glsl */`uniform sampler2D tA, tB; uniform vec3 uCell; uniform vec2 uGo; // a cell in texels · 1 = spread · where this frame's grid stands: distances are in it, the picture has settled out of it
+void main(){ vec2 w = vec2(0); ivec2 p = ivec2(gl_FragCoord.xy), m = textureSize(tA, 0)-1;
+  if (uCell.z < .5){ vec2 a = floor(gl_FragCoord.xy)*uCell.xy; for (int k=0;k<32;k++){ vec4 v = texelFetch(tA, clamp(ivec2(a+uGo+vec2(float(k%8)+.5, float(k/8)*2.+1.)*uCell.xy*.125), ivec2(0), m), 0); if (v.w > .03) w.x = max(w.x, v.w/max(v.z, 1e-3)); }
+    for (int k=0;k<16;k++){ vec4 v = textureLod(tB, (a+(vec2(k%4, k/4)+.5)*uCell.xy*.25)/vec2(m+1), 0.); w.y = max(w.y, max(v.a, max3(v.rgb))); } }
+  else for (int k=0;k<9;k++) w = max(w, texelFetch(tA, clamp(p+ivec2(k%3-1, k/3-1), ivec2(0), m), 0).xy); o = vec4(w, 0., 0.); }`;
 
 // calm water, honestly added up: waves of 6 to 20 m on a tile of 48 m, crests mostly across the first view. x, z = whole waves per tile
 const TILE = 48, SWELL = [[1, 2], [0, 3], [-1, 3], [2, 3], [1, 4], [-2, 4], [3, 3], [0, 5], [-3, 4], [2, 5], [1, 6], [-2, 6], [4, 5], [-1, 7], [3, 6], [-4, 3]];
@@ -136,40 +153,26 @@ float lanes(vec2 p, float foot){ p += vec2(.5, .16)*uTime; float n = gnoise(p*ve
 // The longest and the finest waves share one look: where one of them shows, the other cannot. blur = metres the eye cannot resolve in time and space: waves that pass too fast are left out, so at speed the mirror grows calm
 vec4 swell(sampler2D S, vec2 p, float foot, float blur, float T, float lane){ bool close = blur < .12; vec3 L = vec3(close ? 4.7 : 158., ${TILE}., 14.7), R = vec3(close ? uSwell.w*.25*(.3+1.6*lane)*smoothstep(.12, .05, blur) : uSwell.x*smoothstep(.12, .30, blur), uSwell.y, uSwell.z*(.6+.9*lane)), k = TAU*4.9/L, b = blur*k*.34, a = foot*k*.34, e = exp(-b*b), h = exp(-2.*a*a), f = 1./(1.+vec3(close ? 15. : 7., 9., 12.)*R*k*T), l = max(log2(blur*64./L), vec3(0)); a = R*e*f;
   vec4 s0 = textureLod(S, BACK*p/L.x+.13, l.x), s1 = textureLod(S, p/L.y, l.y), s2 = textureLod(S, TURN*p/L.z+.37, l.z);
-  return vec4((s0.xy*BACK)*a.x+s1.xy*a.y+(s2.xy*TURN)*a.z, dot(R*R, 1.-h*(.92+.08*f*f)+.15*(h-e*e))+sq(uSwell.w*(.4+1.3*lane))*(1.-exp(-18.*foot*foot*foot)), dot(vec3(s0.w, s1.w, s2.w)*a, TAU/L)); }
+  return vec4((s0.xy*BACK)*a.x+s1.xy*a.y+(s2.xy*TURN)*a.z, dot(R*R, 1.-h*(.92+.08*f*f)+.15*(h-e*e))+sq(uSwell.w*(.4+1.3*lane))*(1.-exp(-3.*foot)), dot(vec3(s0.w, s1.w, s2.w)*a, TAU/L)); }
 // the finest ripple, only inside lanes: three trains of long crests, side by side with the horizon of the gate. It bends nothing, it catches light and smears. xy = slope, z = variance of what the pixel cannot hold
 vec3 hair(vec2 p, float foot, float lane){ vec3 r = vec3(0);
 #ifndef LOW
-  float A = uSwell.w*.85*lane, k = 13.; if (A < 1e-4 || foot > .6) return r; float w = gnoise(p*vec2(.22, .55))*2.6;
+  float A = uSwell.w*.85*lane, k = 13.; if (A < 1e-4) return r; if (foot > .6) return vec3(0., 0., 1.5*A*A); float w = gnoise(p*vec2(.22, .55))*2.6;
   for (int i=0;i<3;i++){ float an = .13*float(i-1)+.04, a = A*exp(-sq(foot*k*.45)); vec2 d = vec2(sin(an), cos(an)); r.xy += d*cos(k*dot(d, p)+w*(1.+.5*float(i))+uTime*sqrt(9.81*k)*.45+float(i)*2.1)*a; r.z += .5*(A*A-a*a); k *= 1.62; }
 #endif
   return r; }
 `;
 
-export const GLASS_FS = extra => /* glsl */`${HEAD(extra)}${SURFACE}
-uniform sampler2D tHeaven, tHeavenA, tHeavenB, tSolidA, tSolidB; uniform vec4 uLv[5], uGlass; // gold, light on crests, light through, smear
-#ifdef LOW
-const int TAPS = 2;
-#else
-const int TAPS = 3;
-#endif
-// ---- looks into the pictures. Calm water smears upright, never sideways: s = standard deviation in pixels along up. Taps lie closer in the middle, each reads a step of the pyramid at least as tall as its gap,
-// and j shifts them all by a part of that gap, another one every frame: the temporal filter sees a smooth brush, not seven points
+export const GLASS_FS = (extra, bank) => /* glsl */`${HEAD(extra)}${SURFACE}${bank ? '#define BANK' + bank : ''}
+uniform sampler2D tHeaven, tCalm; uniform vec4 uGlass; // gold, light on crests, light through, how soon the finest waves swallow the stars
 uniform vec2 uDepths; // how bright the lights in the deep are, how much of the mirrored sky was drawn
-const float Y[4] = float[4](0., .55, 1.2, 2.1), WY[4] = float[4](.208, .195, .144, .057), WS[4] = float[4](.50, .42, .28, .12); // where to look, weight of broad light, weight of stars
-vec4 row(sampler2D A, sampler2D B, vec2 q, int L){ vec4 k = uLv[L]; q.y = k.x+clamp(q.y, k.z, k.w)*k.y; return (L & 1) == 1 ? textureLod(A, q, 0.) : textureLod(B, q, 0.); }
-// which step of the pyramid tap i reads: as the smear grows the taps change over one after the other, so no row of the picture shows a seam
-float fine(float s){ return log2(max(s*.7, .5))+.5; }
-int stepFor(float l, int i){ return clamp(int(l+fract(float(i+3)*.618034)), 1, 3)+(abs(i) > 2 ? 1 : 0); }
+// ---- looks into the pictures. Whatever is mirrored stays as sharp as it is above: nothing is ever drawn out into threads
 vec3 raw(vec2 uv){ return textureLod(tHeaven, pad(uv), 0.).rgb; }
-// Catmull-Rom in five taps: where nothing smears, stars are points
+// Catmull-Rom in five taps: stars stay points
 vec3 crisp(vec2 uv){ vec2 n = vec2(textureSize(tHeaven, 0)), p = pad(uv)*n, b = floor(p-.5)+.5, f = p-b, w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w = w1+w2, m = (b+w2/w)/n, a = (b-1.)/n, c = (b+2.)/n; vec4 k = vec4(w.x*w0.y, w0.x*w.y, w3.x*w.y, w.x*w3.y); float k0 = w.x*w.y;
   return max((textureLod(tHeaven, m, 0.).rgb*k0+textureLod(tHeaven, vec2(m.x, a.y), 0.).rgb*k.x+textureLod(tHeaven, vec2(a.x, m.y), 0.).rgb*k.y+textureLod(tHeaven, vec2(c.x, m.y), 0.).rgb*k.z+textureLod(tHeaven, vec2(m.x, c.y), 0.).rgb*k.w)/(k0+k.x+k.y+k.z+k.w), vec3(0)); }
-// broad light is averaged; a star keeps its strength and grows into a stroke, the brighter the longer
-vec3 heaven(vec2 uv, float s, vec2 up, float j, float stars){ float w = smoothstep(.45, 1.3, s), st = 0., su = 0.; vec3 c = w < 1. ? crisp(uv) : vec3(0), a = vec3(0); if (w <= 0.) return c; float l = fine(s); vec2 q = pad(uv), e = up*uRes.zw*uPad.xy*s;
-  for (int i=-TAPS;i<=TAPS;i++){ int n = abs(i); float y = (i < 0 ? -Y[n] : Y[n])+j*.45; vec4 v = row(tHeavenA, tHeavenB, q+e*y, stepFor(l, i)); a += v.rgb*WY[n]; su += v.a*WS[n]; st = max(st, v.a*(1./(1.+.76*y*y)-.06)); } float k = min(st, su)*stars; k *= k/(k+.06); return mix(c, a+mix(vec3(1), a/(lum(a)+1e-4), .6)*k, w); } // faint stars sink into the black, or a thousand of them would hang there like a curtain
-vec4 strip(vec2 q, float s, vec2 up, float j){ float w = smoothstep(.45, 1.3, s); vec4 c = w < 1. ? solidAt(q) : vec4(0), a = vec4(0); if (w <= 0.) return c; float l = fine(s); vec2 e = up*uRes.zw*uPad.xy*s;
-  for (int i=-3;i<=3;i++){ int n = abs(i); a += row(tSolidA, tSolidB, q+e*((i < 0 ? -Y[n] : Y[n])+j*.35), stepFor(l, i))*WY[n]; } return mix(c, a, w); }
+// ripples too fine to see take their share from the finest light: the farther out, the fewer stars are left and the fainter (lost: 0..1)
+vec3 heaven(vec2 uv, float lost){ vec3 c = crisp(uv); if (lost < .02) return c; float l = lum(c)+1e-5, k = max(l-lum(textureLod(tCalm, pad(uv), 0.).rgb), 0.); return c*(1.-k/l*(1.-(1.-.7*lost)*k/(k+.12*lost))); }
 vec2 scr(vec3 d){ vec4 c = uVPJ*vec4(d, 0.); return c.xy/max(c.w, 1e-4)*.5+.5; }
 
 // gold in a footprint: hairline seams that light where a foot has been, and close again from the outside in
@@ -190,7 +193,11 @@ float cover(vec2 uv, float z){ float h = worldFrom(uv, z).y-uWaterY; if (abs(h) 
 
 void main(){
   vec2 uv = gl_FragCoord.xy*uRes.zw; vec3 rd = viewRay(uv); float z = linZ(uv), fwd = max(dot(rd, uCamFwd), 1e-3), h = uCam.y-uWaterY, px = 2.*uProjInfo.y*uRes.w; if (h < 0.){ beneath(uv, rd, z, fwd, px); return; }
-  float cov = rd.y > -1e-6 ? 0. : z < 9e4 ? cover(uv, z) : 1.; if (cov <= 0.) discard; float gz = max(-rd.y, 2e-4), t = min(h/gz, 1e6), fz = t*fwd, T = t/gz; vec3 P = uCam+rd*t; vec2 vd = normalize(rd.xz+1e-5);
+  bool bank = false; vec2 rim = vec2(-1e3, 1.);
+#ifdef BANK
+  rim = bankLine(rd); bank = z < 9e4 && isBank(worldFrom(uv, z));
+#endif
+  float cov = rd.y > -1e-6 ? 0. : bank ? smoothstep(.6, -.6, rim.x) : z < 9e4 ? cover(uv, z) : 1.; if (cov <= 0.) discard; float gz = max(-rd.y, 2e-4), t = min(h/gz, 1e6), fz = t*fwd, T = t/gz; vec3 P = uCam+rd*t; vec2 vd = normalize(rd.xz+1e-5);
   float foot = t*px/gz, aa = min(foot, t*px*3.);   // metres per pixel along the view, and across a line on average
 
   // the whole sheet can open like an iris from the Pilgrim to the horizon (uOpen)
@@ -200,37 +207,40 @@ void main(){
   vec3 Pp = uPrevCam+rd*max(uPrevCam.y-uWaterY, 0.)/gz; float ran = length(Pp.xz-P.xz), blur = length(vec2(foot, min(3.5*ran, 4.))), lane = lanes(P.xz, foot); wLook = vec4(vd, foot, t*px); // ran: metres of water that pass under this pixel in a frame
   vec4 sw = swell(tSwell, P.xz, foot, blur, T, lane); sw.xyw *= 1.-.7*op; vec3 hr = hair(P.xz, foot, lane)*(1.-.7*op); Rip rp = ripples(P.xz, aa); vec4 rg = rings(P, foot, aa); vec2 g0 = sw.xy; if (abs(is) < iw*4.) g0 += (P.xz-uPlayer.xz)/max(ir, 1e-3)*(-1.5*is/(iw*1.6)*exp(-sq(is/(iw*1.6))))*iG*.28/(1.+t*.05);
   vec3 la = lens(rp, T), lb = lensRing(rg, T); vec2 gs = slope(rp)+rg.xy, gb = la.xy+lb.xy, g = g0+gb; vec3 N = normalize(vec3(-g.x, 1., -g.y)), R = reflect(rd, N); R = normalize(vec3(R.x, abs(R.y)+1e-5, R.z));
-  vec2 at = scr(vec3(R.x, -R.y, R.z)), up = normalize(vec2(uCamRight.y, uCamUp.y+1e-3));
-  // slopes finer than the pixel lean every way at once: from here they are an upright smear that grows with distance. It grows too where the surface curves (a pixel then covers J pixels of the picture) and where a lens saturated.
-  // A lane of ripple draws light out into strokes, the calm beside it leaves points and lines as they are
-  float J = abs(1.+2.*(sw.w+la.z)*T)+2.*lb.z*T-1., lost = min(length(gs-gb)*.2, .0035), s = min(sqrt(4.*(sw.z+hr.z+lost*lost)*sq(uGlass.w)/(px*px) + sq(.3*max(J, 0.))), .028*uRes.y)*(1.-.7*op)*mix(.35, 1.5, lane), j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+dot(uJitter*uRes.xy, vec2(3.7, 2.3)))-.5;
-  vec3 sky = heaven(at, s, up, j, 1.15*smoothstep(.002, .03, gz)); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); w.y *= uDepths.y; sky += op*(max(raw(w)-row(tHeavenA, tHeavenB, pad(w), 4).rgb*1.3, vec3(0))*.6+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
-  // strings and sparks store no distance, yet they are light: one look at the coarsest step says whether anything is there
-  vec4 mv = vec4(0), m = mv; vec2 q = padM(uv); if (textureLod(tNear, q, 0.).x+dot(row(tSolidA, tSolidB, q, 4), vec4(1)) > 1e-5){ q = locate(P, rd, rp, rg, g0, t, T, uv, mv); m = strip(q, s*reach*.62, up, j); }
+  vec2 at = scr(vec3(R.x, -R.y, R.z)), up = normalize(vec2(uCamRight.y, uCamUp.y+1e-3)), push = vec2(0), drift = push;
+  // slopes finer than the pixel lean every way at once. They would draw every light out into a thread; here they only cost it strength, more in a lane of ripple than in the calm beside it
+  float s = 2.*sqrt(sw.z+hr.z)*uGlass.w/px*(1.-.7*op)*mix(.35, 1.5, lane), lost = s/(s+4.); vec4 so = vec4(0); vec2 wLeap = vec2(0); vec3 wLit = vec3(0); if (uSoftN > 0){ so = softRings(P.xz, false, vd, t*px, foot); so.xyz *= 1.-op; wLeap = wStep; if (so.z > .01 || wNear > .1) wLit = (memory(normalize(vec3(vd.x+wOut.x*.8, .22, vd.y+wOut.y*.8)), 1.6)*2.+memory(normalize(vec3(vd.x, .5, vd.y)), 3.)*.8)*(.12+.88*smoothstep(-.25, .45, gnoise(wOut*.9+vec2(uTime*.11, wSeed)))); vec2 off = (so.x*vec2(up.y, -up.x)+so.y*up)*uRes.zw; at += off; push = off; if (uSettled > .5){ vec2 b = softRings(Pp.xz, true, vd, t*px, foot).xy*(1.-op); drift = off-(b.x*vec2(up.y, -up.x)+b.y*up)*uRes.zw; } }
+  vec3 sky = heaven(at, lost); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); w.y *= uDepths.y; sky += op*(max(raw(w)-textureLod(tCalm, pad(w), 0.).rgb*1.1, vec3(0))*.6+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
+  vec4 mv = vec4(0), m = mv; vec2 q = padM(uv), nr = textureLod(tNear, q, 0.).xy; if (nr.x+nr.y > 1e-5){ q = locate(P, rd, rp, rg, g0, t, T, uv, mv); m = solidAt(inside(q+push*reach*uPad.xy)); }
   // the far side of a wave leans down to the light over the horizon, its near side to the dark overhead: a breath of more and less, never a stripe
   float lean = -dot(g0+hr.xy, vd)*(1.-gz), amp = mix(.08, .18, smoothstep(.04, .3, gz)), le = lean*34.; le /= 1.+abs(le)/amp; vec3 refl = (m.rgb+sky*(1.-m.a))*(1.+le*uGlass.y);
 
   // where this same point of light stood a frame ago: its ray is followed back through the water as it was. What stands close to the water hardly feels a wave, so its picture hardly swings
   vec2 gp = g+swell(tSwellP, Pp.xz, foot, blur, T, lane).xy*(1.-.7*op)-sw.xy; if (ran > 3e-4 && dot(gb, gb) > 1e-10) gp += bend(ripples(Pp.xz, aa), T)-la.xy;
-  vec2 inf = uvPrev(reflect(R, normalize(vec3(-gp.x, 1., -gp.y)))), here = uv-uJitter, vel = m.a > .5 && mv.w > 0. ? mv.xy+(uvPrev(rd)-inf)*reach : here-inf;
+  vec2 inf = uvPrev(reflect(R, normalize(vec3(-gp.x, 1., -gp.y))))+drift, here = uv-uJitter, vel = m.a > .5 && mv.w > 0. ? mv.xy+(uvPrev(rd)-inf)*reach : here-inf;
 
   // light. A crest catches one bright edge, the trough behind it looks at nothing and goes black
   float nv = max(dot(N, -rd), .001), fr = .02+.98*pow5(1.-nv), F = mix(mix(fr, 1., uGain), 1.7, op), look = 1.-fr, away = -dot(gs, vd), dark = saturate(saturate(-rp.cv.x*.8)*.6+saturate(-rp.cv.y*6.)*.5+wTrough*.55);
   vec3 glow = memory(normalize(vec3(R.x, .20, R.z)), 2.4); vec3 c = refl*F*(1.-dark*(1.-op)) + uDeep; float dep = max(z-fz, 0.)/fz*t*gz; vec4 sc = textureLod(tScene, clamp(uv-N.xz*.04/(1.+fz*.05), .001, .999), 0.);
   if (z < 9e4 && sc.a > .5){ vec3 b = sc.rgb*exp(-dep*uAbsorb.rgb*uAbsorb.w*.05); c = c*(1.-.55*saturate(lum(b)*2.)*look)+b*uGlass.z*look; }
-  float line = crests(rp, aa), lift = saturate(away*9.)*saturate(dot(gs, gs)*4e3); c += glow*(line*(2.6+2.*saturate(away*40.))+lift*.55+wEdge*3.4+saturate(lean*60.)*.10*smoothstep(.02, .14, gz))*uGlass.y;
+  float line = crests(rp, aa), lift = saturate(away*9.)*saturate(dot(gs, gs)*4e3); c *= 1.-.30*min(so.w, 1.); c += wLit*so.z*1.5*uGlass.y; c += glow*(line*(2.6+2.*saturate(away*40.))+lift*.55+wEdge*3.4+saturate(lean*60.)*.10*smoothstep(.02, .14, gz))*uGlass.y;
   vec3 Le = uPlayer+vec3(0,1.25,0)-P; float d2 = dot(Le, Le), act = saturate(dot(gs, gs)*400.); vec3 ember = uEmber.rgb*uEmber.w/(1.+d2*.35); if (act > .01) c += ember*min(D_GGX(saturate(dot(normalize(vec3(-gs.x, 1., -gs.y)), normalize(Le*inversesqrt(d2)-rd))), sqrt(.0004+.02*saturate(aa*4.))), 60.)*(fr+.06)*.08*act;
-  c += ember*(line*.32+wEdge*.4)*uGlass.y; // the light he carries touches only crests: spread over whole slopes it was a brown plate under his feet
-  c += uEmber.rgb*rg.z*(.3+.7*uGlass.x)*.6; float E = rp.gold; if (E > .012){ vec3 ink = mix(vec3(1.,.36,.05), vec3(1.,.72,.34), E)*seams(P.xz, E, aa)*(1.+4.*E*E)*uGlass.x*smoothstep(0., .2, E)*exp(-sq(aa*26.)); c += ink; if (lum(ink) > .3*lum(c)){ vec4 ps = uPrevVP*vec4(P, 1.); vel = here-(ps.xy/ps.w*.5+.5); } } // hairlines lie on the water and move with it, not with the sky; from afar they are nothing, never a brown stain
+  c += ember*(line*.32+wEdge*.4)*uGlass.y; if (wNear > .1 && lum(wLit)*wNear*1.5 > .3*lum(refl)){ vec4 ps = uPrevVP*vec4(P.x-wLeap.x, P.y, P.z-wLeap.y, 1.); vel = here-(ps.xy/ps.w*.5+.5); } // a crest runs outwards: it is followed, not smeared
+  // the light he carries touches only crests: spread over whole slopes it was a brown plate under his feet
+  c += uEmber.rgb*rg.z*(.3+.7*uGlass.x)*.6; float E = rp.gold; if (E > .012){ vec3 ink = mix(vec3(1.,.36,.05), vec3(1.,.72,.34), E)*seams(P.xz, E, aa)*(1.+4.*E*E)*uGlass.x*smoothstep(0., .2, E)*exp(-sq(aa*70.)); c += ink; if (lum(ink) > .3*lum(c)){ vec4 ps = uPrevVP*vec4(P, 1.); vel = here-(ps.xy/ps.w*.5+.5); } } // hairlines lie on the water and move with it, not with the sky; from afar they are nothing, never a brown stain
   if (wChurn > .01){ vec2 u = P.xz+.10*vec2(gnoise(P.xz*4.1), gnoise(P.zx*4.7+9.)); float pa = .5+.62*gnoise(u*2.3)+.34*gnoise(u*6.7+4.), left = smoothstep(0., .4, pa-(1.-wChurn)*1.02), la = .30+.70*smoothstep(.42, .05, textureLod(tNoise2, u*2.9, log2(max(aa*740., 1.))).a);
     c = mix(c, vec3(.92,.97,1.05)*(lum(glow)*2.4+lum(ember)*.10+.012), left*la*.6); } // where he runs the water turns pale for a moment; what is left of it tears into patches, then into specks, and is gone within half a second
-  if (z < 9e4 && sc.a < .5){ float w = max(.02, foot*.55); c += (glow*1.2+ember*.2)*exp(-dep/w)*min(1., .05/w+.25)*(1.-op)*(uTerrain.z > .5 ? .12 : 1.); } // it climbs a little on whatever stands in it
+  // where a thing and its picture touch: a line two pixels thin, bright on black glass, dark along a bank. Its height is read from the mirror, so soles that only rest on the water have it too
+  if (mv.w > 0.){ float w = 1.3*t*px, k = exp(-sq((mv.z-t)*gz/w))*m.a*(1.-op); c = uTerrain.z > .5 ? c*(1.-.6*k) : c+(glow*3.+ember*.12)*k; }
+  if (bank) c *= 1.-.7*exp(-sq(rim.x/1.3))*(1.-op); else if (z < 9e4 && sc.a < .5){ float w = max(.02, foot*.55); c += (glow*1.2+ember*.2)*exp(-dep/w)*min(1., .05/w+.25)*(1.-op)*(uTerrain.z > .5 ? .12 : 1.); } // it climbs a little on whatever stands in it
 
-  c += waterExtra(P, N, -rd, t, F); c = mix(c, veilColor(rd), fogAmount(uCam, P)*(1.-.7*op)); float react = saturate(dot(gb, gb)*4e3)*.1+saturate(E*2.)*.2+wChurn*.3+saturate(wEdge)*.35+saturate(rg.z+rg.w*2.)*(uTrailN > 0 ? .06 : .3);
+  c += waterExtra(P, N, -rd, t, F); c = mix(c, veilColor(rd), fogAmount(uCam, P)*(1.-.7*op)); float react = saturate(dot(gb, gb)*4e3)*.1+saturate(E*2.)*.2+wChurn*.3+saturate(wEdge)*.35+saturate(rg.z+rg.w*2.)*(uTrailN > 0 ? .06 : .3); if (mv.w > 0.) react = max(react, .9*smoothstep(1.5, 6., length((mv.xy-here+uvPrev(rd))*uRes.xy))); // whatever runs over there leaves the still sky behind it bare: nothing of it may stay
+  
   if (abs(is) < iw*12.){ c += vec3(1.,.56,.21)*iG*(thin(is, .012+.006*iR, aa)*6. + thin(is-iw*.8, .004+.002*iR, aa)*1.5 + exp(-abs(is)/iw*2.)*.22); react = max(react, .4*exp(-sq(is/iw))); }
   // where the land goes under by millimetres the ground still shows: a street drowns slowly, no mirror begins with a cut
-  float hold = cov*(uTerrain.z > .5 ? mix(smoothstep(0., .014, dep), 1., op) : 1.);
+  float hold = cov*(uTerrain.z > .5 && !bank ? mix(smoothstep(0., .014, dep), 1., op) : 1.);
   if (hold < .999){ c = mix(textureLod(tScene, uv, 0.).rgb, c, hold); if (hold < .5){ vec4 ps = uPrevVP*vec4(worldFrom(uv, z), 1.); put(c, react, here-(ps.xy/ps.w*.5+.5), z, 0.); return; } } // more land than water: it moves as land does
+  if (bank && rim.x > -2.5){ vec4 ps = uPrevVP*vec4(P, 1.); vel = here-(ps.xy/ps.w*.5+.5); } // the line itself lies still on the shore
   put(c, react, vel, min(fz, 8e4)-min(.02, fz*1e-4)); }  // a hair nearer than the plane: the temporal filter then trusts our motion, not its own guess
 `;
 
@@ -255,7 +265,7 @@ void main(){ float h = uCam.y-uWaterY; if (h < 0.) discard; float z = linZW(vUV)
 
 // ---------------------------------------------------------------------------------------------------------------- living water
 const POOL = /* glsl */`
-uniform vec4 uPool, uPool2; // wave steepness, wave size (m), rain, foam · flow xz (m/s), caustics, height of the wet band (m)
+uniform vec4 uPool, uPool2; uniform float uSheen; // wave steepness, wave size (m), rain, foam · flow xz (m/s), caustics, height of the wet band (m) · how much of the sky it gives back where you look straight down
 // small wind waves carried by the flow; a nearly calm pool is held short of tearing its picture (T: see bend). xy = slope, z = slope variance the pixel cannot hold
 vec3 chop(vec2 p, float foot, float T){ vec3 r = vec3(0); float L = uPool.y*2.6, a = .058*uPool.x, keep = mix(.03, 9., smoothstep(.06, .35, uPool.x))/T; for (int i=0;i<7;i++){ float an = float(i)*2.4, w = exp(-sq(foot/L*1.5)), a0 = a; a = min(a, keep*L); vec3 n = gnoised((p-uPool2.xy*uTime+vec2(cos(an), sin(an))*uTime*.42*sqrt(L))/L+float(i)*11.7); r.xy += n.yz*a*w; r.z += a*a*(1.-w*w); L *= .53; a = a0*1.06; } return r; }
 // every drop opens one ring. xy = slope, z = the bead that jumps up
@@ -279,19 +289,22 @@ void main(){
   if (rd.y > -1e-6) discard; float t = min(h/-rd.y, 1e6), fz = t*fwd; if (z < 9e4 && fz > z) discard; vec3 P = uCam+rd*t; float foot = t*px/max(-rd.y, 2e-4), aa = min(foot, t*px*3.), T = t/max(-rd.y, 1e-4), dv0 = z < 9e4 ? (z-fz)/fwd*-rd.y : 60.;
   // the surface. Waves die where there is no water to carry them
   float carry = smoothstep(.0, .30, dv0); vec3 ch = chop(P.xz, foot, T)*carry, ra = rainRings(P.xz, uPool.z, foot); Rip rp = ripples(P.xz, aa); vec4 rg = rings(P, foot, aa); float var = ch.z+uPool.z*.0012*smoothstep(.01, .1, foot)+.00003*uPool.x;
-  vec2 g = ch.xy+ra.xy+slope(rp)*.8+rg.xy; vec3 N = normalize(vec3(-g.x, 1., -g.y)); if (dot(N, -rd) < .04) N = normalize(N+rd*(dot(N, rd)+.04)); float nv = max(dot(N, -rd), .04), F = .02+.98*pow5(1.-nv)/(1.+sqrt(var)*9.);
+  vec2 g = ch.xy+ra.xy+slope(rp)*.8+rg.xy; vec3 N = normalize(vec3(-g.x, 1., -g.y)); if (dot(N, -rd) < .04) N = normalize(N+rd*(dot(N, rd)+.04)); float nv = max(dot(N, -rd), .04), F = uSheen+(1.-uSheen)*pow5(1.-nv)/(1.+sqrt(var)*9.);
   // through it: the bed, bent, drowned in its own colour
   vec3 rt = refract(rd, N, .75), r0 = refract(rd, vec3(0,1,0), .75); vec4 ca = uVPJ*vec4(P+rt*(dv0/max(-rt.y, .3)), 1.), cb = uVPJ*vec4(P+r0*(dv0/max(-r0.y, .3)), 1.); vec2 uq = clamp(uv+(ca.xy/max(ca.w, 1e-3)-cb.xy/max(cb.w, 1e-3))*.5, .001, .999); float zq = linZ(uq); if (zq < fz+.01){ uq = uv; zq = z; }
   bool open = zq > 9e4; vec3 Pq = worldFrom(uq, min(zq, 4e3)), fall = waterLight(P); float dv = open ? 40. : max(uWaterY-Pq.y, 0.), Lw = dv/max(-rt.y, .6); vec3 bed = open ? vec3(0) : textureLod(tScene, uq, 0.).rgb;
   vec3 c = bed*exp(-uAbsorb.rgb*(Lw+dv*.7)) + mix(uShallow, uDeep, 1.-exp(-dv*.6))*fall*(1.-exp(-(Lw+dv*.5)*uAbsorb.w));
   // on it: solids from the mirror world, then its sky
-  vec3 R = reflect(rd, N); R = normalize(vec3(R.x, abs(R.y)+1e-4, R.z)); vec3 dx = dFdx(R), dy = dFdy(R); float k = clamp(sqrt(max(max(dot(dx,dx), dot(dy,dy))/(px*px), 1.)+var*2./(px*px)), 1., 90.); vec4 mv; vec2 q = locate(P, rd, rp, rg, (ch.xy+ra.xy)*.6, t, T, uv, mv); vec4 m = solidAt(q); float sp = min(sqrt(var)*.5, .03); if (sp > .002){ vec2 d = vec2(0., sp); m = (m*2.+softAt(q+d)+softAt(q-d)+softAt(q+d*2.)*.6+softAt(q-d*2.)*.6)/5.2; }
-  rRes = vec4(uRes.xy, uRes.zw*min(k, 14.)); vec3 sky = skyColor(R, uMirrorLife, lum(uSunColorM) > .6 ? .4 : 1.); if (k > 14.) sky = mix(sky, memory(R, 1.+sqrt(var)*6.), smoothstep(14., 40., k)); // by day the sun is added below, filtered
+  vec3 R = reflect(rd, N); R = normalize(vec3(R.x, abs(R.y)+1e-4, R.z)); vec3 dx = dFdx(R), dy = dFdy(R); float k = clamp(sqrt(max(max(dot(dx,dx), dot(dy,dy))/(px*px), 1.)+var*2./(px*px)), 1., 90.); vec4 mv; vec2 q = locate(P, rd, rp, rg, (ch.xy+ra.xy)*.6, t, T, uv, mv);
+  // a pixel of moving water sees a strip of the mirror, not a point: as long as its neighbour's is away, or longer where waves are too small to see. No ray that leaves the water ever gets behind the far bank
+  float rim = mirrorUV(P+vec3(rd.x, 0., rd.z)*min(t*reach/max(1.-reach, 1e-4), 5e3)).y-1.5/float(textureSize(tMirror, 0).y); vec2 qx = dFdx(q), qy = dFdy(q), d = dot(qx, qx) > dot(qy, qy) ? qx : qy; d *= .5*min(1., .03/max(length(d), 1e-6)); d.y = (d.y < 0. ? -1. : 1.)*(abs(d.y)+min(sqrt(var)*.5, .03)*reach);
+  q.y = min(q.y, rim); vec4 m = solidAt(q); if (dot(d, d) > 1e-6) m = (m*2.+softAt(vec2(q.x+d.x, min(q.y+d.y, rim)))+softAt(vec2(q.x-d.x, min(q.y-d.y, rim)))+softAt(vec2(q.x+d.x*2., min(q.y+d.y*2., rim)))*.6+softAt(vec2(q.x-d.x*2., min(q.y-d.y*2., rim)))*.6)/5.2;
+  rRes = vec4(uRes.xy, uRes.zw*min(k*1.8, 14.)); vec3 sky = skyColor(R, uMirrorLife, SEEN); sky *= min(1., 2.5/max(max3(sky), 1e-3)); if (k > 14.) sky = mix(sky, memory(R, 1.+sqrt(var)*6.), smoothstep(14., 40., k)); // by day the sun is added below, filtered
   vec3 rf = m.rgb+sky*(1.-m.a); bool shown = lum(rf)*F > lum(c)*(1.-F); c = mix(c, rf, F);
   vec3 H = normalize(uSunDir-rd); float sun = terrainSun(P)*sunShadowFast(P); c += uSunColor*sun*min(D_GGX(saturate(dot(N,H)), sqrt(.0001+var)), 400.)*.5*(.02+.98*pow5(1.-saturate(dot(H,-rd))))*.25/max(nv, .15);
   // foam: lace that breathes along the shore, and what was churned
   float lod = log2(max(aa*240., 1.)), la = smoothstep(.42, .06, textureLod(tNoise2, P.xz*.19-uPool2.xy*uTime*.19+N.xz*.05, lod).a)*.8+smoothstep(.36, .04, textureLod(tNoise2, P.zx*.47+.3, lod).a)*.5, sw = .5+.5*sin(dv0*24.-uTime*.8+gnoise(P.xz*.5)*5.);
-  float foam = saturate(la*(exp(-dv0/.045)*.9+sw*sw*sw*exp(-dv0/.16)*.9+saturate(length(slope(rp))*3.-.5)+wChurn*1.2))*uPool.w; c = mix(c*(1.-.45*saturate(wTrough)), fall*.75, foam*.9);
+  float foam = saturate(la*(exp(-dv0/.045)*.9+sw*sw*sw*exp(-dv0/.16)*.9+saturate(length(slope(rp))*3.-.5)+wChurn*1.2))*uPool.w*smoothstep(6., 1.5, foot); c = mix(c*(1.-.45*saturate(wTrough)), fall*.75, foam*.9);
   // the Pilgrim's gold floats here too
   vec3 Le = uPlayer+vec3(0,1.25,0)-P; vec3 ember = uEmber.rgb*uEmber.w/(1.+dot(Le,Le)*.35); c += crests(rp, aa)*(memory(vec3(0,1,0), 5.)*1.5+ember*.5) + uEmber.rgb*rg.z*.5 + (memory(vec3(0,1,0), 5.)*1.6+ember*.4)*wEdge + ra.z*(memory(vec3(0,1,0), 4.)*2.); float E = rp.gold; c += mix(vec3(1.,.36,.05), vec3(1.,.72,.34), E)*E*E*((rp.line < 8. ? thin(rp.line, .006, aa)*2.4+exp(-abs(rp.line)*7.)*.12 : .10+.5*la*E))*step(.012, E);
   c += waterExtra(P, N, -rd, t, F); c = applyFog(c, uCam, P); c = mix(textureLod(tScene, uv, 0.).rgb, c, smoothstep(0., .035, dv0)); // no edge: it thins out into wet ground
@@ -307,9 +320,12 @@ void main(){ float z = linZ(vUV); if (z > 900.) discard; vec3 P = worldFrom(vUV,
     vec2 q = P.xz+N.xz*(h+.2); float near = uTerrain.z > .5 ? smoothstep(.02, .4, uWaterY-terrainH(q)) : 1.; add += a*uSunColor*uSunDir.y*web(q*1.1+N.zx*h*.4, lod+.5+h*.3)*exp(-h*.55)*saturate(1.-N.y)*near*uPool2.z*.30; }
   o = vec4(max(add, vec3(0)), mul); }`;
 
-/** black glass has a shore too: a dark wet band, five pixels wide and never higher than a hand, with the faintest sheen: more would draw an outline. rgb is added, a multiplies what is there */
-export const WET_FS = /* glsl */`uniform sampler2D gB; uniform samplerCube tEnvM; uniform float uMem;
+/** black glass has a shore too: a dark wet margin about 17 pixels wide (of a screen 1600 wide) and never higher than a hand, darkest at the line itself. Whatever else stands in the water is wet for five pixels. rgb is added, a multiplies what is there */
+export const WET_FS = bank => /* glsl */`uniform sampler2D gB, tMirror; uniform samplerCube tEnvM; uniform float uMem, uSettled; uniform vec4 uPad;${bank}
 float up(vec2 d, float y){ vec2 u = vUV+d*uRes.zw; float z = linZ(u); return z > 9e4 ? 1e3 : abs(worldFrom(u, z).y-y); }
-void main(){ float z = linZ(vUV); if (z > 500. || uCam.y < uWaterY) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.08 || h > .4) discard;
-  float g = length(vec2(min(up(vec2(1,0), P.y), up(vec2(-1,0), P.y)), min(up(vec2(0,1), P.y), up(vec2(0,-1), P.y)))), H = clamp(5.*g, .0015, .24), w = smoothstep(H, H*.25, h); vec3 V = normalize(uCam-P), N = normalize(mix(octD(texelFetch(gB, ivec2(gl_FragCoord.xy), 0).xy), vec3(0,1,0), .6)), R = reflect(-V, N);
-  o = vec4(textureLod(tEnvM, vec3(R.x, abs(R.y), R.z), 2.).rgb*uMem*w*w*.05*pow5(1.-saturate(dot(N, V))), 1.-.78*w); }`;
+// wet earth mirrors too, only weaker and less sharp
+vec3 shine(vec3 R){ vec2 q = (vUV-uJitter*uSettled)*uPad.xy+uPad.zw; vec4 s = vec4(0); for (int i=0;i<3;i++){ vec4 m = clamp(textureLod(tMirror, clamp(q+vec2(0., float(i-1)*4.*uRes.w), .001, .999), 0.), 0., 1.); s += vec4(m.rgb/max(1.-max3(m.rgb), .1), m.a); } s /= 3.; return s.rgb+textureLod(tEnvM, R, 2.).rgb*uMem*(1.-s.a); }
+void main(){ vec3 rd = viewRay(vUV); vec2 line = bankLine(rd); float z = linZ(vUV), k = uRes.x/1600., w, dark; if (z > 500. || uCam.y < uWaterY) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.6 || h > .6) discard;
+  if (isBank(P)){ if (rd.y > -1e-5) discard; float x = max(line.x, 0.); w = smoothstep(1., .6, x/min(18.*k, .14/line.y)); dark = .68*w+.22*exp(-sq(x/(1.4*k))); }
+  else { if (h < -.08 || h > .4) discard; float g = length(vec2(min(up(vec2(1,0), P.y), up(vec2(-1,0), P.y)), min(up(vec2(0,1), P.y), up(vec2(0,-1), P.y)))), H = clamp(5.*g, .0015, .24); w = smoothstep(H, H*.25, h); dark = .6*w; }
+  if (w < .004) discard; vec3 V = -rd, N = normalize(mix(octD(texelFetch(gB, ivec2(gl_FragCoord.xy), 0).xy), vec3(0,1,0), .75)), R = reflect(-V, N); o = vec4(shine(normalize(vec3(R.x, abs(R.y)+.02, R.z)))*w*w*(1.-.8*dark*dark)*.22*(.02+.98*pow5(1.-saturate(dot(N, V)))), 1.-dark); }`;
