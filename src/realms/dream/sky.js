@@ -12,17 +12,24 @@ export const AIR = {
   night:  { ray: [.0040, .0080, .0240, 8], mie: [.0040, .0048, .0070, 2.4], abs: [.0004, .0003, .0002], ozo: [.0006, .0012, .0001], gnd: [.10, .13, .20, .9], sun: [24, .60, .50, 1.05] },
 };
 export const airBlend = (a, b) => l => Object.fromEntries(Object.keys(b).map(k => [k, mix(a[k], b[k], l)]));
-/** Curtains of light. Each is a thin wall that winds around the watcher at its own distance, so a ray meets it once and nothing needs marching: a sharp hem, rays that climb and fade, brighter where a fold is seen along its length */
-const AURORA = /* glsl */`vec3 aurora(vec3 rd, vec3 lo, vec3 hi){ if (rd.y < .02) return vec3(0); float q = length(rd.xz)+1e-4, e = rd.y/q; vec2 d = rd.xz/q, s = vec2(-d.y, d.x); vec3 c = vec3(0);
-  for (int i=0;i<4;i++){ float k = float(i); vec2 u = d*(.115+.030*k)+vec2(.31*k+uTime*.0012, .47*k-uTime*.0007); float f = textureLod(tNoise2, u, 0.).x, g = textureLod(tNoise2, u+s*.0040, 0.).x, r = 1.05*exp(k*.63)*(1.+1.35*(f-.5)), y = r*e-1.; if (y < -.05 || y > 5.) continue;
-    vec4 n = textureLod(tNoise2, d*(.62+.21*k)+vec2(.13*k-uTime*.0021, uTime*.0013), 0.); float fold = min(abs(g-f)*26., 1.), ray = .22+1.4*smoothstep(.36, .70, n.x*.55+n.z*.45), tall = mix(.7, 2.4, smoothstep(.35, .65, n.x)), part = smoothstep(.30, .66, textureLod(tNoise2, u.yx*.7+.2*k, 0.).x);
-    float hem = smoothstep(-.012, .035+.10*n.z, y); c += (lo*hem*(1.5*exp(-y*8.)+exp(-y*3.0/tall)) + hi*smoothstep(.04, .75, y)*exp(-y*.95/tall)*1.35)*ray*(.30+1.4*fold*fold)*part*(1.-.15*k); }
-  return c*.15*smoothstep(.02, .14, rd.y); }`;
+/** One great ribbon of light. Where it stands is a smooth curve on the map (the eye at 0, lengths in heights of its hem above us), so every direction meets it at the roots of a quadratic: nothing is marched,
+ * textures are read only where there is light. Out of the far left it climbs over the moon, dips, hooks back and leaves overhead, and turns once around the watcher. Brightest where it is seen along its length */
+const AURORA = /* glsl */`const vec2 RIBBON[20] = vec2[20](vec2(-43.75,-35.31), vec2(-16.67,-20.93), vec2(-5.85,-12.02), vec2(-1.16,-4.38), vec2(-0.05,-3.02), vec2(0.66,-3.38), vec2(1.96,-5.28), vec2(3.82,-6.35), vec2(2.55,-3.69), vec2(1.44,-3.02), vec2(0.62,-2.60), vec2(-0.04,-2.12), vec2(-0.66,-1.62), vec2(-0.90,-1.20), vec2(-1.75,-0.55), vec2(-1.50,0.50), vec2(-0.30,1.40), vec2(1.80,1.90), vec2(6.00,3.50), vec2(19.00,8.00));
+float crs(vec2 a, vec2 b){ return a.x*b.y-a.y*b.x; }
+vec3 aurora(vec3 rd, vec3 lo, vec3 hi){ if (rd.y < .015) return vec3(0); float q = length(rd.xz)+1e-4, e = rd.y/q; vec2 d = rd.xz/q; vec3 c = vec3(0); vec4 w = textureLod(tNoise2, d*.21+vec2(uTime*.0011, -uTime*.0007), 0.);
+  { float a = (w.x-.5)*.16; vec2 D = mat2(cos(a), sin(a), -sin(a), cos(a))*d, A = RIBBON[0], B = RIBBON[1];
+    for (int i=2;i<20;i++){ vec2 C = RIBBON[i], p = .5*(A+B), n = .5*(B+C); float f = crs(D, p), g = crs(D, B), h = crs(D, n), z = f-2.*g+h, dis = g*g-f*h; A = B; if (dis < 0.){ B = C; continue; } dis = sqrt(dis);
+      for (int j=0;j<2;j++){ float s = j == 0 ? 1. : -1., m = f-g, u = abs(z) > 1e-5 ? (m+s*dis)/z : (j == 0 ? f/(2.*m) : -1.); if (u < 0. || u >= 1.) continue; vec2 P = mix(mix(p, B, u), mix(B, n, u), u), T = normalize(mix(B-p, n-B, u)); float r = dot(P, D); if (r <= 0.) continue;
+        float U = float(i)+u, along = max(abs(crs(D, T)), .16); vec4 v = textureLod(tNoise2, vec2(U*.40, .13+U*.17)+vec2(-uTime*.0016, uTime*.0009), log2(1.+r*.09/along)), b = textureLod(tNoise2, vec2(.61+U*.052, U*.021-uTime*.0012), 0.); r *= 1.+.035*(v.x-.5); float y = r*e-1.; if (y < -.03 || y > 4.) continue;
+        float ray = (.16+1.75*smoothstep(.36, .70, v.x*.35+v.z*.65))*(.55+.75*smoothstep(.36, .62, b.x)), tall = mix(.35, 1.5, smoothstep(.36, .64, b.z*.5+v.x*.5)), hem = smoothstep(-.006, .008+.03*v.z, y);
+        c += (lo*hem*(1.35*exp(-y*24.)*(.45+.55*ray)/max(ray,.25)+.62*exp(-y*5.0/tall))+hi*smoothstep(.04, .50, y)*exp(-y*2.7/tall-r*.09)*.50)*ray*(.42/along)*smoothstep(0., .030, dis/length(B))*exp(-r*.035); }
+      B = C; } }
+  return c*smoothstep(.015, .09, rd.y); }`;
 /** o: { giant: { dir, R, axis, tint, sat } | null, moons: [{ dir, R, seed, tint }], sunR, galaxy: { axis, tint, gain } | null, stars, sheet, aurora: { low, high, gain }, luna: { R, seed, tint, gain } = the light is a full moon, near and enormous } */
 export function dreamSky(o) {
   const g = o.giant, m = o.moons || [], ga = o.galaxy, au = o.aurora, lu = o.luna; return `${SKY_LIB}${au ? AURORA : ''}
     vec3 skyColor(vec3 rd, float life, float detail){ vec3 c = skAir(rd), T = skAirT, s = uSunDir; float px = 2.*uProjInfo.y*uRes.w, up = smoothstep(-.012, .004, rd.y), K = uAir.y*.10+.30;
-      if (detail < .5) return c${ga ? `+galaxy(rd, ${v3(unit(ga.axis))}, ${v3(ga.tint)}, 0.)*${f(ga.gain)}*life*up` : ''}${au ? `+mix(${v3(au.low)}, ${v3(au.high)}, saturate(rd.y))*.045*${f(au.gain)}*life*up` : ''};
+      if (detail < .5) return c${ga ? `+galaxy(rd, ${v3(unit(ga.axis))}, ${v3(ga.tint)}, 0.)*${f(ga.gain)}*life*up` : ''}${au ? `+(${v3(au.low)}*.11*exp(-sq((rd.y-.24)/.20))*smoothstep(-.3, .9, -rd.z)+mix(${v3(au.low)}, ${v3(au.high)}, saturate(rd.y))*.012)*${f(au.gain)}*life*up` : ''};
       if (rd.y < -.03) return c; vec3 b = vec3(0); float hide = 0.; vec4 g;
       ${lu ? `{ vec3 e = normalize(cross(vec3(0.,1.,0.), s)), z = normalize(-s*.94+e*.22+vec3(0.,.26,0.)); g = skMoon(rd, s, ${f(lu.R)}, z, ${f(lu.seed)}, px); b = g.rgb*${v3(lu.tint)}*${f(lu.gain)}*mix(.55, 1., life); hide = g.a; float q = acos(clamp(dot(rd, s), -1., 1.))/${f(lu.R)}; b += ${v3(lu.tint)}*(.050*exp(-max(q-1., 0.)*1.7)+.022*exp(-sq((q-2.55)/.16)))*(1.-g.a)*life; }` : ''}
       ${m.map(q => `g = skMoon(rd, ${v3(unit(q.dir))}, ${f(q.R)}, s, ${f(q.seed || 3.1)}, px); b = b*(1.-g.a)+g.rgb*${v3(q.tint || [1, 1, 1])}*K; hide = max(hide, g.a);`).join('\n      ')}
