@@ -67,7 +67,9 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     if (!in_ && last > 0.){ float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
     in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y;
     // far behind the light three looks at the sun would tell nothing: one look upwards shows the billows, light backs and dark bellies
-    if (T <= .22) od += dt*.6; else { vec3 u = p+vec3(0., 30., 0.); float fu = clVol(u).x; if (V.y*1000.*uCloudS.y > 4.+2.*n2){ od = V.y*1000.; clAhead = f+22.; high = smoothstep(26., -20., clBody(u, fu, 1.)); } else { od = clSun(p, det); high = saturate((f-fu)*.018+.5); } }
+    if (T <= .22) od += dt*.6; else { vec3 u = p+vec3(0., 30., 0.); float fu = clVol(u).x, deep = smoothstep(3.6, 6.4, V.y*1000.*uCloudS.y);   // where both views meet they are blended: chosen by noise they would sparkle
+      if (deep < 1.){ od = clSun(p, det); high = saturate((f-fu)*.018+.5); }
+      if (deep > 0.){ od = mix(od, V.y*1000., deep); clAhead = mix(clAhead, f+22., deep); high = mix(high, smoothstep(26., -20., clBody(u, fu, 1.)), deep); } }
     float q = od*uCloudS.y;
     // the great form decides where the sun reaches: a rim on its side, a blush around the corner, none behind. Folds and creases see less of the sky
     float face = clamp((f-clAhead)*.024, -1., 1.), lit = mix(.14, 1., smoothstep(-.20, .45, face)), fold = mix(.50, 1.40, saturate(.5-f*.022))*mix(.74, 1.20, smoothstep(-.26, .24, bulge));
