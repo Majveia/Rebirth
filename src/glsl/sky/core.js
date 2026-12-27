@@ -70,7 +70,7 @@ vec3 stars(vec3 rd, float dens){ vec3 q = rd*mat3(.36,.48,-.8, -.8,.6,0., .48,.6
 // what the air leaves of starlight at height y, against straight up: the last ten degrees sink into red
 vec3 skAirmass(float y){ return exp(-vec3(.08,.14,.28)*(1./(max(y, 0.)+.03)-.971)); }
 // the night air is never quite black: a breath of its own light, thicker towards the horizon, in slow bands
-vec3 skAirglow(vec3 rd){ float y = abs(rd.y); vec2 p = rd.xz/(y+.22); float n = textureLod(tNoise3, vec3(p*vec2(.050, .13)+uTime*.0003, .63), 0.).w; return vec3(.00150,.00215,.00260)*(.60+.125/(y+.11))*(.72+.56*n); }
+vec3 skAirglow(vec3 rd){ float y = abs(rd.y); vec2 p = rd.xz/(y+.22); float n = .5+.28*sin(p.y*3.1+1.6*sin(p.x*.9+uTime*.002))+.22*sin(p.y*5.3-p.x*1.3+uTime*.003); return vec3(.00150,.00215,.00260)*(.60+.125/(y+.11))*(.72+.56*n); }
 float sunDisc(vec3 rd, vec3 d, float cosR){ return smoothstep(cosR, cosR+(1.-cosR)*.18, dot(rd,d)); }
 
 // Light that arrives as countless stars too faint to name: points whose mean is 1, at any resolution or zoom.
