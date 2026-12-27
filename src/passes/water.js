@@ -76,7 +76,7 @@ export class WaterPass {
   }
   render(t) {
     if (!this.enabled) return; if (F.world?.live && F.world.live !== this.live) { this.live = F.world.live; this.shores(F.world); } const e = this.engine, r = e.renderer, u = this.u, m = e.passes.mirror, c = this.copy.uniforms, glass = this.mode === 'glass', l = this.light.uniforms; this.ripples.sea = glass; this.ripples.update(); u.tEnvM.value = m.sky; u.tMirror.value = m.picture; u.tMirrorV.value = m.target.textures[1]; u.uSettled.value = m.past ? 1 : 0;
-    [l.gA.value, l.gB.value] = t.gbuf.textures; l.tSH.value = m.sh; l.tAO.value = e.passes.ao.texture; l.tShed.value = this.shed.texture; const k = this.params; this.level.value = k.street ? .6 : 0; l.uShed.value.set(this.shining && e.passes.taa.u.uReset.value < .5 ? k.shed : 0, glass ? 1 : k.sheen, glass ? 1 : 0, this.shed.height); this.light.render(r, t.hdr); if (!glass) this.shore.render(r, t.hdr); this.wet?.render(r, t.hdr);
+    [l.gA.value, l.gB.value] = t.gbuf.textures; l.tSH.value = m.sh; l.tAO.value = e.passes.ao.texture; l.tShed.value = this.shed.texture; const k = this.params; this.level.value = k.street ? .6 : 0; l.uShed.value.set(this.shining && e.passes.taa.u.uReset.value < .5 ? k.shed : 0, glass ? 1 : 0, glass ? 1 : 0, this.shed.height); this.light.render(r, t.hdr); if (!glass) this.shore.render(r, t.hdr); this.wet?.render(r, t.hdr);
     this.nearness(m); if (glass) this.pictures(m);
     c.tS.value = t.hdr.texture; c.gD.value = t.gbuf.textures[3]; this.copy.render(r, this.grab); u.tScene.value = this.grab.textures[0];
     G.tDepth.value = this.grab.textures[1]; r.setRenderTarget(this.sheet); r.render(this.scene, e.camera); G.tDepth.value = t.lin.texture;

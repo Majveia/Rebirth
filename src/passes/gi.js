@@ -21,7 +21,7 @@ const vec4s = n => Array.from({ length: n }, () => new THREE.Vector4()), mod = (
 export const GI_UNIFORMS = { tGI: { value: null }, uGIvol: { value: new THREE.Vector4() }, uGIorg: { value: vec4s(3) }, uGIctr: { value: vec4s(3) } };
 /** Include after SH_EVAL.
  *  vec3 giIrr(P, N, V)      soft light arriving at a surface (irradiance / PI): sky + bounce, walls respected. In realms with ROOM_IRR use softLight() below
- *  Field f = giField(P, N, V); giOf(f, n)   the same for several directions at the price of one · giSpec(f, sky, R)   what a rough reflection sees · giMean(P)   for mist and particles */
+ *  Field f = giField(P, N, V); giOf(f, n)   the same for several directions at the price of one · giSpec(f, sky, R)   what a rough reflection sees · giMean(P)   for particles · giMist(P, dice)   for mist */
 export const GI_GLSL = /* glsl */`
 uniform sampler2D tGI; uniform vec4 uGIvol, uGIorg[3], uGIctr[3]; // probes per axis + levels (0 = off) · first cell + metres per cell · centre
 struct Field { vec3 m, x, y, z; float k; }; // mean radiance, mean radiance × direction, and how much of it the probes know (the rest is open sky)
@@ -49,6 +49,8 @@ vec3 giSpec(Field f, vec3 sky, vec3 R){ if (f.k < .01) return sky; vec3 H = giGl
   return mix(sky, sky*min(H/O, vec3(1))+max(H-O, vec3(0))*.8, f.k); }
 // one probe, no questions: mean radiance around P
 vec3 giMean(vec3 P){ vec3 n = uGIvol.xyz; int L = int(uGIvol.w+.5); for (int l = 0; l < 3; l++){ if (l >= L) break; vec3 c = floor(P/uGIorg[l].w)-uGIorg[l].xyz; if (any(lessThan(c, vec3(0)))||any(greaterThan(c, n-1.))) continue; vec4 m = texelFetch(tGI, giAt(l, mod(c+uGIorg[l].xyz, n)), 0); if (fract(m.a) > .3) return m.rgb; } return texelFetch(tSH, ivec2(0), 0).rgb*.282095*uAmbient; }
+// the same for mist: dice (0..1) spread the borders between probes over neighbouring pixels. Nothing where no probe is near
+vec3 giMist(vec3 P, vec3 dice){ vec3 n = uGIvol.xyz; int L = int(uGIvol.w+.5); for (int l = 0; l < 3; l++){ if (l >= L) break; vec3 c = floor(P/uGIorg[l].w+dice-.5)-uGIorg[l].xyz; if (any(lessThan(c, vec3(0)))||any(greaterThan(c, n-1.))) continue; vec4 m = texelFetch(tGI, giAt(l, mod(c+uGIorg[l].xyz, n)), 0); if (fract(m.a) > .3) return m.rgb; } return vec3(0); }
 `;
 /** Include after GI_GLSL and ROOM_GLSL(). softLight(f, P, n): everything soft that arrives at P, the realm's own rooms included */
 export const SOFT_GLSL = /* glsl */`
@@ -177,8 +179,8 @@ export class GIPass {
     for (let q = 0; q < list.length; q++) { const l = list[q]; if (!(l.intensity > .05) || l.radius < 7) continue; const s = l.intensity * l.radius / (60 + l.pos.distanceTo(cam)); let k = n < LAMPS ? n++ : LAMPS; if (k === LAMPS) { if (s <= S[LAMPS - 1]) continue; k--; } while (k > 0 && S[k - 1] < s) { S[k] = S[k - 1]; P[k].copy(P[k - 1]); C[k].copy(C[k - 1]); k--; } S[k] = s; P[k].set(l.pos.x, l.pos.y, l.pos.z, l.radius); C[k].set(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity, 0); }
     this.u.uLampN.value = n;
   }
-  /** what the water gives back: black glass shows the healed world as bright as it is, a pool a part of it, a wet street a little. More than physics would allow: that world is the brightest thing there is, and it has to be felt */
-  water() { const W = this.engine.passes.water, p = W.params, g = this.glassy, on = W.enabled && this.engine.passes.mirror.enabled; if (on) { const street = p.street || 0; g.set(2.2 * (street || (W.mode === 'glass' ? p.mirrorGain : p.sheen)), p.memory ?? 1, street ? .6 : 0, 0); } else g.set(0, 0, 0, 0); return g; }
+  /** what the water gives back: black glass shows the healed world as bright as it is, a wet street a part of it. More than physics would allow: that world is the brightest thing there is, and it has to be felt. A pool shows too little of it to be worth a second pass */
+  water() { const W = this.engine.passes.water, p = W.params, g = this.glassy; if (W.enabled && W.mode === 'glass' && this.engine.passes.mirror.enabled) g.set(2.2 * (p.street || p.mirrorGain), p.memory ?? 1, p.street ? .6 : 0, 0); else g.set(0, 0, 0, 0); return g; }
   /** run fn with the sun, the sky and the life of the world in the mirror */
   heal(fn) { const M = this.engine.passes.mirror, life = G.uLifeOverride.value, env = G.tEnv.value, sh = G.tSH.value; M._look(); G.uLifeOverride.value = Math.max(life, M.life); G.tEnv.value = M.sky; G.tSH.value = M.sh; this.glassy.w = 1; fn(); this.glassy.w = 0; M._look(); G.uLifeOverride.value = life; G.tEnv.value = env; G.tSH.value = sh; }
   /** once per frame, after the shadow map, before the G-buffer */
