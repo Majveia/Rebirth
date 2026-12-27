@@ -5,15 +5,18 @@ vec4 skMoon(vec3 rd, vec3 d, float R, vec3 s, float seed, float px){ float c = d
   float z = sqrt(max(1.-r*r, 0.)); vec3 n = normalize(v-d*z), q = n*2.1+seed; float m = fbm(q+.6*fbm(q*1.7, 3), 5), k = fbm(q*4.3+m, 4); vec3 cr = worley(n.xy*5.+n.z*3.+seed); float pit = smoothstep(.34, .26, cr.x)*step(.45, cr.z);
   float l = dot(n, s), g = l+(k*.16+pit*(cr.x*3.-.8)*.30)*(1.-l*l); return vec4(vec3(.98,.95,.90)*(mix(.30, .62, smoothstep(-.22, .28, m))+.14*k+.10*pit)*smoothstep(0., .10, g)*1.5*max(g, 0.)/(max(g, 0.)+z*.8+.12), 1.)*smoothstep(1.+w, 1.-w, r); }
 
-// ring opacity at r planet radii
-float skRing(float r, float w){ float x = (r-1.26)/1.02; if (x < 0. || x > 1.) return 0.; float f = saturate(.02/w); float a = smoothstep(0., .04, x)*smoothstep(1., .975, x)*mix(.16, .92, smoothstep(.10, .30, x))*(.62+.60*gnoise(vec2(r*19., 3.5))*f)*(.85+.5*gnoise(vec2(r*83., 9.5))*f*f);
-  return saturate(a*(1.-.95*smoothstep(.020+w, .011, abs(x-.665)))*(1.-.6*smoothstep(.007+w, .003, abs(x-.88)))); }
+// rings at r planet radii through a footprint of foot radii: x how opaque, y how pale (painted, see giant.js)
+vec2 skRing(float r, float foot){ float x = (r-1.24)/1.06; if (x <= 0. || x >= 1.) return vec2(0); float l = max(log2(foot*float(textureSize(tGiant, 0).x)/1.06), 0.); return vec2(textureLod(tGiant, vec2(x, .25), l).a, textureLod(tGiant, vec2(x, .75), l).a); }
 // a ringed giant. ax = its axis
-vec4 skGiant(vec3 rd, vec3 d, float R, vec3 ax, vec3 s, float px){ float D = 1./sin(R), b = dot(rd, d)*D, h2 = D*D-b*b, w = px*D; if (b < 0. || h2 > 5.4) return vec4(0); vec3 C = d*D; float h = sqrt(h2), t0 = 1e9; vec4 P = vec4(0), O = vec4(0);
-  if (h < 1.+w*2.){ t0 = b-sqrt(max(1.-h2, 0.)); vec3 n = normalize(rd*t0-C), e = normalize(cross(ax, vec3(.31,.12,.94))), f = cross(ax, e); float y = dot(n, ax), sp = uTime*.006; vec2 eq = vec2(dot(n, e), dot(n, f))*rot2(sp);
-    float t = fbm(vec3(eq*1.7, y*8.), 5), t2 = fbm(vec3(eq*5.+t*1.5, y*30.), 4), a = y*10.5+t*1.35; vec3 c = mix(vec3(.66,.42,.24), vec3(.98,.86,.68), .5+.5*sin(a+.6*sin(y*31.)+t2*.7)); c = mix(c, vec3(.44,.19,.11), .65*smoothstep(.30, 1., sin(a*1.73+1.1+t2))); c = mix(c, vec3(.55,.60,.66), smoothstep(.62, .95, abs(y))*.7);
-    float l = dot(n, s), u = -y/dot(s, ax), sh = u > 0. ? 1.-.86*skRing(length(n+s*u), w) : 1.; c *= mix(vec3(1.,.34,.14), vec3(1), smoothstep(.0, .34, l))*pow(saturate((l+.05)/1.05), .75)*sh; c += vec3(1.,.62,.36)*.20*pow(1.-saturate(-dot(n, rd)), 3.)*smoothstep(-.25, .5, l); P = vec4(c, 1.)*smoothstep(1.+w, 1.-w, h); }
-  float k = dot(rd, ax); if (abs(k) > 1e-4){ float t = dot(C, ax)/k; vec3 p = rd*t-C; float a = t > 0. ? skRing(length(p), w/max(abs(k), .06)) : 0.; if (a > 0.){ float g = max(-dot(p, s), 0.), sh = g > 0. ? smoothstep(.97, 1.04, length(p+s*g)) : 1.; O = vec4(vec3(.98,.84,.64)*(.70+.55*gnoise(vec2(length(p)*7., 1.5)))*mix(.05, 1., sh), 1.)*a; if (t > t0) O *= 1.-P.a; else P *= 1.-a; } }
+vec4 skGiant(vec3 rd, vec3 d, float R, vec3 ax, vec3 s, float px){ float D = 1./sin(R), b = dot(rd, d)*D, h2 = D*D-b*b, w = px*D; if (b < 0. || h2 > 5.6) return vec4(0); vec3 C = d*D; float h = sqrt(h2), t0 = 1e9, sa = dot(s, ax); vec4 P = vec4(0), O = vec4(0);
+  if (h < 1.+w*2.){ t0 = b-sqrt(max(1.-h2, 0.)); vec3 n = normalize(rd*t0-C), e = normalize(cross(ax, vec3(.31,.12,.94))), f = cross(ax, e); float y = dot(n, ax), l = dot(n, s), mu = max(-dot(n, rd), .05), sb = sign(sa)*min(abs(sa), .062), u = -y/sb; vec3 s2 = s-ax*(sa-sb);   // the rings' shadow falls as if the sun stood low over them: a thin bow beside the ring, never hidden behind it
+    vec3 c = textureLod(tGiant, vec2((atan(dot(n, f), dot(n, e))+uTime*.004)/PI, asin(clamp(y, -1., 1.))/PI+.5), max(log2(w*float(textureSize(tGiant, 0).x)/(PI*mu))-.5, 0.)).rgb; c *= c;
+    c = mix(dot(c, vec3(.35,.45,.20))*vec3(1.,.80,.62), c, smoothstep(.0, .46, l));   // the storms die at the terminator
+    float dim = u > 0. ? skRing(length(n+s2*u), w/abs(sb)+.02).x : 0.; c *= mix(vec3(1.,.42,.20), vec3(1), smoothstep(-.04, .34, l))*pow(saturate((l+.11)/1.11), 1.25)*1.12*(1.-.92*dim)*(.60+.40*sqrt(mu));   // dusk is wide on a world without a ground
+    c += vec3(1.,.74,.52)*.16*pow(1.-mu, 5.)*smoothstep(-.10, .5, l); P = vec4(c, 1.)*smoothstep(1.+w, 1.-w, h); }
+  float k = dot(rd, ax); if (abs(k) > 1e-4){ float t = dot(C, ax)/k; vec3 p = rd*t-C; float r = length(p); if (t > 0. && r > 1.23 && r < 2.31){ float v = dot(p, rd-ax*k)/(r*sqrt(max(1.-k*k, 1e-4))); vec2 a = skRing(r, w*sqrt(1.-v*v+v*v/(k*k)));
+    if (a.x > .002){ float g = -dot(p, s), sh = g > 0. ? smoothstep(-.014-w, .014+w, length(p+s*g)-1.) : 1., lit = k*sa < 0. ? 1. : .38*(1.-a.x*.6);   // the giant's shadow lies across them, hard as a knife
+      O = vec4(mix(vec3(.66,.47,.31), vec3(1.,.92,.78), a.y)*(.62+.5*a.y)*lit*sh, 1.)*a.x; if (t > t0) O *= 1.-P.a; else P *= 1.-a.x; } } }
   return P+O; }
 
 // The sun, and the moon that may stand before it. R = its radius, T = colour the air leaves it, m = centre of the moon, k = radius of the moon in solar radii (0: none)

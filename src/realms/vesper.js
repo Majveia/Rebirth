@@ -29,17 +29,20 @@ export default {
   cine: { vista: [0, -1], arriveHeight: 90, arriveBack: 60 },
   skyGLSL: `${SKY_LIB}
     // low cloud over a drowned city: dead it holds nothing but a little cold grey; alive it carries every colour the streets throw at it, and over the nave it has opened
+    float veil(vec2 p, float px, out vec4 A){ vec2 t = uTime*vec2(.00033,-.00052); A = textureLod(tNoise2, p*.00021+t, 0.); vec2 q = A.xz-.5; vec4 B = textureLod(tNoise2, mat2(.80,.60,-.60,.80)*p*.00083+q*.17+t*1.7, max(0., log2(px*.42))); return A.x*.46+B.x*.34+B.z*.13+.07*A.z; }
     vec3 skyColor(vec3 rd, float life, float detail){
-      float e = rd.y, k = max(e, .02), H = 420.; vec2 p = uCam.xz+rd.xz/k*(H-min(uCam.y, 300.)); float far = exp(-length(p-uCam.xz)*.00022), a = atan(rd.x, -rd.z);
+      float e = rd.y, k = max(e, .02), H = 420., h = H-min(uCam.y, 300.); vec2 p = uCam.xz+rd.xz/k*h; float L = length(p-uCam.xz), far = exp(-L*.00022), a = atan(rd.x, -rd.z);
       vec3 dead = mix(vec3(.026,.033,.047), vec3(.015,.0195,.030), smoothstep(0., .6, e)), live = mix(vec3(.030,.013,.046), vec3(.007,.006,.020), smoothstep(-.02, .55, e)); if (detail < .5) return mix(dead, live*1.25, life);
-      vec2 w = p*.0011+uTime*vec2(.0021,-.0034); vec2 q = vec2(fbm(w*1.3+3.1, 4), fbm(w*1.3-7.7, 4)); float d = fbm(w+q*1.1, 6)*.5+.5, d2 = fbm(w*2.6+q*1.6+uTime*.004, 5)*.5+.5; float body = smoothstep(.28, .78, d), rim = smoothstep(.25, .75, d2);
-      // light from below: which quarter is brightest differs from place to place
-      vec3 cityC = mix(vec3(1.,.10,.42), vec3(.10,.42,1.), smoothstep(-.4, .5, fbm(p*.00052+11., 3)*1.8+.35*sin(a*2.))); cityC = mix(cityC, vec3(1.,.52,.16), smoothstep(.05, .45, fbm(p*.0008-5., 3))); float under = (.35+.85*body)*(.45+.75*rim); vec3 c = mix(dead*(.55+.9*body*rim), cityC*under*under*.075*mix(.35, 1., far)+live*.5, life);
+      // billows hanging down: what bulges towards the streets takes their light, what is drawn up stays dark. A second look, a little nearer the nave, gives the relief
+      float px = 2.*uProjInfo.y*uRes.w*L/k; vec4 A, A2; vec2 o_ = p-vec2(0., ${NAVE.eye.toFixed(1)}-260.); float d = veil(p, px, A), r = length(o_*vec2(1., .72)), hole = smoothstep(600., 330., r+1500.*(d-.5)+260.*(A.z-.5))*life, d2 = hole > .996 ? d : veil(p-normalize(o_+1e-3)*46., px, A2), rise = (d-d2)*9., body = smoothstep(.33, .66, d);
+      float hue = A.z*.9+.30*sin(a*2.)+.45*sin(p.x*.0021+p.y*.0013)+.25*sin(p.y*.0037-p.x*.0009); vec3 city = mix(vec3(1.,.07,.42), vec3(.38,.10,1.), smoothstep(.20, .62, hue)); city = mix(city, vec3(.05,.46,1.), smoothstep(.62, 1.05, hue)); city = mix(city, vec3(1.,.36,.12), smoothstep(.12, -.35, hue)*.8);
+      float lit = saturate(.50+rise), under = (.22+.78*body)*(.30+.90*lit*lit); vec3 c = mix(dead*(.45+1.2*body*saturate(.6+rise)), city*pow(under, 1.6)*.15*mix(.35, 1., far)+live*.6, life);
       float hz = exp(-max(e, 0.)*7.); c += mix(vec3(.010,.013,.019), vec3(.050,.018,.056), life)*hz;
       // the opening: seen from the avenue it stands above the rose
-      vec2 o_ = p-vec2(0., ${NAVE.eye.toFixed(1)}-260.); float r = length(o_*vec2(1., .72)), d3 = fbm(p*.0045+q*1.4, 5), d4 = fbm(p*.017-q, 4), hole = smoothstep(640., 250., r+520.*(d-.5)+240.*(d2-.5)+430.*d3+130.*d4)*life; hole *= hole*(3.-2.*hole); if (hole > .001){ vec3 g = galaxy(rd, vec3(.30,.62,-.72), vec3(.80,.62,1.)*.9, detail); vec3 st = stars(rd, 1.); c = mix(c, vec3(.004,.004,.012)+g*1.4+st*1.3, hole); } float lip = hole*(1.-hole)*4.; c += (vec3(.55,.42,1.)*.045+vec3(1.,.62,.30)*.030*(.6+.6*uBeatK()))*lip*life*(.4+1.2*body);
+      if (hole > .001){ vec3 g = galaxy(rd, vec3(.30,.62,-.72), vec3(.80,.62,1.)*.9, detail); vec3 st = stars(rd, 1.); c = mix(c, vec3(.004,.004,.012)+g*1.4+st*1.3, hole); }
+      float lip = hole*(1.-hole)*4.; c += mix(city, vec3(.62,.40,1.), .6)*.13*(.75+.5*uBeatK())*lip*life*(.25+1.1*lit);
       // far lightning, soundless
-      float t = floor(uTime*.37), h = hash11(t*7.3), f = fract(uTime*.37); float fl = step(.72, h)*exp(-f*9.)*(.6+.4*sin(f*90.)); c += vec3(.35,.45,.70)*fl*(1.-life)*exp(-sq((a-(h*6.-3.))*1.6))*rim*.22*exp(-max(e, 0.)*1.8); return c; }`.replace('uBeatK()', 'uAudio.w'),
+      float t = floor(uTime*.37), h1 = hash11(t*7.3), f = fract(uTime*.37); float fl = step(.72, h1)*exp(-f*9.)*(.6+.4*sin(f*90.)); c += vec3(.35,.45,.70)*fl*(1.-life)*exp(-sq((a-(h1*6.-3.))*1.6))*saturate(.6+rise)*.22*exp(-max(e, 0.)*1.8); return c; }`.replace('uBeatK()', 'uAudio.w'),
   async build(k) {
     const { scene, world, engine } = k, story = world.story, low = engine.quality.id === 'low', pause = () => new Promise(r => setTimeout(r)), plan = this.plan = makePlan(7), blocks = new Blocks(plan.blocks); await pause();
     const towers = new Towers({ ...k, plan, blocks }), signs = new Signs({ ...k, plan, blocks }), nave = new Nave(k), people = new People(k); await pause(); const places = new Places(k), sky = new Skyway(k); await pause(); const air = new Weather({ ...k, plan }); const light = await bake(plan, [...signs.sources(plan), ...nave.sources(), ...places.sources(), ...sky.sources()], low, pause); engine.passes.volumetric.beams = nave.beams;
