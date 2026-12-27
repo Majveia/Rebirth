@@ -91,8 +91,10 @@ vec4 unfold(vec4 m){ m = clamp(m, 0., 1.); return vec4(m.rgb/max(1.-max3(m.rgb),
 vec4 softAt(vec2 q){ return unfold(textureLod(tMirror, inside(q), 0.)); }
 #ifdef LOW
 #define solidAt softAt
+#define SEEN (lum(uSunColorM) > .6 ? .4 : 1.) /* by day the cheap sky, without its planets */
 const int NEAREST_OF = 1;
 #else
+#define SEEN 1.
 const int NEAREST_OF = 5;
 // Catmull-Rom in five taps: a line stays as thin as it was drawn, wherever a wave carries it
 vec4 solidAt(vec2 q){ vec2 n = vec2(textureSize(tMirror, 0)), p = inside(q)*n, b = floor(p-.5)+.5, f = p-b, w0 = f*(-.5+f*(1.-.5*f)), w1 = 1.+f*f*(-2.5+1.5*f), w2 = f*(.5+f*(2.-1.5*f)), w3 = f*f*(-.5+.5*f), w = w1+w2, m = (b+w2/w)/n, a = (b-1.)/n, c = (b+2.)/n; vec4 k = vec4(w.x*w0.y, w0.x*w.y, w3.x*w.y, w.x*w3.y); float k0 = w.x*w.y;
@@ -297,7 +299,7 @@ void main(){
   // a pixel of moving water sees a strip of the mirror, not a point: as long as its neighbour's is away, or longer where waves are too small to see. No ray that leaves the water ever gets behind the far bank
   float rim = mirrorUV(P+vec3(rd.x, 0., rd.z)*min(t*reach/max(1.-reach, 1e-4), 5e3)).y-1.5/float(textureSize(tMirror, 0).y); vec2 qx = dFdx(q), qy = dFdy(q), d = dot(qx, qx) > dot(qy, qy) ? qx : qy; d *= .5*min(1., .03/max(length(d), 1e-6)); d.y = (d.y < 0. ? -1. : 1.)*(abs(d.y)+min(sqrt(var)*.5, .03)*reach);
   q.y = min(q.y, rim); vec4 m = solidAt(q); if (dot(d, d) > 1e-6) m = (m*2.+softAt(vec2(q.x+d.x, min(q.y+d.y, rim)))+softAt(vec2(q.x-d.x, min(q.y-d.y, rim)))+softAt(vec2(q.x+d.x*2., min(q.y+d.y*2., rim)))*.6+softAt(vec2(q.x-d.x*2., min(q.y-d.y*2., rim)))*.6)/5.2;
-  rRes = vec4(uRes.xy, uRes.zw*min(k*1.8, 14.)); vec3 sky = skyColor(R, uMirrorLife, 1.); sky *= min(1., 2.5/max(max3(sky), 1e-3)); if (k > 14.) sky = mix(sky, memory(R, 1.+sqrt(var)*6.), smoothstep(14., 40., k)); // by day the sun is added below, filtered
+  rRes = vec4(uRes.xy, uRes.zw*min(k*1.8, 14.)); vec3 sky = skyColor(R, uMirrorLife, SEEN); sky *= min(1., 2.5/max(max3(sky), 1e-3)); if (k > 14.) sky = mix(sky, memory(R, 1.+sqrt(var)*6.), smoothstep(14., 40., k)); // by day the sun is added below, filtered
   vec3 rf = m.rgb+sky*(1.-m.a); bool shown = lum(rf)*F > lum(c)*(1.-F); c = mix(c, rf, F);
   vec3 H = normalize(uSunDir-rd); float sun = terrainSun(P)*sunShadowFast(P); c += uSunColor*sun*min(D_GGX(saturate(dot(N,H)), sqrt(.0001+var)), 400.)*.5*(.02+.98*pow5(1.-saturate(dot(H,-rd))))*.25/max(nv, .15);
   // foam: lace that breathes along the shore, and what was churned
