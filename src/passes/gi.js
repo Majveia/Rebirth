@@ -71,12 +71,17 @@ in vec3 position; in vec4 iA; in vec3 iB; uniform vec4 uGIvol, uGIorg[3]; unifor
 void main(){ vec3 n = uGIvol.xyz, s = mod(iA.yzw, n); int l = int(iA.x+.5), i = int(dot(s, vec3(1., n.x, n.x*n.y))+.5)+l*int(n.x*n.y*n.z+.5); vAt = ivec2(i & ${ROW - 1}, i >> ${Math.log2(ROW)}); vec2 S = vec2(${w}), p = (vec2(vAt)+position.xy*.5+.5)*S;
   gl_Position = vec4(p/uAtlas*2.-1., 0., 1.); ${w === '8., 8.' ? 'if (iB.y < 0.) gl_Position = vec4(2., 2., 2., 1.);' : ''} vSize = uGIorg[l].w; vCell = iA.yzw; vO = (iA.yzw+.5)*vSize+vec3(0., iB.x, 0.); vB = iB; }`;
 
-const TRACE = /* glsl */`${RAY_GLSL}
+// uGlassy: how much of the healed world the water gives back (0 = there is none) · how much of its sky · how high above the water the ground still mirrors · which of the two worlds is being lit
+const UNDER = /* glsl */`uniform vec4 uGlassy;
+bool under(vec3 rd, float t){ return uGlassy.x > 0. && uWaterY > -9e3 && vO.y > uWaterY && rd.y < -1e-4 && vO.y+rd.y*abs(t) < uWaterY-.02; }
+`;
+const TRACE = /* glsl */`${RAY_GLSL}${UNDER}
 void main(){ ivec2 q = ivec2(gl_FragCoord.xy) & 7; int k = q.x+q.y*8; if (k >= RAYS){ o = vec4(0); return; } vec3 rd = giDir(k, vCell), N; float t, m, back; bool hit = traceHit(vO, rd, ${REACH}., t, N, m, back);
-  if (uWaterY > -9e3 && rd.y < -1e-4 && vO.y > uWaterY){ float w = (uWaterY-vO.y)/rd.y; if (w < t){ o = vec4(w, 0., 0., -2.); return; } } // water shows what the sky map has below the horizon
+  if (uWaterY > -9e3 && rd.y < -1e-4 && vO.y > uWaterY && uGlassy.x > 0.){ float w = (uWaterY-vO.y)/rd.y; bool wet = hit && m < .5 && N.y > .9 && w-t < uGlassy.z/-rd.y; // still water, or a street the rain has turned into a mirror: from here the ray goes on upwards, and what it finds stands in the healed world. The way is kept unfolded, as if that world lay beneath
+    if (w < t || wet){ w = min(w, t); vec3 Q = vO+rd*w; Q.y = max(Q.y, uWaterY)+.03; rd.y = -rd.y; hit = traceHit(Q, rd, ${REACH}., t, N, m, back); o = vec4(w+max(t, .01), octE(N), !hit ? -1. : back > .5 ? -3. : m); return; } }
   t = max(t, .01); o = hit ? vec4(back > .5 ? -t : t, octE(N), m) : vec4(${REACH}., 0., 0., -1.); }`;
 
-const LIGHT = () => /* glsl */`${MODEL_DEFS}${SH_EVAL}${FOG}${BRDF}${SHADOW_GLSL}${MATS_GLSL}${GI_GLSL}${ROOM_GLSL()}
+const LIGHT = () => /* glsl */`${UNDER}${MODEL_DEFS}${SH_EVAL}${FOG}${BRDF}${SHADOW_GLSL}${MATS_GLSL}${GI_GLSL}${ROOM_GLSL()}
 uniform sampler2D tHits; uniform vec4 uLampP[${LAMPS}], uLampC[${LAMPS}]; uniform float uLampN;
 // light bounces for ever: a hit asks one probe near it, picked by a fixed dice so that many hits together ask all of them
 vec3 softAt(vec3 P, vec3 N, vec3 dice){ vec3 n = uGIvol.xyz, b = vec3(0); bool got = false; int L = int(uGIvol.w+.5);
@@ -88,20 +93,36 @@ vec3 softAt(vec3 P, vec3 N, vec3 dice){ vec3 n = uGIvol.xyz, b = vec3(0); bool g
   return got ? b : shIrr(N)*uAmbient;
 #endif
 }
-void main(){ ivec2 px = ivec2(gl_FragCoord.xy), q = px & 7; int k = q.x+q.y*8; if (k >= RAYS){ o = vec4(0); return; } vec4 h = texelFetch(tHits, px, 0); vec3 rd = giDir(k, vCell), L = vec3(0);
-  if (h.w < -.5){
-#ifndef ROOM_IRR
-    L = textureLod(tEnv, rd, 3.).rgb*uAmbient;
+// the healed world has no probes of its own: it knows its sky, and its rooms
+vec3 healed(vec3 P, vec3 N){
+#ifdef ROOM_IRR
+  return roomIrr(shIrr(N)*uAmbient, P, N);
+#else
+  return shIrr(N)*uAmbient;
 #endif
-  } else if (h.x > 0.){ vec3 P = vO+rd*h.x, N = octD(h.yz), al, glow; float ro, me; rayMat(h.w, P, al, ro, me, glow); vec3 E = softAt(P, N, hash33(vCell*64.+float(k)));
+}
+void main(){ ivec2 px = ivec2(gl_FragCoord.xy), q = px & 7; int k = q.x+q.y*8; if (k >= RAYS){ o = vec4(0); return; } vec4 h = texelFetch(tHits, px, 0); vec3 rd = giDir(k, vCell), L = vec3(0); bool deep = under(rd, h.x), heal = uGlassy.w > .5; if (deep != heal) discard; // two worlds, two passes: the second one with the sun, the sky and the life of the healed one
+  if (h.w < -.5){
+#ifdef ROOM_IRR
+    if (deep){ vec3 up = vec3(rd.x, -rd.y, rd.z); L = textureLod(tEnv, up, 3.).rgb*uAmbient*uGlassy.y;
+  #ifdef ROOM_SPEC
+      L = roomSpec(L, vO+rd*((uWaterY-vO.y)/rd.y), up, .6)*uGlassy.x;
+  #endif
+    }
+#else
+    L = textureLod(tEnv, vec3(rd.x, deep ? -rd.y : rd.y, rd.z), 3.).rgb*uAmbient*(deep ? uGlassy.y : 1.);
+#endif
+    if (h.w < -1.5) L = vec3(0);
+  } else if (h.x > 0.){ vec3 P = vO+rd*h.x, N = octD(h.yz), al, glow; if (deep) P.y = 2.*uWaterY-P.y; float ro, me; rayMat(h.w, P, al, ro, me, glow); vec3 E = deep ? healed(P, N) : softAt(P, N, hash33(vCell*64.+float(k)));
     float nl = dot(N, uSunDir); if (nl > 0. && max3(uSunColor) > .002){ float s = terrainSun(P); if (s > .01) s *= sunShadowFast(P+N*.2); if (s > .01) E += uSunColor*shaftTint(P)*(s*nl); }
     for (int i = 0; i < ${LAMPS}; i++){ if (float(i) >= uLampN) break; vec3 l = uLampP[i].xyz-P; float d2 = dot(l, l), r2 = uLampP[i].w*uLampP[i].w; if (d2 < r2) E += uLampC[i].rgb*(sq(1.-sq(d2/r2))/(d2+.6)*saturate(dot(N, l)*inversesqrt(d2+1e-4))); }
-    L = min(al, vec3(.85))*E+glow; if (uWaveGlow > .01) L += vec3(1., .52, .18)*(frontAt(P)*uWaveGlow*.35); }
+    L = min(al, vec3(.85))*E+glow; if (deep) L = max(mix(vec3(lum(L)), L, 1.4), vec3(0))*uGlassy.x; else if (uWaveGlow > .01) L += vec3(1., .52, .18)*(frontAt(P)*uWaveGlow*.35); }
   o = vec4(min(L, vec3(40.)), vB.z); }`;
 
-const GATHER = /* glsl */`uniform sampler2D tHits, tRad;
+const GATHER = /* glsl */`${UNDER}uniform sampler2D tHits, tRad;
 void main(){ if (vB.y < 0.){ o = vec4(0); return; } int j = int(gl_FragCoord.x) & 3; ivec2 B = vAt*8; vec3 S = vec3(0); float a = 0., wa = 1e-4, b = 0., wb = 1e-4, back = 0., solid = 0.;
   for (int k = 0; k < RAYS; k++){ ivec2 q = B+ivec2(k & 7, k >> 3); vec3 d = giDir(k, vCell); vec4 h = texelFetch(tHits, q, 0); float u = j == 0 ? 1. : j == 1 ? d.x : j == 2 ? d.y : d.z; S += texelFetch(tRad, q, 0).rgb*u;
+    if (under(d, h.x)){ h.x = (uWaterY-vO.y)/d.y; h.w = 0.; }
     if (j == 0){ solid += step(.5, h.w); back += h.x < 0. ? 1. : 0.; } else { float t = min(abs(h.x)*.8, 2.2*vSize), w = u*u*u*u; if (u > 0.){ a += t*w; wa += w; } else { b += t*w; wb += w; } } }
   float e; if (j == 0){ float buried = smoothstep(.6, .85, back/max(solid, 1.))*step(${(RAYS * .2).toFixed(1)}, solid); e = floor(vB.x/vSize*32.+.5)+.95*vB.y*(1.-buried); } // a probe inside a wall sees only the backs of things: nobody asks it
   else e = floor(saturate(a/wa/(2.2*vSize))*63.+.5)+.96*saturate(b/wb/(2.2*vSize)); o = vec4(S/float(RAYS), e); }`;
@@ -110,7 +131,7 @@ void main(){ if (vB.y < 0.){ o = vec4(0); return; } int j = int(gl_FragCoord.x) 
 const landAt = (T, x, z) => { const n = T.res, u = (x / T.size + .5) * n - .5, v = (z / T.size + .5) * n - .5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, a = mod(i, n), b = (a + 1) % n, c = mod(j, n) * n, d = mod(j + 1, n) * n, h = T.h; return (h[c + a] * (1 - f) + h[c + b] * f) * (1 - g) + (h[d + a] * (1 - f) + h[d + b] * f) * g; };
 
 export class GIPass {
-  constructor(engine) { this.engine = engine; this.conf = null; this.world = null; this.hurry = 0; this.stats = { rays: 0, relit: 0, bytes: 0 }; this.cam = new THREE.Camera(); this.u = { ...GI_UNIFORMS, tHits: { value: null }, tRad: { value: null }, uLampP: { value: vec4s(LAMPS) }, uLampC: { value: vec4s(LAMPS) }, uLampN: { value: 0 } }; this.score = new Float32Array(LAMPS); }
+  constructor(engine) { this.engine = engine; this.conf = null; this.world = null; this.hurry = 0; this.stats = { rays: 0, relit: 0, bytes: 0 }; this.cam = new THREE.Camera(); this.glassy = new THREE.Vector4(); this.u = { ...GI_UNIFORMS, uGlassy: { value: this.glassy }, tHits: { value: null }, tRad: { value: null }, uLampP: { value: vec4s(LAMPS) }, uLampC: { value: vec4s(LAMPS) }, uLampN: { value: 0 } }; this.score = new Float32Array(LAMPS); }
   get on() { return GI_UNIFORMS.uGIvol.value.w > 0; }
   /** world.solids holds the triangles, terrain the land; rayscene has just been filled */
   setRealm(realm, world) { this.world = world; this.was = null; this.forget(); }
@@ -156,16 +177,20 @@ export class GIPass {
     for (let q = 0; q < list.length; q++) { const l = list[q]; if (!(l.intensity > .05) || l.radius < 7) continue; const s = l.intensity * l.radius / (60 + l.pos.distanceTo(cam)); let k = n < LAMPS ? n++ : LAMPS; if (k === LAMPS) { if (s <= S[LAMPS - 1]) continue; k--; } while (k > 0 && S[k - 1] < s) { S[k] = S[k - 1]; P[k].copy(P[k - 1]); C[k].copy(C[k - 1]); k--; } S[k] = s; P[k].set(l.pos.x, l.pos.y, l.pos.z, l.radius); C[k].set(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity, 0); }
     this.u.uLampN.value = n;
   }
+  /** what the water gives back: black glass shows the healed world as bright as it is, a pool a part of it, a wet street a little. More than physics would allow: that world is the brightest thing there is, and it has to be felt */
+  water() { const W = this.engine.passes.water, p = W.params, g = this.glassy, on = W.enabled && this.engine.passes.mirror.enabled; if (on) { const street = p.street || 0; g.set(2.2 * (street || (W.mode === 'glass' ? p.mirrorGain : p.sheen)), p.memory ?? 1, street ? .6 : 0, 0); } else g.set(0, 0, 0, 0); return g; }
+  /** run fn with the sun, the sky and the life of the world in the mirror */
+  heal(fn) { const M = this.engine.passes.mirror, life = G.uLifeOverride.value, env = G.tEnv.value, sh = G.tSH.value; M._look(); G.uLifeOverride.value = Math.max(life, M.life); G.tEnv.value = M.sky; G.tSH.value = M.sh; this.glassy.w = 1; fn(); this.glassy.w = 0; M._look(); G.uLifeOverride.value = life; G.tEnv.value = env; G.tSH.value = sh; }
   /** once per frame, after the shadow map, before the G-buffer */
   render() {
     const e = this.engine, conf = CONF[e.quality.gi | 0] || null, V = GI_UNIFORMS.uGIvol.value; if (conf !== this.conf) this.build(conf); if (!conf || !this.world) { V.w = 0; return; }
     const r = e.renderer, { state, conf: { n: [nx, ny, nz] } } = this; V.set(nx, ny, nz, this.levels.length); this.compile(); if (e.passes.taa.u.uReset.value > .5) this.hurry = 14; this.n = 0; if (this.wipe) { this.wipe = false; r.setRenderTarget(this.atlas); r.setClearColor(0, 0); r.clear(true, false, false); }
-    this.follow(); this.lamps(); let left = 0; for (let l = 0; l < this.todo.length; l++) left += this.todo[l]; if (left > this.total * .4) this.hurry = Math.max(this.hurry, 3); const hurry = this.hurry > 0; if (hurry) this.hurry--;
+    const glassy = this.water(); this.follow(); this.lamps(); let left = 0; for (let l = 0; l < this.todo.length; l++) left += this.todo[l]; if (left > this.total * .4) this.hurry = Math.max(this.hurry, 3); const hurry = this.hurry > 0; if (hurry) this.hurry--;
     const base = Math.floor(conf.rays / RAYS), nT = left ? this.born(hurry ? (F.test ? BURST : Math.min(BURST, base * 6)) : base) : 0; let waving = false; for (const w of this.world.waves) if (w.r < w.max) waving = true;
     const mask = (hurry ? (F.test ? 1 : 2) : waving ? 4 : 8) - 1, phase = F.frame & mask, mix = hurry ? 1 : waving ? .85 : .5;
     for (let l = 0, i = 0; l < this.levels.length; l++) { const L = this.levels[l]; for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) { let s = state[i]; if (!s || s === DEAD) continue; if (s === FRESH) { state[i] = hurry ? GROWN : 2; this.put(L, x, y, z, i, hurry ? 1 : .34, 1); continue; } if ((i & mask) !== phase) continue; if (s < GROWN) state[i] = ++s; this.put(L, x, y, z, i, (s - 1) / 3, mix); } }
     const send = (g, n) => { g.instanceCount = n; for (const k of ['iA', 'iB']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } };
-    if (nT) { send(this.gTrace, nT); r.setRenderTarget(this.hits); r.render(this.sTrace, this.cam); } if (this.n) { send(this.gLight, this.n); r.setRenderTarget(this.rad); r.render(this.sLight, this.cam); r.setRenderTarget(this.atlas); r.render(this.sGather, this.cam); }
+    if (nT) { send(this.gTrace, nT); r.setRenderTarget(this.hits); r.render(this.sTrace, this.cam); } if (this.n) { send(this.gLight, this.n); r.setRenderTarget(this.rad); r.render(this.sLight, this.cam); if (glassy.x > 0) this.heal(() => r.render(this.sLight, this.cam)); r.setRenderTarget(this.atlas); r.render(this.sGather, this.cam); }
     this.stats.rays = nT * RAYS; this.stats.relit = this.n * RAYS; this.stats.left = left - nT;
   }
 }
