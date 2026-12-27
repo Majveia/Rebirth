@@ -74,7 +74,7 @@ void main(){ ivec2 px = ivec2(gl_FragCoord.xy); bool A = px.y < ${STAR_GRID.A}, 
   float f = floor(float(px.x)/N); vec2 c = vec2(float(px.x)-f*N, float(px.y)-row); vec3 h = vec3(pcg3(uvec3(px, 5)))*U2F, g = vec3(pcg3(uvec3(px, 91)))*U2F;
   vec2 q = A ? .3+.4*h.xy : clamp(h.xy, c.x < .5 || c.y < .5 ? .3 : 0., c.x > N-1.5 || c.y > N-1.5 ? .7 : 1.); vec3 d = skDir((c+q)/N, f); vec4 m = skyPaint(d);
   float crowd = .36*exp2(gn(d*2.1+4.)*2.2+gn(d*5.3)*2.+gn(d*13.)*1.4)*(.06+.94*exp(-m.y*.8)) + 6.5*pow(m.x*exp(-m.y), .75);
-  for (int j=0;j<36;j++){ vec3 q = normalize(h3(ivec3(j, 17, 3))), z = h3(ivec3(j, 5, 77))*.5+.5; float r = distance(q, d)/mix(.012, .05, z.x*z.x); crowd += mix(6., 26., z.y)*exp(-r*r); } // open clusters
+  for (int j=0;j<36;j++){ vec3 q = normalize(h3(ivec3(j, 17, 3))), z = h3(ivec3(j, 5, 77))*.5+.5; float r = distance(q, d)/mix(.012, .05, z.x*z.x); crowd += mix(3., 12., z.y)*exp(-r*r); } // open clusters
   for (int j=0;j<11;j++) crowd += 12.*exp(-sq(distance(d, lonlat(PLACED[j].x, PLACED[j].y))/(PLACED[j].z*.45)));
   float lo = A ? 14. : B ? 2.2 : .012, hi = A ? 700. : B ? 14. : 2.2, p = A ? .055*clamp(crowd, .7, 1.7) : (B ? .018 : .40)*crowd, al = 1.2;
   if (h.z > p){ o = vec4(0); return; }

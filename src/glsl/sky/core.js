@@ -51,20 +51,25 @@ vec2 skPx(SkPix k, vec3 d){ vec2 q = vec2(dot(k.jx,d), dot(k.jy,d)); return vec2
 vec3 skTint(float t){ return t < .25 ? mix(vec3(2.05,.76,.16), vec3(1.42,.93,.50), t*4.) : t < .5 ? mix(vec3(1.42,.93,.50), vec3(1.03,1.,.95), t*4.-1.) : mix(vec3(1.03,1.,.95), vec3(.58,.91,1.80), t*2.-1.); }
 
 // Stars of the catalogue. A star is a fixed amount of light: the finer the pixels, the smaller and fiercer the point.
+// The film flattens magnitudes, so the many are printed deeper than the few: only the rare first class may blind or grow, everything else stays a point.
 // gain multiplies their light (crowded regions), sc = scintillation
+#define SK_POINT 3.0
+#define SK_MANY .46
 vec3 skStars(vec3 d, SkPix k, float gain, float sc){
   vec3 F = skFace(d), c = vec3(0); float e = gain*SK_REF/k.sr;
   for (int l=0;l<2;l++){ float N = l==0 ? SK_C : SK_B, row = l==0 ? SK_A+SK_B : SK_A; vec2 g = floor(F.xy*N-.5);   // 2×2 cells: no star is ever cut
     for (int i=0;i<4;i++){ vec2 q = g+vec2(i&1,i>>1); if (any(lessThan(q, vec2(0)))||any(greaterThanEqual(q, vec2(N)))) continue;
       vec4 s = texelFetch(tStars, ivec2(q.x+F.z*N, row+q.y), 0); if (s.z <= 0.) continue; vec2 p = skPx(k, skDir((q+s.xy)/N, F.z)-d); float r2 = dot(p,p); if (r2 > 70.) continue;
-      float b = min(exp2(s.z*18.-8.)*e, SK_CAP); if (l==1) b *= 1.+sc*sin(uTime*(4.+s.x*9.)+s.y*40.); c += mix(vec3(1), skTint(s.w), .22+.50*smoothstep(.05, .55, s.z))*b*(exp(-r2*2.2)+(l==1 ? .0030/(1.+r2*sqrt(r2)) : 0.)); } }
+      float b = min(exp2(s.z*18.-8.)*e*SK_MANY, SK_CAP); if (l==1) b *= 1.+sc*sin(uTime*(4.+s.x*9.)+s.y*40.); c += mix(vec3(1), skTint(s.w), .12+.46*smoothstep(.18, .62, s.z))*b*exp(-r2*SK_POINT); } }
   vec2 q = floor(F.xy*SK_A), f = F.xy*SK_A-q; vec4 s = texelFetch(tStars, ivec2(q.x+F.z*SK_A, q.y), 0);
   if (s.z > 0.){ vec2 p = skPx(k, skDir((q+s.xy)/SK_A, F.z)-d); float flux = exp2(s.z*18.-8.), r2 = dot(p,p), r = sqrt(r2), u = .0022*sqrt(flux/70.)/k.px, b = min(flux*e, SK_CAP)*(1.+sc*sin(uTime*(5.+s.x*7.)+s.y*40.)); vec2 m = min(f, 1.-f); float win = smoothstep(0., .22, min(m.x, m.y))*min(1., SK_CAP*.2);
-    vec3 col = mix(vec3(1), skTint(s.w), .72); c += mix(col, vec3(1), .35)*b*exp(-r2*2.2); c += col*b*win*.0075/(1.+pow(r/(.55+.35*u), 2.7));
+    vec3 col = mix(vec3(1), skTint(s.w), .72); c += mix(col, vec3(1), .35)*b*exp(-r2*SK_POINT); c += col*b*win*.0075/(1.+pow(r/(.55+.35*u), 2.7));
     // only the few brightest pull a cross through the lens: hair-thin, a little askew, one arm longer, redder towards the tips
     float big = smoothstep(36., 110., flux); if (big > 0.){ vec2 a = vec2(p.x*.978+p.y*.208, p.y*.978-p.x*.208); vec3 v = vec3(1.12,1.,.88)*u; c += col*b*win*big*.0085*(exp(-a.x*a.x*2.8)/(1.+a.y*a.y/(1.1*v*v))*smoothstep(9.*u, 2.*u, abs(a.y)) + .8*exp(-a.y*a.y*2.8)/(1.+a.x*a.x/(.56*v*v))*smoothstep(6.5*u, 1.5*u, abs(a.x))); } }
   return c; }
 float skTwinkle(float y){ return .03+.24*exp(-abs(y)*9.); }
+// what the light of the sky itself leaves of the stars in it
+float skDrown(vec3 c){ return exp(-lum(c)*18.); }
 /** crisp stars, clustered by nature. dens 1 = clear night */
 vec3 stars(vec3 rd, float dens){ vec3 q = rd*mat3(.36,.48,-.8, -.8,.6,0., .48,.64,.6); return skStars(q, skPix(q), dens, skTwinkle(rd.y)); }
 // what the air leaves of starlight at height y, against straight up: the last ten degrees sink into red

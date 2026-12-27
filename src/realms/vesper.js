@@ -30,16 +30,18 @@ export default {
   skyGLSL: `${SKY_LIB}
     // low cloud over a drowned city: dead it holds nothing but a little cold grey; alive it carries every colour the streets throw at it, and over the nave it has opened
     float veil(vec2 p, float px, out vec4 A){ vec2 t = uTime*vec2(.00033,-.00052); A = textureLod(tNoise2, p*.00021+t, 0.); vec2 q = A.xz-.5; vec4 B = textureLod(tNoise2, mat2(.80,.60,-.60,.80)*p*.00083+q*.17+t*1.7, max(0., log2(px*.42))); return A.x*.46+B.x*.34+B.z*.13+.07*A.z; }
+    // the glow of the burning streets on the belly of the cloud: one fire behind the nave, orange on the roofs, magenta where it dies, everywhere else its embers
+    vec3 fire(vec3 rd){ float e = max(rd.y, 0.); vec2 n = vec2(0., ${NAVE.eye.toFixed(1)})-uCam.xz; float w = dot(rd.xz, n)/max(length(rd.xz)*(length(n)+60.), 1.), a = sqrt(e*e+.36*(1.-w)); return mix(vec3(1.,.105,.040), vec3(.43,.020,.25), smoothstep(.19, .46, a))*(2.9*exp(-a*5.4)+.08*exp(-e*3.)); }
     vec3 skyColor(vec3 rd, float life, float detail){
       float e = rd.y, k = max(e, .02), H = 420., h = H-min(uCam.y, 300.); vec2 p = uCam.xz+rd.xz/k*h; float L = length(p-uCam.xz), far = exp(-L*.00022), a = atan(rd.x, -rd.z);
-      vec3 dead = mix(vec3(.026,.033,.047), vec3(.015,.0195,.030), smoothstep(0., .6, e)), live = mix(vec3(.030,.013,.046), vec3(.007,.006,.020), smoothstep(-.02, .55, e)); if (detail < .5) return mix(dead, live*1.25, life);
+      vec3 dead = mix(vec3(.026,.033,.047), vec3(.015,.0195,.030), smoothstep(0., .6, e)), live = mix(vec3(.030,.013,.046), vec3(.007,.006,.020), smoothstep(-.02, .55, e)), glow = fire(rd); if (detail < .5) return mix(dead, live*1.1+glow*.07, life);
       // billows hanging down: what bulges towards the streets takes their light, what is drawn up stays dark. A second look, a little nearer the nave, gives the relief
       float px = 2.*uProjInfo.y*uRes.w*L/k; vec4 A, A2; vec2 o_ = p-vec2(0., ${NAVE.eye.toFixed(1)}-260.); float d = veil(p, px, A), r = length(o_*vec2(1., .72)), hole = smoothstep(600., 330., r+1500.*(d-.5)+260.*(A.z-.5))*life, d2 = hole > .996 ? d : veil(p-normalize(o_+1e-3)*46., px, A2), rise = (d-d2)*9., body = smoothstep(.33, .66, d);
       float hue = A.z*.9+.30*sin(a*2.)+.45*sin(p.x*.0021+p.y*.0013)+.25*sin(p.y*.0037-p.x*.0009); vec3 city = mix(vec3(1.,.07,.42), vec3(.38,.10,1.), smoothstep(.20, .62, hue)); city = mix(city, vec3(.05,.46,1.), smoothstep(.62, 1.05, hue)); city = mix(city, vec3(1.,.36,.12), smoothstep(.12, -.35, hue)*.8);
       float lit = saturate(.50+rise), under = (.22+.78*body)*(.30+.90*lit*lit); vec3 c = mix(dead*(.45+1.2*body*saturate(.6+rise)), city*pow(under, 1.6)*.15*mix(.35, 1., far)+live*.6, life);
-      float hz = exp(-max(e, 0.)*7.); c += mix(vec3(.010,.013,.019), vec3(.050,.018,.056), life)*hz;
+      c += mix(vec3(.010,.013,.019)*exp(-max(e, 0.)*7.), glow*mix(1., .30+1.5*under, smoothstep(.02, .20, e)*.8), life);
       // the opening: seen from the avenue it stands above the rose
-      if (hole > .001){ vec3 g = galaxy(rd, vec3(.30,.62,-.72), vec3(.80,.62,1.)*.9, detail); vec3 st = stars(rd, 1.); c = mix(c, vec3(.004,.004,.012)+g*1.4+st*1.3, hole); }
+      if (hole > .001){ vec3 g = galaxy(rd, vec3(.30,.62,-.72), vec3(.80,.62,1.)*.9, detail); vec3 st = stars(rd, 1.); c = mix(c, vec3(.004,.004,.012)+(g*1.4+st*1.3)*skDrown(glow)+glow*.55, hole); }
       float lip = hole*(1.-hole)*4.; c += mix(city, vec3(.62,.40,1.), .6)*.13*(.75+.5*uBeatK())*lip*life*(.25+1.1*lit);
       // far lightning, soundless
       float t = floor(uTime*.37), h1 = hash11(t*7.3), f = fract(uTime*.37); float fl = step(.72, h1)*exp(-f*9.)*(.6+.4*sin(f*90.)); c += vec3(.35,.45,.70)*fl*(1.-life)*exp(-sq((a-(h1*6.-3.))*1.6))*saturate(.6+rise)*.22*exp(-max(e, 0.)*1.8); return c; }`.replace('uBeatK()', 'uAudio.w'),

@@ -34,7 +34,7 @@ export function dreamSky(o) {
       ${lu ? `{ vec3 e = normalize(cross(vec3(0.,1.,0.), s)), z = normalize(-s*.94+e*.22+vec3(0.,.26,0.)); g = skMoon(rd, s, ${f(lu.R)}, z, ${f(lu.seed)}, px); b = g.rgb*${v3(lu.tint)}*${f(lu.gain)}*mix(.55, 1., life); hide = g.a; float q = acos(clamp(dot(rd, s), -1., 1.))/${f(lu.R)}; b += ${v3(lu.tint)}*(.050*exp(-max(q-1., 0.)*1.7)+.022*exp(-sq((q-2.55)/.16)))*(1.-g.a)*life; }` : ''}
       ${m.map(q => `g = skMoon(rd, ${v3(unit(q.dir))}, ${f(q.R)}, s, ${f(q.seed || 3.1)}, px); b = b*(1.-g.a)+g.rgb*${v3(q.tint || [1, 1, 1])}*K; hide = max(hide, g.a);`).join('\n      ')}
       ${g ? `g = skGiant(rd, ${v3(unit(g.dir))}, ${f(g.R)}, ${v3(unit(g.axis))}, s, px); g.rgb = max(mix(vec3(lum(g.rgb)), g.rgb, ${f(g.sat ?? 1)}), vec3(0))*${v3(g.tint || [1, 1, 1])}; b = b*(1.-g.a)+g.rgb*K*1.55; hide = max(hide, g.a);` : ''}
-      float dark = saturate(1.-lum(c)*${f(o.night ? .7 : 2.2)}); b += stars(rd, ${f(o.stars ?? .8)})*(1.-hide)*dark;
+      float dark = ${o.night ? 'skDrown(c*.35)' : 'skDrown(c*.7)'}; b += stars(rd, ${f(o.stars ?? .8)})*(1.-hide)*dark;
       ${ga ? `b += galaxy(rd, ${v3(unit(ga.axis))}, ${v3(ga.tint)}, 1.)*${f(ga.gain)}*(1.-hide)*life*dark;` : ''}
       ${au ? `b += aurora(rd, ${v3(au.low)}, ${v3(au.high)})*${f(au.gain)}*life*(1.+.8*uAudio.x)*(1.-hide);` : ''}
       c += b*T*up; float d = skSheet(rd, px)*${f(o.sheet ?? .8)}; vec3 lit = uSunColor*(skHG(dot(rd, s), .62)*.85+.085); c = c*(1.-d*.34)+lit*d*sqrt(T)*up;
