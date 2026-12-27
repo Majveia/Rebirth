@@ -78,7 +78,7 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     float Y = uCloudL.x+uCloudL.y*.3, h = max(uCam.y-Y, 12.), s = max(t, h/max(-rd.y, 1e-4)), w = min(s*s*2.*uProjInfo.y*uRes.w/h, 2600.); vec3 c = vec3(0);
     for (int j=0;j<3;j++){ vec3 p = uCam+rd*(s+w*((float(j)+n2)/3.-.5)); p.y = Y; p.y += clVol(p).x*1.16+6.; vec4 V = clVol(p); float q = V.y*1000.*uCloudS.y; c += sun*(p1*.42*exp(-q)+p2*.42*exp(-q*.36)+.0070*exp(-q*.09))+shade*V.z*.8; }
     L += T*c/3.; dm += s*T; dw += T; T = 0.; }
-  if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = (1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35))*(1.-.35*road); vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air = uHaze.x > .5 ? skAir(a)+uSunColor*skHalo(dot(a, uSunDir), uHaze.y)*(1.-uHaze.w) : textureLod(tEnv, a, 2.).rgb; L = mix(L, air*(1.-T), hz); o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
+  if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = (1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35))*(1.-.35*road); vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air = uHaze.x > .5 ? skAir(a)+uSunColor*skHalo(dot(a, uSunDir), uHaze.y) : textureLod(tEnv, a, 2.).rgb; L = mix(L, air*(1.-T), hz); o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
 `;
 
 // One pixel of every block is traced per frame; this puts them together at full resolution and keeps what was seen before.

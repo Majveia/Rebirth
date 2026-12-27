@@ -31,7 +31,7 @@ export default {
     // low cloud over a drowned city: dead it holds nothing but a little cold grey; alive it carries every colour the streets throw at it, and over the nave it has opened
     float veil(vec2 p, float px, out vec4 A){ vec2 t = uTime*vec2(.00033,-.00052); A = textureLod(tNoise2, p*.00021+t, 0.); vec2 q = A.xz-.5; vec4 B = textureLod(tNoise2, mat2(.80,.60,-.60,.80)*p*.00083+q*.17+t*1.7, max(0., log2(px*.42))); return A.x*.46+B.x*.34+B.z*.13+.07*A.z; }
     // the glow of the burning streets on the belly of the cloud: one fire behind the nave, orange on the roofs, magenta where it dies, everywhere else its embers
-    vec3 fire(vec3 rd){ float e = max(rd.y, 0.); vec2 n = vec2(0., ${NAVE.eye.toFixed(1)})-uCam.xz; float w = dot(rd.xz, n)/max(length(rd.xz)*(length(n)+60.), 1.), a = sqrt(e*e+.36*(1.-w)); return mix(vec3(1.,.105,.040), vec3(.43,.020,.25), smoothstep(.19, .46, a))*(2.9*exp(-a*5.4)+.08*exp(-e*3.)); }
+    vec3 fire(vec3 rd){ float e = max(rd.y, 0.); vec2 n = vec2(0., ${NAVE.eye.toFixed(1)})-uCam.xz; float w = dot(rd.xz, n)/max(length(rd.xz)*(length(n)+60.), 1.), a = sqrt(e*e+.36*(1.-w)); return mix(vec3(1.,.165,.030), vec3(.43,.020,.25), smoothstep(.20, .47, a))*(2.7*exp(-sq(a/.34))+.045*exp(-e*3.)); }
     vec3 skyColor(vec3 rd, float life, float detail){
       float e = rd.y, k = max(e, .02), H = 420., h = H-min(uCam.y, 300.); vec2 p = uCam.xz+rd.xz/k*h; float L = length(p-uCam.xz), far = exp(-L*.00022), a = atan(rd.x, -rd.z);
       vec3 dead = mix(vec3(.026,.033,.047), vec3(.015,.0195,.030), smoothstep(0., .6, e)), live = mix(vec3(.030,.013,.046), vec3(.007,.006,.020), smoothstep(-.02, .55, e)), glow = fire(rd); if (detail < .5) return mix(dead, live*1.1+glow*.07, life);
