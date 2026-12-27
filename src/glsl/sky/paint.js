@@ -65,7 +65,7 @@ export const WEB_PAINT = /* glsl */`
 vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.7+2.); W += .034*vn3(W*8.9+5.); W += .014*vn3(W*21.+1.);
   // walls between great voids: where the two nearest of a scattered crowd of centres are equally far away. Three equally far: a knot
   vec3 p = W*3.9, g = floor(p); float a = 9., b = 9., c = 9.; for (int z=-1;z<=1;z++) for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec3 i = g+vec3(x,y,z); float d = distance(p, i+.5+.48*h3(ivec3(i)+31)); if (d < a){ c = b; b = a; a = d; } else if (d < b){ c = b; b = d; } else if (d < c) c = d; }
-  float gas = fil(W*7.+4., 7), fine = gn(q*41.)*.6+gn(q*89.)*.4, big = smoothstep(-.55, .75, w0.z+.6*gn(q*3.1+8.)), wall = b-a, thread = exp(-wall/.032)*exp2(2.1*gas+1.3*fine), veil = exp(-wall/.17)*exp2(1.8*gas), node = exp(-(c-a)/.062)*exp2(1.9*gas+1.1*fine);
+  float gas = fil(W*7.+4., 7), fine = gn(q*41.)*.6+gn(q*89.)*.4, big = smoothstep(-.55, .75, w0.z+.6*gn(q*3.1+8.)), wall = b-a, thread = exp(-sq(wall/.072))*exp2(1.9*gas+1.7*fine), veil = exp(-wall/.21)*exp2(1.7*gas), node = exp(-sq((c-a)/.095))*exp2(1.7*gas+1.3*fine);   // ropes of gas with a rounded back: a sharp spine reads as lightning
   return vec4(.0010+.012*thread*big+.050*node, 0., .012*node+.0022*thread*big*big, .0040*veil*big+.017*thread*(.10+big)+.030*node); }`;
 
 // Stars. Three times as many with every fainter magnitude, in one unbroken law over the three layers, and as many as there is light left after the dust.
