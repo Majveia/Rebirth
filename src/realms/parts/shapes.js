@@ -13,7 +13,7 @@ export function band(R, w, t, seg = 256, e = Math.min(w, t) * .22) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere(); return g;
 }
 /** GLSL: relief from any height you can compute in the pixel (metres), without tangents */
-export const BUMP = 'vec3 bumpN(vec3 N, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h), hy = dFdy(h); vec3 a = cross(dy, N), b = cross(N, dx); float d = dot(dx, a); return normalize(abs(d)*N-sign(d)*(hx*a+hy*b)); }';
+export const BUMP = 'vec3 bumpN(vec3 N, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h), hy = dFdy(h); vec3 a = cross(dy, N), b = cross(N, dx); float d = dot(dx, a); vec3 r = abs(d)*N-sign(d)*(hx*a+hy*b); float l = dot(r, r); return l > 1e-24 && l < 1e24 ? r/sqrt(l) : N; }';
 /** GLSL: gold lines that stay honest at any distance: e = metres to the line, w = half width in metres, px = metres per pixel */
 export const SEAM = /* glsl */`float lineAA(float e, float w, float px){ float W = max(w, px*.6); return smoothstep(W+px*.5, max(0., W-px*.5), e)*saturate(w/W); }
   float seam(vec3 q, vec3 n, float size, float w, float few, float px){ vec3 a = abs(n); vec2 p = a.y > max(a.x, a.z) ? q.xz : a.x > a.z ? q.zy : q.xy; p = p/size+.13*vec2(gnoise(q.xz*(1.9/size)+q.y*(1.1/size)), gnoise(q.zy*(1.9/size)+9.))+.03*vec2(gnoise(p*(9./size)), gnoise(p.yx*(9./size)+4.));

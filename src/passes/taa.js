@@ -14,7 +14,7 @@ export class TAAPass {
       void main(){
         ivec2 c = ivec2(gl_FragCoord.xy), mx = ivec2(uRes.xy)-1, at = c; float own = texelFetch(tDepth, c, 0).x, z = own;
         for (int i=0;i<9;i++) if (i != 4){ ivec2 q = clamp(c+ivec2(i%3-1, i/3-1), ivec2(0), mx); float d = texelFetch(tDepth, q, 0).x; if (d < z){ z = d; at = q; } }
-        vec2 uv = vUV-uJitter, vel; if (z > 9e4){ vec4 q = uPrevVP*vec4(uPrevCam+viewRay(vUV)*1e4, 1.); vel = uv-(q.xy/q.w*.5+.5); } else vel = texelFetch(gD, at, 0).xy;
+        vec2 uv = vUV-uJitter, vel; if (z > 9e4){ vec4 q = uPrevVP*vec4(uPrevCam+viewRay(vUV)*1e4, 1.); vel = q.w > 1. ? uv-(q.xy/q.w*.5+.5) : vec2(9.); } else vel = texelFetch(gD, at, 0).xy; vel = clamp(vel, vec2(-9.), vec2(9.)); // what lay beside or behind the old view has no place in it. One division by nothing here would eat a hole into the picture that never closes
         float gone = 0.; if (uOld.z > .5){ // even the farthest of four old depths stood in front of us: we were hidden. what stood here moved otherwise: it has left
           float ez = z > 9e4 ? 1e5 : (uPrevVP*vec4(worldFrom(vUV, z), 1.)).w, far = 0., tol = .03+1.5*distance(uCam, uPrevCam)/ez; vec2 pm = vec2(0); ivec2 b = ivec2(floor((uv-vel)*uRes.xy+uOld.xy-.5));
           for (int i=0;i<4;i++){ vec4 m = texelFetch(tPrev, clamp(b+ivec2(i&1, i>>1), ivec2(0), mx), 0); far = max(far, 1./max(abs(m.w), 1e-5)); pm += m.xy*.25; }
@@ -48,7 +48,7 @@ export class TAAPass {
         float thin = max(max(min(M.x-L.x, M.x-R.x), min(M.x-U.x, M.x-D.x)), max(min(L.x, R.x), min(U.x, D.x))-M.x); thin = smoothstep(.08, .3, thin/(M.x+.02))*saturate(1.-2.5*gone)*(1.-live)*mix(.85, .97, uStill)*(M.x > m1.x ? mix(.8, 1., smoothstep(.3, .6, hi/M.x)) : 1.); hc = mix(hc, h, thin);
         // samples count as evidence; one frame brings E0 on average. With little behind us, or where light changes, glows and flies, trust the wide kernel: no dots, no blocks
         float E0 = PI/kS, n = lost ? 0. : max(M.a, 0.)*(1.-gone)*(1.-.6*(1.-calm*mix(.4, .97, wobble))*saturate(length(hc-h)*8.)), wide = max(live, 1.-saturate(n/(5.*E0))), e = mix(wS, E0, wide), cap = E0*mix(mix(mix(12., 7., saturate(speed*.05)), 96., uStill), 1.3, live);
-        n = min(n, cap); vec3 r = mix(hc, mix(sS/max(wS, 1e-6), yW, wide), e/(n+e)); oHis = vec4(r, min(n+e, cap)); oCol = vec4(itm(toR(r)), 1.); }` });
+        n = min(n, cap); if (lost || !(abs(hc.x)+abs(hc.y)+abs(hc.z) < 9.)){ hc = yW; n = 0.; } if (!(n < 1e4)) n = 0.; vec3 r = mix(hc, mix(sS/max(wS, 1e-6), yW, wide), e/(n+e)); if (any(isnan(r)) || any(isinf(r))){ r = vec3(0.); e = 0.; n = 0.; } oHis = vec4(r, min(n+e, cap)); oCol = vec4(itm(toR(r)), 1.); }` });
   }
   /** b: the newest picture in linear light, for everyone. h: two memories that share it as their first attachment */
   resize(W, H) { this.b?.dispose(); this.h?.forEach(t => t.dispose()); const b = this.b = rt(W, H); this.h = [0, 1].map(() => { const t = rt(W, H, { count: 2 }); t.textures[0].dispose(); t.textures[0] = b.texture; return t; }); this.u.uReset.value = 1; }

@@ -47,7 +47,7 @@ Surface evalSurface(vec3 V){
 const FS_G = o => /* glsl */`${FS_HEAD(o, 'GBUFFER_PASS')}
 layout(location=0) out vec4 gA; layout(location=1) out vec4 gB; layout(location=2) out vec4 gC; layout(location=3) out vec4 gD;
 void main(){
-  vec3 V = normalize(uCam-vWP); Surface s = evalSurface(V);
+  vec3 V = normalize(uCam-vWP); Surface s = evalSurface(V); { float l = dot(s.N, s.N); if (!(l > 1e-8 && l < 1e8)) s.N = V; } // a normal that is none would burn a hole into the light
   // Specular anti-aliasing (Tokuyoshi–Kaplanyan): widen roughness where the normal varies inside the pixel
   vec3 dx = dFdx(s.N), dy = dFdy(s.N); float kr = min(.18, .25*(dot(dx,dx)+dot(dy,dy)));
   s.rough = clamp(sqrt(sqrt(saturate(pow(max(s.rough, .02), 4.) + kr))), .03, 1.);
