@@ -11,8 +11,8 @@ const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ val
 /** black glass that is water after all. swell: rms slope of the waves 20 to 70 m long, 6 to 20 m, 2 to 6 m, and of everything finer; smear: how soon slopes too fine to see swallow the stars; gold: footprints; crest: light on wave edges */
 export const GLASS = { mirrorGain: .9, memory: 1, breath: 1, motes: 1, swell: [.0032, .0046, .0048, .0050], smear: .14, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4] };
 
-/** living water. deep/shallow: colour of the water itself under white light; absorb: per metre, r g b + how cloudy; chop 0..1; size of the waves (m); flow (m/s); rain, foam, caustics 0..1; wet: height of the dark band (m) */
-export const POOL = { deep: [.003, .045, .068], shallow: [.02, .15, .17], absorb: [.55, .15, .075, .10], chop: .5, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .42, veil: [0, 0, 0, 24] };
+/** living water. deep/shallow: colour of the water itself under white light; absorb: per metre, r g b + how cloudy; chop 0..1; size of the waves (m); flow (m/s); rain, foam, caustics 0..1; wet: height of the dark band (m); sheen: what it mirrors where you look straight down (real water: .02) */
+export const POOL = { deep: [.003, .045, .068], shallow: [.02, .15, .17], absorb: [.55, .15, .075, .10], chop: .22, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .42, sheen: .34, veil: [0, 0, 0, 24] };
 
 export class WaterPass {
   constructor(engine) {
@@ -21,7 +21,7 @@ export class WaterPass {
       tMirror: { value: null }, tMirrorV: { value: null }, tScene: { value: null }, tBelow: { value: null }, tEnvM: { value: null }, uMem: { value: 1 }, uPad: v4(1, 1, 0, 0), uMirrorLife: { value: 1 }, uSunDirM: v3(0, 1, 0), uSunColorM: v3(),
       tHeaven: { value: null }, tCalm: { value: null }, tSwell: { value: null }, tSwellP: { value: null }, uSettled: { value: 0 }, uSwell: v4(), tNear: { value: null },
       uDeep: v3(), uShallow: v3(0, .02, .03), uAbsorb: v4(.6, .25, .18, 1), uGain: { value: .96 }, uDepths: { value: new THREE.Vector2(1, 1) }, uGlass: v4(1, 1, 1, 1), uVeil: v4(.0128, 0, .0003, 24), uBounce: v3(.6, 1, 1.4), uOpen: G.uOpen,
-      uPool: v4(), uPool2: v4(),
+      uPool: v4(), uPool2: v4(), uSheen: { value: .02 },
       ...RIPPLE_U,
     };
     this.tri = new THREE.BufferGeometry(); this.tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -40,11 +40,11 @@ export class WaterPass {
   }
   /** water parameters can be changed at any time: water.set({ gold: .5 }) */
   set(p = {}) {
-    const k = this.params = { ...this.params, ...p }, u = this.u; u.uGain.value = k.mirrorGain; u.uDepths.value.x = k.motes; u.uMem.value = k.memory ?? 1; u.uGlass.value.set(k.gold, k.crest, k.through, k.smear); u.uSwell.value.fromArray(k.swell).multiplyScalar(k.breath); u.uVeil.value.fromArray(k.veil); u.uBounce.value.fromArray(k.bounce); u.uDeep.value.fromArray(k.deep || [0, 0, 0]); u.uShallow.value.fromArray(k.shallow || [0, .02, .03]); if (k.absorb) u.uAbsorb.value.set(k.absorb[0], k.absorb[1], k.absorb[2], k.absorb[3] ?? .3); u.uPool.value.set(k.chop ?? 0, k.size ?? 1, k.rain ?? 0, k.foam ?? 0); u.uPool2.value.set(k.flow?.[0] ?? 0, k.flow?.[1] ?? 0, k.caustics ?? 0, k.wet ?? 0); if (k.y !== undefined) G.uWaterY.value = k.y;
+    const k = this.params = { ...this.params, ...p }, u = this.u; u.uGain.value = k.mirrorGain; u.uDepths.value.x = k.motes; u.uMem.value = k.memory ?? 1; u.uGlass.value.set(k.gold, k.crest, k.through, k.smear); u.uSwell.value.fromArray(k.swell).multiplyScalar(k.breath); u.uVeil.value.fromArray(k.veil); u.uBounce.value.fromArray(k.bounce); u.uDeep.value.fromArray(k.deep || [0, 0, 0]); u.uShallow.value.fromArray(k.shallow || [0, .02, .03]); if (k.absorb) u.uAbsorb.value.set(k.absorb[0], k.absorb[1], k.absorb[2], k.absorb[3] ?? .3); u.uPool.value.set(k.chop ?? 0, k.size ?? 1, k.rain ?? 0, k.foam ?? 0); u.uPool2.value.set(k.flow?.[0] ?? 0, k.flow?.[1] ?? 0, k.caustics ?? 0, k.wet ?? 0); u.uSheen.value = k.sheen ?? .02; if (k.y !== undefined) G.uWaterY.value = k.y;
   }
   setRealm(realm) {
     const w = realm.water, mirror = this.engine.passes.mirror; if (this.mesh) { this.scene.remove(this.mesh); this.mesh.material.dispose(); this.mesh = null; } this.enabled = !!w; mirror.enabled = !!w && w.mirror !== false; G.uWaterY.value = w ? w.y ?? 0 : -1e4; G.uOpen.value = 0; this.heaven?.dispose(); this.wet?.dispose(); this.heaven = this.wet = null; this.ripples.clear(); this.ripples.shores.length = 0; this.live = null; if (!w) return;
-    this.mode = w.mode || (realm.walkWater ? 'glass' : 'pool'); this.params = {}; this.set({ ...GLASS, ...(this.mode === 'glass' ? {} : POOL), ...w, y: w.y ?? 0 }); const life = this.u.uMirrorLife.value = w.mirrorLife ?? 1; mirror.setRealm(realm, { life, sharp: this.mode === 'glass' }); this.u.uSunDirM.value.copy(mirror.look.sunDir); this.u.uSunColorM.value.copy(mirror.look.sunColor); this.u.uPad.value = mirror.pad;
+    this.mode = w.mode || (realm.walkWater ? 'glass' : 'pool'); this.params = {}; this.set({ ...GLASS, ...(this.mode === 'glass' ? {} : POOL), ...w, y: w.y ?? 0 }); const life = this.u.uMirrorLife.value = w.mirrorLife ?? 1; mirror.setRealm(realm, { life, sharp: this.mode === 'glass' }); this.u.uSunDirM.value.copy(mirror.look.sunDir); this.u.uSunColorM.value.copy(mirror.look.sunColor); this.u.uPad.value = mirror.pad; this.u.tAir = mirror.tAir; this.u.uAir = mirror.uAir;
     if (this.mode === 'glass') this.heaven = new Pass('water-heaven', { uniforms: { ...this.u, ...(realm.skyUniforms || {}) }, frag: HEAVEN_FS(realm.skyGLSL) });
     // a bank of earth is dark and wet where glass begins. A street is wet everywhere: a margin there would only be a black bar
     const land = realm.land, bank = this.mode === 'glass' && land && (land.rough ?? 1) > .45 ? BANK(land.detail) : '', lu = bank ? land.uniforms || {} : {}; if (bank) this.wet = new Pass('water-wet', { blend: 'fog', uniforms: { ...this.u, ...lu, gB: this.light.uniforms.gB }, frag: WET_FS(bank) });

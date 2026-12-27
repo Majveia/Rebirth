@@ -6,11 +6,13 @@ import * as THREE from 'three';
 import { G } from '../core/globals.js';
 import { rt, Pass, NEAREST } from '../core/fsq.js';
 import { EnvPass } from './env.js';
+import { Air } from './air.js';
+import { airOf } from '../glsl/sky.js';
 import { SHADOW_GLSL } from './shadows.js';
 
 const R = new THREE.Matrix4(), S = new THREE.Matrix4(), VM = new THREE.Matrix4(), PM = new THREE.Matrix4(), TM = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera(), C = new THREE.Vector4(), Q = new THREE.Vector4();
 const swap = (a, b) => { let t = a.x; a.x = b.x; b.x = t; t = a.y; a.y = b.y; b.y = t; t = a.z; a.z = b.z; b.z = t; if (a.isVector4) { t = a.w; a.w = b.w; b.w = t; } };
-const LAMPS = 8, OUT = 'layout(location=0) out vec4 o_;', POSE = 'lq = qrot(uRpq[i_], position)+uRpt[i_].xyz;';
+const LAMPS = 8, CROWN = .5 /* of a tree's leaves are enough here: in full bloom it would be a cut-out, this way the sky shines through it */, OUT = 'layout(location=0) out vec4 o_;', POSE = 'lq = qrot(uRpq[i_], position)+uRpt[i_].xyz;';
 
 const SETTLE = /* glsl */`layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; // the picture, a = coverage · how many samples stand behind it, and 1 / the distance of what it shows
 uniform sampler2D tCur, tMot, tGlow, tHist, tCount; uniform vec4 uPadM; uniform vec2 uHow; // uHow: there is a past · how still the eye is
@@ -43,6 +45,7 @@ export class MirrorPass {
     this.engine = engine; this.enabled = false; this.pad = new THREE.Vector4(1, 1, 0, 0); this.life = 1; this.scale = .6; this.sharp = false; this.target = null; this.past = null; this.fresh = true; this.poses = new Set(); this.rigs = new WeakMap(); this.list = []; this.hidden = []; this.save = { vpj: new THREE.Matrix4(), vp: new THREE.Matrix4(), pvp: new THREE.Matrix4(), res: new THREE.Vector4() };
     this.look = { sunDir: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Vector3(), ambient: new THREE.Vector3(1, 1, 1), fogColor: new THREE.Vector3(1, 1, 1), fog: new THREE.Vector4(), fogSun: new THREE.Vector4() };
     const env = G.tEnv.value, sh = G.tSH.value; this.env = new EnvPass(engine, 128); G.tEnv.value = env; G.tSH.value = sh; // its constructor claims the globals
+    const air = G.tAir.value; this.air = new Air(engine); this.airPass = this.air.pass; G.tAir.value = air; this.airK = new THREE.Vector4(0, 1, 1, 0); this.tAir = { value: air }; this.uAir = { value: G.uAir.value }; // and the air of the reborn world: without it a computed sky stays the dead one, even in the water
     this.far = new THREE.DataTexture(new Float32Array([1e5, 0, 0, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); this.far.needsUpdate = true;
     this.lamps = { uMLp: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) }, uMLc: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4()) } }; this.frame = 0;
     const T = () => ({ value: null }), gl = engine.gl; this.settle = new Pass('mirror-settle', { out: false, uniforms: { tCur: T(), tMot: T(), tGlow: T(), tHist: T(), tCount: T(), uPadM: { value: this.pad }, uHow: { value: new THREE.Vector2() } }, frag: SETTLE });
@@ -53,7 +56,7 @@ export class MirrorPass {
   /** sharp: one texel per internal pixel (black glass); otherwise the tier decides */
   setRealm(realm, { life = 1, sharp = false } = {}) {
     this.life = life; const k = realm.look(life), L = this.look; L.sunDir.fromArray(k.sunDir).normalize(); L.sunColor.fromArray(k.sunColor); L.ambient.fromArray(k.ambient || [1, 1, 1]); L.fogColor.fromArray(k.fogColor || [1, 1, 1]); L.fog.fromArray(k.fog || [.0003, .01, 0, 1]); L.fogSun.fromArray(k.fogSun || [1, 1, 1, .76]);
-    this.env.setRealm(realm); if (sharp !== this.sharp) { this.sharp = sharp; if (this.engine.w) this.resize(this.engine.w, this.engine.h); }
+    this.env.setRealm(realm); this.air.set(airOf(realm)); if (sharp !== this.sharp) { this.sharp = sharp; if (this.engine.w) this.resize(this.engine.w, this.engine.h); }
   }
   resize(w, h) {
     if (this.target) { this.glow.depthTexture = this.target.depthTexture = null; this.target.dispose(); this.glow.dispose(); this.depth.dispose(); this.past?.forEach(t => t.dispose()); this.past = null; } const e = this.engine, tier = e.quality, q = tier.mirror ?? .6, k = this.scale = this.sharp ? Math.min(1, q * 1.7) : q;
@@ -92,10 +95,11 @@ export class MirrorPass {
   get sh() { return this.sky === this.env.pre.texture ? this.env.sh.texture : this.engine.passes.env.sh.texture; }
   render() {
     if (!this.enabled) return; const e = this.engine, r = e.renderer, y = G.uWaterY.value, s = this.save, list = this.list, hidden = this.hidden, own = this.sky === this.env.pre.texture, g = this.pad; list.length = hidden.length = 0;
-    const life = G.uLifeOverride.value, env = G.tEnv.value, sh = G.tSH.value, dep = G.tDepth.value; this._look(); G.uLifeOverride.value = Math.max(life, this.life);
+    const life = G.uLifeOverride.value, env = G.tEnv.value, sh = G.tSH.value, dep = G.tDepth.value, air = G.tAir.value, airK = G.uAir.value; this._look(); G.uLifeOverride.value = Math.max(life, this.life);
+    if (own && this.air.of) { G.uAir.value = this.airK; this.air.update(); G.tAir.value = this.air.table.texture; } this.tAir.value = G.tAir.value; this.uAir.value = G.uAir.value;
     if (own) { if (this.env.dirty || this.frame++ % 6 === 0) this.env.render(); G.tEnv.value = this.env.pre.texture; G.tSH.value = this.env.sh.texture; }
     e.scene.traverseVisible(o => { if (!o.isMesh) return; if (o.userData.mirror) list.push(o); else hidden.push(o); }); e.fx.traverseVisible(o => { if (o.userData.mirror === false) hidden.push(o); });
-    for (const o of hidden) o.visible = false; this.poses.clear(); for (const o of list) { const m = o.userData.surf.mirrorMaterial; this.arm(m); if (m.userData.pose) this.poses.add(m.userData.pose); o.userData._mat = o.material; o.material = m; }
+    for (const o of hidden) o.visible = false; this.poses.clear(); for (const o of list) { const m = o.userData.surf.mirrorMaterial; this.arm(m); if (m.userData.pose) this.poses.add(m.userData.pose); o.userData._mat = o.material; o.material = m; if (o.name === 'crown') { const g = o.geometry; o.userData._n = g.instanceCount; g.instanceCount = g.instanceCount * CROWN | 0; } }
     const L = e.lights, near = L.length > LAMPS ? [...L].sort((a, b) => a.pos.distanceToSquared(e.camera.position) - b.pos.distanceToSquared(e.camera.position)) : L; for (let i = 0; i < LAMPS; i++) { const l = near[i], c = this.lamps.uMLc.value[i]; if (l && l.intensity > 0) { this.lamps.uMLp.value[i].set(l.pos.x, l.pos.y, l.pos.z, l.radius); c.set(l.color.r * l.intensity, l.color.g * l.intensity, l.color.b * l.intensity, 1); } else c.w = 0; }
     // the camera, reflected. Everything that builds rays or billboards from the camera basis sees the mirrored one
     s.vpj.copy(G.uVPJ.value); s.vp.copy(G.uVP.value); s.pvp.copy(G.uPrevVP.value); s.res.copy(G.uRes.value); R.set(1, 0, 0, 0, 0, -1, 0, 2 * y, 0, 0, 1, 0, 0, 0, 0, 1); S.makeScale(g.x, g.y, 1); S.elements[12] = g.x + 2 * g.z - 1; S.elements[13] = g.y + 2 * g.w - 1; const flip = () => { for (const k of ['uCamFwd', 'uCamRight', 'uCamUp']) G[k].value.y *= -1; G.uCam.value.y = 2 * y - G.uCam.value.y; G.uPrevCam.value.y = 2 * y - G.uPrevCam.value.y; };
@@ -104,8 +108,8 @@ export class MirrorPass {
     PM.copy(e.camera.projectionMatrix); PM.elements[8] -= G.uJitter.value.x * 2; PM.elements[9] -= G.uJitter.value.y * 2; PM.premultiply(S); if (G.uCam.value.y > y + .02) { const p = PM.elements; C.set(0, 1, 0, .03 - y).applyMatrix4(TM.copy(cam.matrixWorld).transpose()); Q.set((Math.sign(C.x) + p[8]) / p[0], (Math.sign(C.y) + p[9]) / p[5], -1, (1 + p[10]) / p[14]); C.multiplyScalar(2 / C.dot(Q)); p[2] = C.x; p[6] = C.y; p[10] = C.z + 1; p[14] = C.w; }
     G.uVPJ.value.multiplyMatrices(PM, VM); flip(); G.uMirrorPass.value = 1; G.uRes.value.set(this.target.width, this.target.height, 1 / this.target.width, 1 / this.target.height); G.tDepth.value = this.far;
     r.setRenderTarget(this.target); r.setClearColor(0, 0); r.clear(true, true, false); r.render(e.scene, cam); if (this.past) { r.setRenderTarget(this.glow); r.clear(true, false, false); r.render(e.fx, cam); }
-    flip(); G.uVPJ.value.copy(s.vpj); G.uVP.value.copy(s.vp); G.uPrevVP.value.copy(s.pvp); G.uRes.value.copy(s.res); G.uMirrorPass.value = 0; G.uLifeOverride.value = life; G.tEnv.value = env; G.tSH.value = sh; G.tDepth.value = dep; this._look();
-    for (const o of list) o.material = o.userData._mat; for (const o of hidden) o.visible = true;
+    flip(); G.uVPJ.value.copy(s.vpj); G.uVP.value.copy(s.vp); G.uPrevVP.value.copy(s.pvp); G.uRes.value.copy(s.res); G.uMirrorPass.value = 0; G.uLifeOverride.value = life; G.tEnv.value = env; G.tSH.value = sh; G.tDepth.value = dep; G.tAir.value = air; G.uAir.value = airK; this._look();
+    for (const o of list) { o.material = o.userData._mat; if (o.userData._n) { o.geometry.instanceCount = o.userData._n; o.userData._n = 0; } } for (const o of hidden) o.visible = true;
     for (const p of this.poses) for (let i = 0; i < p.q.value.length; i++) { p.pq.value[i].copy(p.q.value[i]); p.pt.value[i].copy(p.t.value[i]); }
     if (this.past) { const u = this.settle.uniforms, [a, b] = this.past; [u.tCur.value, u.tMot.value] = this.target.textures; u.tGlow.value = this.glow.texture; [u.tHist.value, u.tCount.value] = a.textures; u.uHow.value.set(this.fresh || e.passes.taa.u.uReset.value ? 0 : 1, e.still); this.settle.render(r, b); this.past.reverse(); this.fresh = false; }
   }
