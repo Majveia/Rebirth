@@ -5,7 +5,7 @@ import { HUES, SIZE } from './plan.js';
 const LO = [-384, 0, -576], HI = [384, 160, 448];
 export const neonU = { tNeon: { value: null }, tNeonD: { value: null }, uNeon: { value: new THREE.Vector4(1, 0, 0, 0) } }; // x gain (breathes with the music) · y how much of the living city glimmers up through the puddles · z the lamp that still works
 /** where the dragon is, for everybody who has to make room: 64 strips of the avenue (middle, width, weight), and its head */
-export const wyrmU = { tAisle: { value: null }, uWyrm: { value: new THREE.Vector4(0, 60, -250, 0) } };
+export const wyrmU = { tAisle: { value: null }, uWyrm: { value: new THREE.Vector4(0, 60, -250, 0) }, uRose: { value: 0 } }; // uRose: the window burns although the city is dark
 neonU.uThirst = { value: wyrmU.uWyrm.value }; // the same four numbers under another name, for shaders that already know the first
 /** it still drinks: where it passes, signs and windows sink and flicker, and for a moment it is the only lamp in the street */
 export const THIRST = 'uniform vec4 uWyrm; float drunk(vec3 P){ return 1.-.64*uWyrm.w*exp(-sq(distance(P, uWyrm.xyz)/40.)); }\n';

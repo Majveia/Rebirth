@@ -102,7 +102,7 @@ float waveEdge(vec3 p){ return sin(p.x*.071+sin(p.z*.043)*2.1)*3. + sin(p.z*.093
 // 0 = asleep, 1 = reborn, at world position p
 float lifeAt(vec3 p){ float l = uLifeBase; float e = waveEdge(p);
   for (int i = 0; i < ${MAX_WAVES}; i++){ vec4 w = uWaves[i]; if (w.w > 0.){ float d = distance(p.xz, w.xz) + e; l = max(l, smoothstep(0., 1., (w.w-d)/(5.+min(w.w, 400.)*.07))); } }
-  l = max(l, uLifeOverride); if (uDrain.w < 1.) l *= mix(uDrain.w, 1., smoothstep(-1., 1., (uDrain.z-distance(p.xz, uDrain.xy)-e)/(10.+uDrain.z*.07))); return l; }
+  l = max(l, uLifeOverride); if (uDrain.w < 1. && uLifeOverride <= 0.) l *= mix(uDrain.w, 1., smoothstep(-1., 1., (uDrain.z-distance(p.xz, uDrain.xy)-e)/(10.+uDrain.z*.07))); return l; }
 // 1 exactly on a travelling front (multiply by uWaveGlow)
 float frontAt(vec3 p){ float f = 0.; float e = waveEdge(p);
   for (int i = 0; i < ${MAX_WAVES}; i++){ vec4 w = uWaves[i]; if (w.w > 0.){ float d = w.w - (distance(p.xz, w.xz) + e); float k = 1.6+min(w.w, 400.)*.012; f = max(f, d > 0. ? exp(-d/(k*4.)) : exp(d/k)); } }
