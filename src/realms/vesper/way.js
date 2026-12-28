@@ -59,6 +59,6 @@ export function way() {
   const up = { n: backs(n, r.slice(-20), r.slice(0, 20)), r: backs(r, n.slice(-20), n.slice(0, 20)), f: backs(f, n.slice(-20), n.slice(0, 20)) }; const pack = (A, U, id) => { const o = A.map((q, i) => ({ p: q.slice(0, 3), up: U[i], sway: q[3], pace: q[4], wall: q[5] })); o.id = id; return o; };
   const out = { n: pack(n, up.n, 'n'), r: pack(r, up.r, 'r'), f: pack(f, up.f, 'f') }; out.n.home = true; // where it sleeps: its neck stands out from the wall under the rose
   const extra = (P, id, home, wall) => { const [a, b] = P, to = home ? [JOIN, R[1]] : [N[0], N[1]], A = walk([[2 * a[0] - b[0], 2 * a[1] - b[1], 2 * a[2] - b[2], a[3], a[4]], ...P, ...to], 1, P.length + 1), next = home ? r : n; soft(A, 6, [A[0], next[0]]); const o = pack(A, backs(A, [], next.slice(0, 20), wall), id); o.home = !!home; return o; };
-  out.rings = [extra(C, 'court'), extra(S, 'station', true), extra(Q, 'garden'), extra(U, 'skyway', false, q => unit([0, q[1] - axis(q[0]), q[2] + 192]))];
+  out.rings = [extra(C, 'court'), extra(S, 'station', true), extra(Q, 'garden'), extra(U, 'skyway', false, q => unit([0, q[1] - axis(q[0]), q[2] + 192]))]; out.rings[0].low = (x, z) => (Math.abs(z - 224) < 4.4 && x > -47 && x < -11 ? 8.4 : -99); // over the little red gates its head stays above them
   out.bed = out.r.findIndex((q, i) => i > 60 && q.p[2] > W + 9.5 && q.p[1] < 60); return out;
 }
