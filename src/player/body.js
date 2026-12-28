@@ -9,8 +9,8 @@ import { NB, HEART, unit, MAT, FACE, EYE } from './skeleton.js';
 import { clamp, mix, ss, qaxis } from './anim.js';
 import { INK, CLOTH } from './ink.js';
 
-/** uniforms shared by everything the Pilgrim is made of. uHalo: position + strength of the light behind the head. uGlow: gold · seam · how far the gold has run · energy. uLive: call · mending · gaze (yaw, pitch). uHair: how closely the hair lies round the face */
-export const hero = { uOrg: { value: new THREE.Vector3() }, uOrgPrev: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() }, uLid: { value: new THREE.Vector2(1, 1) }, uHair: { value: 1 } };
+/** uniforms shared by everything the Pilgrim is made of. uHalo: position + strength of the light behind the head. uGlow: gold · seam · how far the gold has run · energy. uLive: call · mending · gaze (yaw, pitch). uHair: how closely the hair lies round the face. uStain: the sun comes through stained glass here */
+export const hero = { uOrg: { value: new THREE.Vector3() }, uOrgPrev: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() }, uLid: { value: new THREE.Vector2(1, 1) }, uHair: { value: 1 }, uStain: { value: 0 } };
 export const dataTex = (w, h) => { const t = new THREE.DataTexture(new Float32Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.FloatType); Object.assign(t, NEAREST, { generateMipmaps: false }); t.needsUpdate = true; return t; };
 export const VPARS = /* glsl */`uniform vec3 uOrg, uOrgPrev;
 vec3 qr(vec4 q, vec3 v){ vec3 t = 2.*cross(q.xyz, v); return v + q.w*t + cross(q.xyz, t); }
@@ -46,7 +46,7 @@ const VERT = /* glsl */`
 #endif
 `;
 const PAINT = /* glsl */`${HERO}${INK}${CLOTH}${TO_FACE}
-uniform vec2 uLid; uniform float uHair; const vec3 EC = ${glv(EYE.C)}, EE = ${glv(EYE.e)}, EF = ${glv(EYE.f)}, EU = ${glv(EYE.u)};
+uniform vec2 uLid; uniform float uHair, uStain; const vec3 EC = ${glv(EYE.C)}, EE = ${glv(EYE.e)}, EF = ${glv(EYE.f)}, EU = ${glv(EYE.u)};
 vec2 lidLine(float s, float o){ float g = pow(max(0., 1.-s*s*${glf(1 / EYE.half ** 2)}), .8), c = ${glf(EYE.shut * Math.PI / 180)}; return c+vec2(${glf((EYE.up - EYE.shut) * Math.PI / 180)}, ${glf((EYE.low - EYE.shut) * Math.PI / 180)})*g*o; }
 float seg(vec2 p, vec2 a, vec2 b){ p -= a; b -= a; return length(p-b*saturate(dot(p, b)/dot(b, b))); }
 const vec2 TEAR[11] = vec2[11](vec2(1.52, -.30), vec2(1.70, -.95), vec2(1.58, -1.75), vec2(2.02, -2.65), vec2(2.12, -3.75), vec2(2.72, -4.75), vec2(2.78, -5.95), vec2(3.30, -7.15), vec2(3.26, -8.35), vec2(3.72, -9.75), vec2(3.60, -11.4));
@@ -65,6 +65,12 @@ void face(vec3 q, float a, inout Surface s, vec3 V){
   float scalp = max(smoothstep(7.5, 8.9, q.y+.045*ax*ax*step(q.z, 9.9)), smoothstep(1.7, .5, q.z)*smoothstep(-6.4, -5., q.y)); s.albedo = mix(s.albedo, vec3(.008), scalp); s.param *= 1.-scalp;
   if (q.x < .8 && q.z > 1.){ float d = tear(vec2(-q.x, q.y)), g = hairline(d, .036, a)*uGlow.y; if (g > .002){ gild(s, min(g, 1.), s.N, .22); s.emissive += FIRE*g*uGlow.x*(.16+1.5*uLive.x+2.*uLive.y); } }
 }
+// the sun at a point, one soft look at its shadow
+float keySeen(vec3 P){ float lit = terrainSun(P);
+#ifdef GBUFFER_PASS
+  P += uSunDir*.05; for (int c = 0; c < 2; c++){ vec3 q = (uShadowVP[c]*vec4(P, 1.)).xyz; vec2 m = abs(q.xy*2.-1.); if (max(m.x, m.y) > .96 || q.z > 1.) continue; ivec2 at = ivec2(q.xy*uShadowInfo.y)+ivec2(c&1, c>>1)*int(uShadowInfo.y); float s = 0.; for (int i = 0; i < 4; i++) s += step(q.z-.00002, texelFetch(tShadow, at+ivec2(i&1, i>>1), 0).x); return lit*s*.25; }
+#endif
+  return lit; }
 /** where the pen works on a face, and only there: the hollow between eye and brow, one side of the nose, under nose, lip and jaw. every line follows the form it lies on. sh: how dark the light leaves it */
 float pen(vec3 q, vec3 N, float sh, float near){
   float ax = abs(q.x), r = length(vec2(ax-3.2, (q.y-.05)*1.22)), front = smoothstep(4., 6., q.z), m = 0., x = 0., y = 0., k;
@@ -98,7 +104,9 @@ const FRAG = /* glsl */`
     vec3 d = normalize(vec3(-.52, .80, .20)), g = normalize(vec3(.80, .50, .30)); float sh = smoothstep(.40, .03, l), ink = hd ? pen(q, s.N, sh, near) : max(strokes(dot(p, d), dot(p, g), sh*.55, 4.4), strokes(dot(p, normalize(d+g*.9)), dot(p, g), smoothstep(.26, .02, l)*.45, 4.4));
     float e = 1.-saturate(dot(s.N, V)), edge = smoothstep(.74, .97, e)*.75; s.albedo *= 1.-max(ink*mix(.14, .66, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .30, .9)*smoothstep(.25, .85, s.ao)+s.albedo*vec3(1., .87, .72)*uHalo.w*.045;
     // skin takes coloured light from below only softly, or it turns into a mask: most of its soft light is its own, two thirds of the way to grey
-    { vec3 c = textureLod(tEnv, normalize(s.N+vec3(0., .30, 0.)), 5.5).rgb*uAmbient; c = mix(vec3(lum(c)), c, .36)*vec3(1.03, 1., .95)*min(1., .50/max(lum(c), 1e-4)); s.emissive += s.albedo*c*s.ao*.66; s.ao *= .40; } } // the last: the sun behind the head shows through a little
+    { vec3 c = textureLod(tEnv, normalize(s.N+vec3(0., .30, 0.)), 5.5).rgb*uAmbient; c = mix(vec3(lum(c)), c, .36)*vec3(1.03, 1., .95)*min(1., .50/max(lum(c), 1e-4)); s.emissive += s.albedo*c*s.ao*.66; s.ao *= .40; }
+    // nor may a pane of coloured glass cut the face in two: there most of the sun reaches skin as plain light
+    if (uStain > 0.){ s.emissive += s.albedo*uSunColor*(saturate((dot(s.N, uSunDir)+.135)/1.29)*keySeen(vWP)*uStain*.40); s.albedo *= 1.-.68*uStain; } } // the last: the sun behind the head shows through a little
   else if (m == ${MAT.EYE}) eyes(toFace(p), px/${FU}, s);
   else if (m == ${MAT.LASH}){ s.albedo = vec3(.006); s.rough = .5; }
   else if (m == ${MAT.MAIL}) mail(uv, px, s, V);

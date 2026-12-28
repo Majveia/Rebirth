@@ -3,6 +3,7 @@
 //   shatter(k)   0 whole … 1 gone      visible   show or hide everything      lookAt(v | null)   something worth looking at
 import * as THREE from 'three';
 import { G } from '../core/globals.js';
+import { room } from '../core/room.js';
 import { B } from './skeleton.js';
 import { Dancer, clamp, mix, ss, qrot } from './anim.js';
 import { Body, hero } from './body.js';
@@ -28,7 +29,7 @@ export class Pilgrim {
   /** on a treadmill the ground runs instead of the hero (studio only) */
   set tread(v) { this.anim.tread = v; }
   update(dt, player) {
-    if (this.engine.quality?.id !== this.tier) this.fit(this.engine.quality.id);
+    if (this.engine.quality?.id !== this.tier) this.fit(this.engine.quality.id); if (room.glsl !== this.room) { this.room = room.glsl; hero.uStain.value = room.glsl.includes('ROOM_TINT') ? 1 : 0; }
     const a = this.anim, { k, broken } = this, e = this.env, w = G.uWind.value, world = this.ctx.world, energy = clamp(player.energy ?? 1); a.update(dt, player); const t = a.t, vel = a.vel, gust = w.z * (1.5 + .9 * Math.sin(t * .53 + 1) + .6 * Math.sin(t * 1.31));
     e.wind = [w.x * gust - vel.x, -vel.y, w.y * gust - vel.z]; e.run = [vel.x, vel.y, vel.z]; if (a.on) { e.run[0] -= player.carry.x; e.run[1] -= player.carry.y; e.run[2] -= player.carry.z; } // over the ground, or over the creature they stand on
     const gr = world.groundAt(player.pos.x, player.pos.z, player.pos.y + .7); e.floor = Math.max(gr - a.org.y, -9); if (world.normalAt) { world.normalAt(player.pos.x, player.pos.z, nrm, .3, player.pos.y + .7); e.slope = nrm.y > .5 ? [nrm.x, nrm.y, nrm.z] : [0, 1, 0]; }
