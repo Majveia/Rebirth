@@ -45,7 +45,7 @@ vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float r = sqrt(max
 // ice or fine dust, very high, combed out by the wind (painted, see cirrus.js). 0..1. more = how much further it spreads. skEdge: 0..1 on the flank of a fibre that looks at the sun
 float skEdge = 0.;
 float skSheet(vec3 rd, float px, float more){ skEdge = 0.; if (rd.y <= .012) return 0.; float h = rd.y+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), n = vec2(-w.y, w.x), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, n));
-  float cover = smoothstep(.40-more*.12, .58-more*.10, textureLod(tNoise2, q*vec2(.031, .060)+vec2(.37, .11), max(0., log2(px*31./(h*h)))).x)*smoothstep(.012, .12, rd.y); if (cover <= 0.) return 0.;   // between the fields the sky is clear, and free
+  float cover = smoothstep(.45-more*.15, .61-more*.12, textureLod(tNoise2, q*vec2(.031, .060)+vec2(.37, .11), max(0., log2(px*31./(h*h)))).x)*smoothstep(.012, .12, rd.y); if (cover <= 0.) return 0.;   // between the fields the sky is clear, and free
   vec2 r = normalize(p), a = vec2(dot(r, w), dot(r, n))*px/(h*h), b = vec2(-a.y, a.x)*h; const mat2 K = mat2(.150, 0., 0., .285), L = mat2(.402, .058, -.106, .764);   // what a pixel covers up there: long towards the horizon. The second look is finer and a little askew
   vec4 A = textureGrad(tCirrus, K*q, K*a, K*b), B = textureGrad(tCirrus, L*q+.31, L*a, L*b); skEdge = saturate((dot(uSunDir.xz, n) > 0. ? 1. : -1.)*(1.-A.b-B.b)*1.6);
   return cover*saturate(A.r*(.50+.95*B.r)+A.g*.07); }

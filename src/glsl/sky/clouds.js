@@ -48,7 +48,8 @@ float hgc(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*s
 // metres inside the cloud. f = depth from the volume. det 1 billows and cauliflower, 2 + crumbs, 3 + threads close to the eye. clLod: how much noise fits into a pixel here
 // clBulge: on the back of a billow (> 0) or in the crease between two (< 0). clAhead: how deep the great form is 48 m nearer to the sun
 float clLod = 0., clBulge = 0., clAhead = 0.;
-float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float b = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)).y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.; clBulge = b;
+float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float b = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)).y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.-max(-f-14., 0.)*.5; clBulge = b;   // what the noise throws far outside the form is held back: no loose flakes
+ 
   if (det > 1.) d += (textureLod(tNoise3, k*8.1+.17, max(clLod+3., 0.)).y-.52)*uCloudS.z*17.*min(det-1., 1.); if (det > 2.) d += (textureLod(tNoise3, k*25.3+.07+uTime*.002, max(clLod+4.7, 0.)).z-.45)*uCloudS.z*7.*(det-2.); return d; }
 // metres of cloud between p and the sun: three close steps for the relief, the volume for the rest
 float clSun(vec3 p, float det){ vec3 q = p+uSunDir*5.; float od = saturate(clBody(q, clVol(q).x, min(det, 2.))*SOFT)*10.; q = p+uSunDir*18.; od += saturate(clBody(q, clVol(q).x, 1.)*SOFT)*20.; q = p+uSunDir*48.; vec4 V = clVol(q); clAhead = V.x; return od+saturate(clBody(q, V.x, 1.)*SOFT)*36.+V.y*1000.; }
@@ -73,8 +74,8 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     float q = od*uCloudS.y;
     // the great form decides where the sun reaches: a rim on its side, a blush around the corner, none behind. Folds and creases see less of the sky
     float face = clamp((f-clAhead)*.024, -1., 1.), lit = mix(.14, 1., smoothstep(-.20, .45, face)), fold = mix(.50, 1.40, saturate(.5-f*.022))*mix(.74, 1.20, smoothstep(-.26, .24, bulge));
-    float turn = face*.5+.5; vec3 c = sun*(p1*lit*exp(-q) + (p2*.42*mix(.45, 1., lit)*exp(-q*.36)+.0070*exp(-q*.09))*mix(vec3(.30,.185,.66), vec3(1), smoothstep(.16, .52, lit)))   // what light is left deep in the shade has wandered long: it comes out the colour of wine
-      + (up*(.12+.62*high*high)+mix(dusk, dawn, turn*turn*turn)*(1.15-.75*high))*V.z*(.45+.55*exp(-d*.06))*fold;
+    float turn = face*.5+.5; vec3 c = sun*(p1*lit*exp(-q) + (p2*.42*mix(.45, 1., lit)*exp(-q*.36)+.0070*exp(-q*.09))*mix(vec3(.30,.185,.66), vec3(1), smoothstep(19., 7., q)))   // what light is left deep in the shade has wandered long: it comes out the colour of wine
+      + (up*(.12+.62*high*high)+mix(dusk, dawn*mix(vec3(.50,.36,.86), vec3(1), high), turn*turn)*(1.15-.75*high))*V.z*(.45+.55*exp(-d*.06))*fold;
     if (uBolt.w > 0.){ float r = distance(p, uBolt.xyz); c += vec3(.60,.70,1.)*uBolt.w*(70.*exp(-r/170.)/(1.+sq(r/60.))+.55*exp(-r/480.)); }
     float a = exp(-k*dt); L += T*(1.-a)*c; dm += t*T*(1.-a); dw += T*(1.-a); T *= a; t += dt*(.85+.3*n2); }
   if (T > .03 && rd.y < 0. && z > 9e4){   // beyond the reach of the march the sea is a lit sheet: three looks along the pixel's long footprint
@@ -104,4 +105,4 @@ void main(){ float z = min(linZ(vUV), 3e4), W = 0.; vec2 f = (vUV-uJitter)*uRes.
   // a gold-white line where a cloud ends against the sky on the side of the sun: 14 thousandths of a radian wide, only where the sun has reached that flank, torn where a billow folds
   if (uHaze.w <= 0. || o.a > .9 || z < 2.9e4) return; vec3 rd = viewRay(vUV); if (rd.y < -.02) return; float dx = dot(normalize(cross(rd, vec3(0,1,0))), uSunDir), sx = dx/(abs(dx)+.03), px = 2.*uProjInfo.y*uRes.w, open = 0.; vec2 dir = normalize(vec2(sign(dx), .22))*uRes.zw/px;
   for (int i=1;i<4;i++){ vec2 u = vUV+dir*(.0042*float(i)); if (u.x > 0. && u.x < 1. && linZ(u) > 9e4) open = max(open, textureLod(tCur, u-uJitter, 0.).a*(1.22-.30*float(i))); }
-  float day = smoothstep(.055, .20, lum(o.rgb)/max(1.-o.a, .05)/max(lum(uSunColor), 1e-3)); o.rgb += uSunColor*vec3(1.,1.24,1.52)*uHaze.w*(1.-o.a)*open*open*day*abs(sx)*smoothstep(.40, .54, textureLod(tNoise2, rd.xy*vec2(3.1, 4.3)+rd.z, 0.).x)*smoothstep(-.02, .05, rd.y); }`;
+  float day = smoothstep(.055, .20, lum(o.rgb)/max(1.-o.a, .05)/max(lum(uSunColor), 1e-3)); o.rgb += uSunColor*vec3(1.,1.24,1.52)*uHaze.w*(1.-o.a)*open*open*day*abs(sx)*smoothstep(.36, .47, textureLod(tNoise2, rd.xy*vec2(3.1, 4.3)+rd.z, 0.).x)*smoothstep(-.02, .05, rd.y); }`;
