@@ -16,8 +16,10 @@ const nrm = new THREE.Vector3();
 export class Pilgrim {
   constructor(engine, ctx) {
     Object.assign(this, { engine, ctx, k: 1, broken: 0, group: new THREE.Group(), anim: new Dancer(ctx), body: new Body(), gown: new Gown(engine.quality?.id), halo: new Halo(engine), ribbons: new Ribbons(), light: { pos: new THREE.Vector3(), color: new THREE.Color(1, .62, .28), radius: 4.2, intensity: 0 }, env: { wind: [0, 0, 0], run: [0, 0, 0], slope: [0, 1, 0], floor: -9 } });
-    this.group.name = 'pilgrim'; this.group.add(this.body.group, this.gown.group, this.halo.mesh, this.ribbons.mesh); engine.scene.add(this.group); this.ready = this.body.ready; this.fresh = true; engine.hooks.pre.push(() => this.present()); this.adorn();
+    this.group.name = 'pilgrim'; this.group.add(this.body.group, this.gown.group, this.halo.mesh, this.ribbons.mesh); engine.scene.add(this.group); this.ready = this.body.ready; this.fresh = true; engine.hooks.pre.push(() => this.present()); this.adorn(); this.fit(engine.quality?.id);
   }
+  /** small machines get the light copy of the body and a coarser cloth */
+  fit(tier) { if (this.tier !== undefined) this.gown.tier(tier); this.tier = tier; this.body.plain(tier === 'low'); }
   get visible() { return this.group.visible; } set visible(v) { this.group.visible = !!v; }
   assemble(k) { this.k = clamp(k); this.group.visible = this.k > .001; }
   shatter(k) { this.broken = clamp(k); }
@@ -25,6 +27,7 @@ export class Pilgrim {
   /** on a treadmill the ground runs instead of the hero (studio only) */
   set tread(v) { this.anim.tread = v; }
   update(dt, player) {
+    if (this.engine.quality?.id !== this.tier) this.fit(this.engine.quality.id);
     const a = this.anim, { k, broken } = this, e = this.env, w = G.uWind.value, world = this.ctx.world, energy = clamp(player.energy ?? 1); a.update(dt, player); const t = a.t, vel = a.vel, gust = w.z * (1.5 + .9 * Math.sin(t * .53 + 1) + .6 * Math.sin(t * 1.31));
     e.wind = [w.x * gust - vel.x, -vel.y, w.y * gust - vel.z]; e.run = [vel.x, vel.y, vel.z]; const gr = world.groundAt(player.pos.x, player.pos.z, player.pos.y + .7); e.floor = Math.max(gr - a.org.y, -9); if (world.normalAt) { world.normalAt(player.pos.x, player.pos.z, nrm, .3, player.pos.y + .7); e.slope = nrm.y > .5 ? [nrm.x, nrm.y, nrm.z] : [0, 1, 0]; }
     const whole = 1 - ss(0, .35, broken), glow = hero.uGlow.value; this.body.scatter(k, broken, t, a); this.gown.update(dt, a, e, ss(.80, 1, k) * whole); this.halo.update(dt, a, energy, ss(.68, .92, k) * whole, this.group.visible); this.ribbons.update(dt, a, e, this.gown, ss(.90, 1, k) * whole);
