@@ -103,7 +103,7 @@ vec3 cosmos(vec3 rel, vec3 rd){ float p0, p1, p2; vec3 d = normalize(layer(rel, 
   return c + starfield(d, 34., 1., p0, .85)*1.2 + starfield(d1, 58., 2., p1, .7)*.8 + starfield(d2, 26., 3., p2, .5)*1.5 + starfield(d, 120., 4., p0, .55)*.35; }
 `;
 const INNER = /* glsl */`
-  float px = pxAt(vWP), hem = min(vD.x, vD.y), fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, m = max(hairline(abs(hem-.004), .0010, px), (1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw))*smoothstep(.0028, .0066, px)); s.model = M_UNLIT; s.albedo = vec3(0); vec3 rd = normalize(vWP-uCam), night = vec3(0); float open_ = smoothstep(.02, .45, uLive.x), p_; vec3 d0 = normalize(layer(vWP-uOrg, rd, 1.6, p_)); vec3 ink = vec3(.0012, .0012, .0016)+vec3(1., .96, .88)*dot(starfield(d0, 26., 2., p_, .22), vec3(.33)); if (open_ > 0.) night = cosmos(vWP-uOrg, rd)*(.50+.35*uGlow.w+.9*uLive.x);
+  float px = pxAt(vWP), hem = min(vD.x, vD.y), fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, m = max(hairline(abs(hem-.004), .0010, px), (1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw))*smoothstep(.0028, .0066, px)); s.model = M_UNLIT; s.albedo = vec3(0); vec3 rd = normalize(vWP-uCam), night = vec3(0); float open_ = smoothstep(.02, .45, uLive.x); vec3 ink = vec3(.0012, .0012, .0016); if (open_ > 0.) night = cosmos(vWP-uOrg, rd)*(.50+.35*uGlow.w+.9*uLive.x);
   s.emissive = mix(mix(ink, night, open_), mix(FIRE, LIGHT, .4)*uGlow.x*.40*open_, m)*mix(.30, 1., smoothstep(0., .16, vF.w));
   unfurl(vF, s);
 `;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { makeSurface, surfaceMesh } from '../core/surface.js';
 import { NEAREST } from '../core/fsq.js';
 import { lidGLSL, glf, glv } from '../kit/lids.js';
-import { NB, HEART, unit, MAT, FACE, EYE } from './skeleton.js';
+import { B, NB, HEART, unit, MAT, FACE, EYE } from './skeleton.js';
 import { clamp, mix, ss, qaxis } from './anim.js';
 import { INK, CLOTH } from './ink.js';
 
@@ -31,6 +31,7 @@ uniform highp sampler2D tBones, tShards; uniform float uApart, uMain; ${TO_FACE}
 void skin(int row, vec3 b, out vec3 p, out vec4 r){ vec4 d = vec4(0), r0 = texelFetch(tBones, ivec2(int(aBI.x+.5)*2, row), 0); r = vec4(0);
   for (int k = 0; k < 4; k++){ float w = aBW[k]; if (w < .002) continue; ivec2 c = ivec2(int(aBI[k]+.5)*2, row); vec4 q = texelFetch(tBones, c, 0); if (dot(q, r0) < 0.) w = -w; r += q*w; d += texelFetch(tBones, c+ivec2(1, 0), 0)*w; }
   float l = 1./length(r); r *= l; d *= l; p = qr(r, b) + 2.*(r.w*d.xyz - d.w*r.xyz + cross(r.xyz, d.xyz)); }
+vec3 joint(int row, int bone, vec3 v){ vec4 q = texelFetch(tBones, ivec2(bone*2, row), 0), d = texelFetch(tBones, ivec2(bone*2+1, row), 0); return qr(q, v)+2.*(q.w*d.xyz-d.w*q.xyz+cross(q.xyz, d.xyz)); }
 void shard(int row, inout vec3 p, inout vec3 n){ ivec2 c = ivec2(0, int(aMisc.x+.5)+row*256); vec4 q = texelFetch(tShards, c, 0), v = texelFetch(tShards, c+ivec2(1, 0), 0), o = texelFetch(tShards, c+ivec2(2, 0), 0); p = v.xyz + qr(q, (p-v.xyz)*v.w) + o.xyz; n = qr(q, n); vHeat = o.w; }
 // lids turn about the line from corner to corner; lashes ride on their edges
 void blink(inout vec3 b, inout vec3 n, float o){ vec3 f = toFace(b), m = vec3(n.xy, -n.z); if (int(aMisc.w+.5) == ${MAT.LASH}){ float sg = f.x < 0. ? -1. : 1.; vec3 q = vec3(f.x*sg, f.yz)-EC; float s = clamp(dot(q, EE), -HALF_*.97, HALF_*.97); vec2 e = lidEdges(s); float g = aUV.x > .4 ? e.x : e.y, a = lidTurn(EE*s+(EF*cos(g)+EU*sin(g))*1.6, o), c = cos(a), z = sin(a), F = dot(q, EF), U = dot(q, EU); q = EC+EE*dot(q, EE)+EF*(F*c-U*z)+EU*(F*z+U*c); f = vec3(q.x*sg, q.yz); } else lid(f, m, o); b = vec3(f.x, f.y*${FU}+${glf(FACE.y)}, -f.z*${FU}-${glf(FACE.z)})*vec3(${FU}, 1., 1.); n = vec3(m.xy, -m.z); }
@@ -39,6 +40,7 @@ const VERT = /* glsl */`
   vec3 b = position+vec3(0., .93, 0.), b1 = b, n0 = normal, n1 = normal, p, pp; vec4 r, r1; vHeat = 0.; vB = b; vMat = int(aMisc.w+.5);
   if (b.y > 1.69 && b.z < -.03 && (vMat == ${MAT.SKIN} || vMat == ${MAT.LASH})){ blink(b, n0, LID_OPEN*uLid.x); blink(b1, n1, LID_OPEN*uLid.y); }
   skin(0, b, p, r); skin(1, b1, pp, r1); N = qr(r, n0);
+  { float sd = b.x < 0. ? -1. : 1.; vec3 w = vec3(.5019*sd, 1.0418, -.0192); float t = dot(b-w, vec3(.5203*sd, -.8455, -.1201)); if (t > -.01 && abs(b.x) > .40 && b.y < 1.12){ int hb = sd > 0. ? ${B.handR} : ${B.handL}; float k = .15*smoothstep(-.005, .05, t); p += (p-joint(0, hb, w))*k; pp += (pp-joint(1, hb, w))*k; } } // hands as one draws them: a little larger than they are
   if (uApart > .5){ vec3 n2 = N; shard(1, pp, n2); shard(0, p, N); }
   P = uOrg+p; PP = uOrgPrev+pp; vL = vec4(aUV*2., aNor.w, aWall); vM = aMisc.yz/255.;
 #if defined(LO) && !defined(SHADOW_PASS)
@@ -104,7 +106,7 @@ const FRAG = /* glsl */`
   else if (m == ${MAT.SKIN}){ s.albedo = vec3(.505, .474, .448); s.rough = .56; s.model = M_SSS; s.param = .30; vec3 q = toFace(p); bool hd = p.y > 1.52; float l = lightness(vWP, s.N, s.ao), near = saturate(1.35-px/.0022);
     if (hd){ s.ao = mix(max(s.ao, .55), s.ao, smoothstep(-4.2, -4.6, q.y)*smoothstep(-5.8, -5.2, q.y)); face(q, px/${FU}, s, V); } else { s.albedo *= mix(vec3(.86, .74, .74), vec3(1), smoothstep(.2, .8, s.ao)); }
     vec3 d = normalize(vec3(-.52, .80, .20)), g = normalize(vec3(.80, .50, .30)); float sh = smoothstep(.40, .03, l), ink = hd ? pen(q, s.N, sh, near) : max(strokes(dot(p, d), dot(p, g), sh*.55, 4.4), strokes(dot(p, normalize(d+g*.9)), dot(p, g), smoothstep(.26, .02, l)*.45, 4.4));
-    float e = 1.-saturate(dot(s.N, V)), edge = smoothstep(.74, .97, e)*.75; s.albedo *= 1.-max(ink*mix(.14, .66, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .30, .9)*smoothstep(.25, .85, s.ao)+s.albedo*vec3(1., .87, .72)*uHalo.w*.045;
+    float e = 1.-saturate(dot(s.N, V)), edge = hd ? smoothstep(.74, .97, e)*.75 : smoothstep(.62, .86, e)*1.1; s.albedo *= 1.-max(ink*mix(.14, .66, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .30, .9)*smoothstep(.25, .85, s.ao)+s.albedo*vec3(1., .87, .72)*uHalo.w*.045;
     // skin takes coloured light from below only softly, or it turns into a mask: most of its soft light is its own, two thirds of the way to grey
     { vec3 c = textureLod(tEnv, normalize(s.N+vec3(0., .30, 0.)), 5.5).rgb*uAmbient; c = mix(vec3(lum(c)), c, .36)*vec3(1.03, 1., .95)*min(1., .50/max(lum(c), 1e-4)); s.emissive += s.albedo*c*s.ao*.66; s.ao *= .40; }
     // and it stays the white of the page where a world has no light for it: the sun behind the head would leave only a black shape
