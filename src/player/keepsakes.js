@@ -10,6 +10,7 @@ import { clamp, mix, ss, add, mix3, qrot } from './anim.js';
 import { hero, HERO, VPARS } from './body.js';
 import { INK } from './ink.js';
 import { rng } from './sword.js';
+import { SUNSEEN } from './hair.js';
 
 const { sin, cos, exp, hypot, max, min, PI } = Math, TAU = PI * 2, UP = [0, 1, 0], mir = v => [-v[0], v[1], v[2]];
 const PICTURES = [['raven', 21], ['petals', 27], ['planted', 17], ['moon', 20], ['candle', 22]], LOOP = 15.5; // seconds of each · how long the flower takes to fall and to heal
@@ -28,7 +29,7 @@ function flower(q) {
 const PETAL = /* glsl */`
 void petal(vec2 e, vec3 at, vec4 t, out vec3 p, out vec3 n){ float o = iA.x, ph = iA.y, fall = 3.2+(1.-o)*4.6+iA.z*.9, back = ${(LOOP - .5).toFixed(2)}-(1.-iA.w*.5)*.8-o*2.6, s = max(min(t.x-fall, (back-t.x)*1.35), 0.);
   float L = mix(.026, .060, pow(o, .7))*(.86+.28*iC.x), a0 = mix(.06, 1.50, pow(o, 1.25))+(iC.y-.5)*.20, bend = mix(-1.05, .50, smoothstep(.35, 1., o))+(iC.z-.5)*.40, loose = smoothstep(0., .9, s); a0 = mix(a0, .9, loose*.6); bend = mix(bend, -1.1, loose); a0 += .05*sin(t.x*1.7+ph)*(1.-loose);
-  float v = e.y, w = L*(.25+.10*iC.w)*(1.-pow(1.-v, 2.2)*.84)*mix(1., .16, smoothstep(.62, 1., v)), a1 = a0+bend*v, x = L*(cos(a0)-cos(a1))/bend, y = L*(sin(a1)-sin(a0))/bend; // an arc
+  float v = e.y, w = L*(.29+.11*iC.w)*mix(.30, 1., smoothstep(0., .35, v)), a1 = a0+bend*v, x = L*(cos(a0)-cos(a1))/bend, y = L*(sin(a1)-sin(a0))/bend; // an arc
   vec3 q = vec3(.003+.010*o+x, .022*(1.-o)+y, e.x*w), m = vec3(-cos(a1), sin(a1), 0.); q += m*e.x*e.x*w*.42; m = normalize(m-vec3(0., 0., e.x*.75)); float c = cos(ph), z = sin(ph); q = vec3(c*q.x-z*q.z, q.y, z*q.x+c*q.z); m = vec3(c*m.x-z*m.z, m.y, z*m.x+c*m.z);
   if (s > 0.){ vec3 k = normalize(iC.xyz-.5+1e-3); float g = s*(1.1+2.2*iC.w)*min(1., s), cg = cos(g), sg = sin(g); vec3 mid = vec3(c*.5, .3, z*.5)*L; q -= mid; q = q*cg+cross(k, q)*sg+k*dot(k, q)*(1.-cg); m = m*cg+cross(k, m)*sg+k*dot(k, m)*(1.-cg); q += mid; q *= 1.-smoothstep(3.6, 6., s);
     float an = ph+s*(.75+.5*iA.w), rr = (.022*s+.018*s*s*.6)*(.5+iA.z); q += vec3(cos(an)*rr, .035*s+.034*s*s*(.7+.6*iC.y), sin(an)*rr)+vec3(sin(s*1.9+ph), 0., cos(s*1.6+ph*2.))*.02*s+vec3(t.z, 0., t.w)*s*s*.010; }
@@ -48,9 +49,16 @@ export class Keepsakes {
     const v4 = () => ({ value: new THREE.Vector4() }), v3 = () => ({ value: new THREE.Vector3() }), u = this.u = { ...hero, uAt: v3(), uAtP: v3(), uT: v4(), uTp: v4(), uUp: { value: new THREE.Vector3(0, 1, 0) }, uUpP: { value: new THREE.Vector3(0, 1, 0) }, uAirK: v3(), uK: v4() };
     const vp = `${VPARS}uniform vec3 uAt, uAtP, uUp, uUpP; uniform vec4 uT, uTp, uK; mat3 stand(vec3 y){ vec3 x = normalize(cross(y, vec3(.02, .1, 1.))), z = cross(x, y); return mat3(x, y, z); }`, add_ = (g, o, name) => { const m = surfaceMesh(g, makeSurface({ name, uniforms: u, vertexPars: vp, ...o }), { cull: false, name }); m.visible = false; this.group.add(m); return m; };
     // ---- petals: bone white, thin enough for light to come through, veined with ink
-    this.petals = add_(flower(q), { doubleSided: true, attributes: 'in vec4 iA, iC;', varyings: 'vec3 vE; flat vec3 vI', vertexPars: vp + PETAL, vertex: 'vec3 n1; petal(position.xy, uAt, uT, P, N); petal(position.xy, uAtP, uTp, PP, n1); vE = vec3(position.xy, mix(.026, .060, pow(iA.x, .7))); vI = vec3(iA.x, iC.x, iA.y);', fragmentPars: HERO + INK, surface: /* glsl */`
-      float px = pxAt(vWP), u = vE.x, v = vE.y, L = vE.z, e = 1.-saturate(abs(dot(s.N, V))); s.model = M_FOLIAGE; s.param = .55; s.rough = .55; s.albedo = mix(vec3(.44, .33, .30), vec3(.66, .63, .575), smoothstep(0., .55, v))*mix(.86, 1.06, vI.y);
-      float vein = strokes(u*L*.34*(1.-.45*v)+vI.z*.013, v*L, .30+.45*(1.-v)+.35*(1.-lightness(vWP, s.N, 1.))); float hw = L*.30*mix(1., .16, smoothstep(.62, 1., v)), rim = (1.-abs(u))*hw; s.albedo *= 1.-.80*vein*saturate(1.3-px/.0016); s.albedo *= mix(1., .10+.90*smoothstep(.2, 1.1, min(rim, (1.-v)*L*.5)/max(px*.8, .00035)), saturate(1.5-px/.0022)); // its edge is a line of ink s.ao = mix(.45, 1., smoothstep(0., .6, v+vI.x*.35)); s.emissive += rimLight(vWP, s.N, V, 20., .06, .5)+s.albedo*.010;
+    this.petals = add_(flower(q), { doubleSided: true, attributes: 'in vec4 iA, iC;', alphaTest: true, varyings: 'vec3 vE; flat vec3 vI', vertexPars: vp + PETAL, vertex: 'vec3 n1; petal(position.xy, uAt, uT, P, N); petal(position.xy, uAtP, uTp, PP, n1); vE = vec3(position.xy, mix(.026, .060, pow(iA.x, .7))); vI = vec3(iA.x, iC.x, iA.y);', fragmentPars: HERO + INK + SUNSEEN, surface: /* glsl */`
+      float u = vE.x, v = vE.y, L = vE.z, hw = L*.34*mix(.30, 1., smoothstep(0., .35, v)), shape = pow(saturate(sin(3.*pow(v, .70)+.10)), .75)*(.95+.05*sin(v*17.+vI.z)), end = 1.-.10*exp(-sq(u/.20))*vI.y; if (abs(u) > shape || v > end) discard;
+      #ifndef SHADOW_FRAG
+      // veins and edge are lines of ink
+      float px = pxAt(vWP), vein = strokes(u*L*.34*(1.-.45*v)+vI.z*.013, v*L, .30+.45*(1.-v)+.35*(1.-lightness(vWP, s.N, 1.))), rim = min((shape-abs(u))*hw, (end-v)*L), near = saturate(1.6-px/.0024); vec3 alb = mix(vec3(.40, .30, .28), vec3(.62, .595, .55), smoothstep(0., .55, v))*mix(.86, 1.06, vI.y);
+      alb *= 1.-.80*vein*saturate(1.3-px/.0016); alb *= mix(1., .08+.92*smoothstep(.15, 1.05, rim/max(px*.85, .00035)), near); float ao = mix(.38, 1., smoothstep(0., .6, v+vI.x*.35));
+      { // paper-thin: light from behind comes through. Their white is kept from the deep gold of the ring
+        vec3 H = uHalo.xyz-vWP; float d2 = dot(H, H), nl = dot(s.N, uSunDir), sky = lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient); H *= inversesqrt(d2+1e-5); vec3 E = (textureLod(tEnv, s.N, 5.).rgb*.75+textureLod(tEnv, -s.N, 5.).rgb*.35)*uAmbient*ao+uSunColor*sunSeen(vWP)*(saturate(nl)+.45*saturate(-nl))*mix(.5, 1., ao)+vec3(1., .82, .60)*uHalo.w*.16*(.45+.55*abs(dot(s.N, H)))/(.22+d2*4.5)+vec3(.55, .70, 1.)*.034/(1.+26.*sky);
+        s.emissive = alb*E+rimLight(vWP, s.N, V, 20., .03, .4); s.albedo = vec3(0); s.model = M_UNLIT; s.param = 0.; s.ao = 1.; }
+      #endif
     ` }, 'keepsake-petals');
     // ---- the red moon
     const ball = new THREE.SphereGeometry(1, q === 'low' ? 12 : 26, q === 'low' ? 8 : 16); ball.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
