@@ -123,7 +123,7 @@ const FRAG = /* glsl */`
   else if (m == ${MAT.SILK}) silk(uv.yx, px, s, V);
   else if (m == ${MAT.RUFFLE}){ inkCloth(vec2(uv.x, uv.y), px, 0., 0., s, V); float d = .0265-uv.y, g = hairline(abs(d), .0011, px); s.albedo = mix(s.albedo, CHALK*1.25, g*.9); s.emissive += BONE*around(V)*g*.40; }
   else if (m == ${MAT.COLLAR}){ inkCloth(uv, px, .0, 0., s, V); s.albedo *= .45; s.emissive *= .55; float d = abs(uv.y-.120); s.albedo = mix(s.albedo, CHALK, hairline(max(d-.010, 0.), .0007, px)*.6); }
-  else { hatch = smoothstep(.50, .72, vnoise(vec2(dot(p, vec3(9., 1., 7.)), p.y*5.)))*.8; inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., -1., s, V); }
+  else { inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., -1., s, V); }
   // the cracks along which this was once broken: they burn while it closes, and again when it calls
   { float c = hairline(vM.x*.03, .00075, px)*(1.-smoothstep(.55, .9, vM.x)), run = smoothstep(0., .06, uGlow.z*1.1-vM.y), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995), heat = max(uLive.y, .55*uLive.x*exp(-sq((vM.y*1.6-uLive.x*1.7)*2.2))); if (!wall && c*run*heat > .003){ float g = c*run*min(heat, 1.); gild(s, g, s.N, .24); s.emissive += (FIRE*uGlow.x*1.2+LIGHT*front*7.)*g; } }
 #ifdef GBUFFER_PASS
