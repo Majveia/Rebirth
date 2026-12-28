@@ -13,9 +13,11 @@ export const slice = a => { const c = cos(a), y = c > 0 ? c * 1.04 + .09 * exp(-
 
 // ---------------------------------------------------------------- the head
 /** a cord through points [x, y, z, r], distance to it */
-const cord = (x, y, z, P) => { let d = 1e9; for (let i = 0; i < P.length - 1; i++) { const p = P[i], q = P[i + 1], e = cap(x, y, z, p[0], p[1], p[2], q[0], q[1], q[2], p[3], q[3]); if (e < d) d = e; } return d; };
-const BROW = [[4.75, 1.30, .34, .17], [4.25, 1.80, .52, .30], [3.45, 2.20, .98, .42], [2.55, 2.42, 1.42, .34], [1.75, 2.80, 1.72, .19], [1.05, 3.35, 1.86, .03]], LICK = [[[3.05, 2.35, 1.12, .26], [2.65, 2.85, 1.20, .16], [2.05, 3.20, 1.16, .03]], [[2.35, 2.35, 1.50, .24], [1.65, 2.45, 1.95, .15], [.85, 2.75, 2.25, .03]]];
-const LIP = [[7.32, .16, .0, .23], [7.12, .06, .60, .25], [6.35, -.02, .96, .24], [5.2, .08, 1.02, .21], [4.1, -.02, 1.16, .21], [3.15, -.32, 1.36, .22], [2.45, -.36, 1.50, .20], [2.12, -.05, 1.58, .16]], WING = [[5.72, .52, .98, .10], [5.92, 1.02, 1.08, .17], [6.38, 1.34, 1.02, .22], [6.92, 1.30, .90, .20], [7.28, 1.02, .84, .15], [7.24, .74, .90, .08]], LID = [[4.12, 1.18, 1.00, .10], [3.85, .86, 1.28, .15], [3.35, .74, 1.45, .16], [2.80, .95, 1.50, .13], [2.45, 1.35, 1.48, .06]];
+const cord = (x, y, z, P) => { const b = P.b; let d = hypot(x - b[0], y - b[1], z - b[2]) - b[3]; if (d > .8) return d; d = 1e9; for (let i = 0; i < P.length - 1; i++) { const p = P[i], q = P[i + 1], e = cap(x, y, z, p[0], p[1], p[2], q[0], q[1], q[2], p[3], q[3]); if (e < d) d = e; } return d; };
+/** a few points → a flowing line of many, and the ball it lies in (whoever is outside need not look closer) */
+const flow = (P, m = 3) => { const at = i => P[min(P.length - 1, max(0, i))], O = []; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < m; k++) { const t = k / m, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2); O.push(b.map((v, j) => .5 * (2 * v + (c[j] - a[j]) * t + (2 * a[j] - 5 * v + 4 * c[j] - d[j]) * t * t + (3 * v - a[j] - 3 * c[j] + d[j]) * t * t * t))); } O.push(P[P.length - 1]); const lo = [0, 1, 2].map(j => min(...O.map(p => p[j]))), hi = [0, 1, 2].map(j => max(...O.map(p => p[j]))), c = lo.map((v, j) => (v + hi[j]) / 2); O.b = [...c, max(...O.map(p => hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) + p[3]))]; return O; };
+const BROW = flow([[4.75, 1.30, .34, .17], [4.25, 1.80, .52, .30], [3.45, 2.20, .98, .42], [2.55, 2.42, 1.42, .34], [1.75, 2.80, 1.72, .19], [1.05, 3.35, 1.86, .03]]), LICK = [flow([[3.05, 2.35, 1.12, .26], [2.65, 2.85, 1.20, .16], [2.05, 3.20, 1.16, .03]]), flow([[2.35, 2.35, 1.50, .24], [1.65, 2.45, 1.95, .15], [.85, 2.75, 2.25, .03]])];
+const LIP = flow([[7.32, .16, .0, .23], [7.12, .06, .60, .25], [6.35, -.02, .96, .24], [5.2, .08, 1.02, .21], [4.1, -.02, 1.16, .21], [3.15, -.32, 1.36, .22], [2.45, -.36, 1.50, .20], [2.12, -.05, 1.58, .16]], 2), WING = flow([[5.72, .52, .98, .10], [5.92, 1.02, 1.08, .17], [6.38, 1.34, 1.02, .22], [6.92, 1.30, .90, .20], [7.28, 1.02, .84, .15], [7.24, .74, .90, .08]], 2), LID = flow([[4.12, 1.18, 1.00, .10], [3.85, .86, 1.28, .15], [3.35, .74, 1.45, .16], [2.80, .95, 1.50, .13], [2.45, 1.35, 1.48, .06]], 2);
 /** the big forms: what the ornaments are laid upon */
 function bone(x, y, a) {
   let d = egg(x, y, a, 1.75, .85, 0, 2.35, 1.50, 1.34); d = smin(d, cap(x, y, a, .9, .30, 0, -2.6, 0, 0, 1.36, 1.17), .5); d = smin(d, cap(x, y, a, 3.0, .72, 0, 6.3, .60, 0, 1.04, .74), .45); d = smin(d, cap(x, y, a, 3.2, 1.45, 0, 5.9, .98, 0, .52, .34), .4); // skull, neck, muzzle, bridge
@@ -23,7 +25,7 @@ function bone(x, y, a) {
   d = smin(d, egg(x, y, a, 1.95, .12, 1.02, 1.18, 1.02, .66), .3); return smin(d, egg(x, y, a, 4.9, .52, .80, .95, .42, .42), .25); // cheeks, the pads its whiskers grow from
 }
 /** a curl like the ones on temple roofs, laid on the cheek */
-const CURL = (() => { const P = []; for (let i = 0; i <= 15; i++) { const k = i / 15, a = -.55 + k * 8.2, r = .90 * (1 - .80 * k); const x = 1.78 + r * cos(a) * 1.08, y = .20 + r * sin(a) * .96; let z = 2.4; for (let n = 0; n < 24; n++) { const d = bone(x, y, z); if (abs(d) < .01) break; z -= d * .8; } P.push([x, y, z, .150 * (1 - .45 * k)]); } return P; })();
+const CURL = (() => { const P = []; for (let i = 0; i <= 15; i++) { const k = i / 15, a = -.55 + k * 8.2, r = .90 * (1 - .80 * k); const x = 1.78 + r * cos(a) * 1.08, y = .20 + r * sin(a) * .96; let z = 2.4; for (let n = 0; n < 24; n++) { const d = bone(x, y, z); if (abs(d) < .01) break; z -= d * .8; } P.push([x, y, z, .150 * (1 - .45 * k)]); } return flow(P, 1); })();
 /** the carved skull, distance to it */
 export function skull(x, y, z) {
   const a = abs(z); if (x < -4 || x > 10) return max(-4 - x, x - 10) + .5; let d = bone(x, y, a);
@@ -33,9 +35,10 @@ export function skull(x, y, z) {
   d = smax(d, -(hypot(x - EYE[0], y - EYE[1], a - 1.44) - .66), .10); d = smin(d, cord(x, y, a, LID), .08); // the hollows of the eyes, the lower lids
   d = smax(d, -egg(x, y, a, 7.16, .90, .80, .34, .23, .24), .07); d = smax(d, -cap(x, y, a, 2.2, -.70, 0, 6.9, -.42, 0, .74, .46), .14); return smax(d, -(y + .42 + max(0, 2.7 - x) * .62), .09); // nostrils, palate, and nothing below the lips
 }
+const GUM = flow([[6.5, -.70, 0, .15], [6.2, -.72, .40, .16], [5.2, -.74, .74, .15], [3.8, -.72, .98, .14], [2.4, -.62, 1.18, .13]], 2), CHIN = flow([[6.3, -1.30, 0, .24], [6.65, -1.62, 0, .13], [6.62, -1.95, 0, .03]], 2);
 export function jaw(x, y, z) {
-  const a = abs(z); let d = cap(x, y, a, 1.7, -.70, 1.06, 4.4, -1.02, .82, .40, .34); d = smin(d, cap(x, y, a, 4.4, -1.02, .82, 5.95, -.90, .42, .34, .32), .2); d = smin(d, egg(x, y, a, 4.4, -1.26, 0, 2.3, .28, .74), .3); d = smin(d, egg(x, y, a, 6.12, -1.02, 0, .56, .44, .56), .2); d = smin(d, cord(x, y, a, [[6.5, -.70, 0, .15], [6.2, -.72, .40, .16], [5.2, -.74, .74, .15], [3.8, -.72, .98, .14], [2.4, -.62, 1.18, .13]]), .08);
-  d = smin(d, cord(x, y, a, [[6.3, -1.30, 0, .24], [6.65, -1.62, 0, .13], [6.62, -1.95, 0, .03]]), .14); return smin(d, cap(x, y, a, 3.0, -1.22, .55, 1.0, -1.1, .4, .36, .55), .3);
+  const a = abs(z); let d = cap(x, y, a, 1.7, -.70, 1.06, 4.4, -1.02, .82, .40, .34); d = smin(d, cap(x, y, a, 4.4, -1.02, .82, 5.95, -.90, .42, .34, .32), .2); d = smin(d, egg(x, y, a, 4.4, -1.26, 0, 2.3, .28, .74), .3); d = smin(d, egg(x, y, a, 6.12, -1.02, 0, .56, .44, .56), .2); d = smin(d, cord(x, y, a, GUM), .08);
+  d = smin(d, cord(x, y, a, CHIN), .14); return smin(d, cap(x, y, a, 3.0, -1.22, .55, 1.0, -1.1, .4, .36, .55), .3);
 }
 /** a leg as it hangs in the air; hind: the other way round */
 const limb = hind => { const K = hind ? [[0, -.6, 1.45], [1.7, -1.9, 2.5], [-1.2, -2.7, 2.75], [-.55, -3.15, 2.8]] : [[0, -.7, 1.5], [-1.75, -2.0, 2.45], [.75, -2.65, 2.75], [1.35, -3.0, 2.8]], [a, b, c, e] = K, f = hind ? 1 : 1, toes = [-1.15, -.4, .4, 1.15].map((k, i) => [[e[0] + .1, e[1] - .02, e[2] + k * .22], [e[0] + (1.05 - .12 * abs(k)) * f, e[1] - .12, e[2] + k * .85], [e[0] + (1.75 - .25 * abs(k)) * f, e[1] - .52, e[2] + k * 1.15], i]); toes.push([[c[0] - .1, c[1] - .2, c[2]], [c[0] - .75, c[1] - .5, c[2]], [c[0] - 1.1, c[1] - .95, c[2]], 4]);

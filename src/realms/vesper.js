@@ -54,10 +54,10 @@ export default {
     story.bells = bells.map((b, i) => b.spec({ note: [0, 3, 5, 7][i], reach: [20, 26, 26, 30][i], wave: { max: [120, 150, 170, 220][i], speed: 42, glow: 1.2 }, onRing: () => b.ring() })); story.eye = { pos: v(NAVE.x, .4, NAVE.eye), radius: 13, to: 'omega' };
     const wyrm = new Dragon(k), mirror = engine.passes.mirror; let beat = 0;
     return {
-      plan, towers, signs, nave, people, places, sky, air, bells, light, blocks, dragon: wyrm, rails: sky.rails, updraft: p => air.updraft(plan, p),
+      plan, towers, signs, nave, people, places, sky, air, bells, light, blocks, dragon: wyrm, whale: wyrm, collide: p => wyrm.collide(p), rails: sky.rails, updraft: p => air.updraft(plan, p),
       groundAt(x, z, y, h, info) { const r = y > 60 ? sky.ground(x, z, y, info) : null; if (r !== null) return Math.max(r, h > r ? h : r); const s = Math.max(street(x, z), 0); if (h < s + .35 && h > s - 1.2) { if (info) { info.kind = s > .03 ? 'solid' : 'water'; info.surface = 'stone'; } return s; } return h; },
       update(dt, t) {
-        blocks.update(engine.camera, 0); signs.update(world, t); nave.update(dt, world, story, t); people.update(engine.camera, G.uTime.value); places.update(world, t); air.update(dt, story, 0); wyrm.update(dt, t); for (const b of bells) b.update(dt, t);
+        blocks.update(engine.camera, 0); signs.update(world, t); nave.update(dt, world, story, t); people.update(engine.camera, G.uTime.value, 1, wyrm, dt); places.update(world, t); air.update(dt, story, 0); wyrm.update(dt, t); for (const b of bells) b.update(dt, t);
         streetU.tMir.value = mirror.coming; streetU.tMirV.value = mirror.target?.textures[1] || null; streetU.uMPad.value = mirror.pad; streetU.tMirSky.value = engine.passes.water.u.tEnvM.value || G.tEnv.value;
         beat += (G.uAudio.value.w - beat) * Math.min(1, dt * 9); neonU.uNeon.value.set(.92 + .22 * beat, .20, 0, 0); streetU.uRain.value = story.state === 'silence' ? 0 : 1;
       },
