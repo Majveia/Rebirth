@@ -44,6 +44,7 @@ export class Score {
     this.spb = 60 / bpm * (s === 'wave' ? 1 : 1 + (w.rubato || 0) * Math.sin(this.k0 * .37)); if (this.heard.at(-1)[1] !== ch) { this.heard.push([t, ch]); if (this.heard.length > 6) this.heard.shift(); }
     const k = { t, spb: this.spb, b: this.b, n: this.k0, i: this.b % 4, bar: this.b >> 2, ch, len: each - at, stretch: S, tonic: w.tonic, mode: w.modes[awake ? 1 : 0], v: LOUD[s] * (w.loud?.[s] ?? 1), e: this.e, h: this.h, sec: this.sec, rung: this.rung };
     for (const p of this.parts) { if (this.level + 1e-3 < p.need) { p.on = false; continue; } k.fresh = !p.on; k.first = at === 0 || !p.on; p.on = true; try { p.play(k, this.band); } catch (e) { this.oops ||= (console.warn('score', e.message), 1); } }
+    try { this.guest?.(k, this.band); } catch (e) { this.oops ||= (console.warn('guest', e.message), 1); } // whoever comes along the street with drums of their own
     this.marks.push([t, this.count++]); if (this.marks.length > 9) this.marks.shift();
   }
   /** how many beats have passed, with everything in between */
