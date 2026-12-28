@@ -5,6 +5,7 @@ import { makeSurface, surfaceMesh } from '../../core/surface.js';
 import { BUMP, SEAM, lathe } from '../parts/shapes.js';
 import { GLYPH_GLSL } from '../../kit/glyphs.js';
 import { HUES } from './plan.js';
+import { THIRST, wyrmU } from './neon.js';
 import { edgeBox, plainBox, EDGE, NEAREST } from './batch.js';
 const f = v => (+v).toFixed(3);
 export const HUE_GLSL = /* glsl */`const vec3 HUE[7] = vec3[7](${HUES.map(h => `vec3(${h.map(f).join(',')})`).join(', ')}); vec3 hueOf(float i){ return HUE[int(clamp(i, 0., 6.)+.5)]; }`;
@@ -22,7 +23,7 @@ const WALL_PARS = BUMP + SEAM + GLYPH_GLSL + HUE_GLSL + /* glsl */`
     vec2 bl = g+D*L.z-L.xy; c += lc*2.6*smoothstep(.17, .10, length(bl))*step(L.z, k); return c; }
 `;
 const WALL = /* glsl */`
-  float al = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, seed = vH.x, dist = distance(uCam, vWP); vec3 n = vN, an = abs(n); int st = int(vS.w+.5); vec3 hue = hueOf(vH.y), hue2 = hueOf(mod(vH.y+1.+floor(seed*3.99), 6.)); float px = dist*uProjInfo.y*2.*uRes.w;
+  float al = lifeAt(vWP)*drunk(vWP), fr = frontAt(vWP)*uWaveGlow, seed = vH.x, dist = distance(uCam, vWP); vec3 n = vN, an = abs(n); int st = int(vS.w+.5); vec3 hue = hueOf(vH.y), hue2 = hueOf(mod(vH.y+1.+floor(seed*3.99), 6.)); float px = dist*uProjInfo.y*2.*uRes.w;
   float r1 = fract(seed*71.7), r2 = fract(seed*393.1), r3 = fract(seed*2917.); vec3 tone = r1 < .30 ? vec3(.060,.064,.074) : r1 < .55 ? vec3(.155,.150,.146) : r1 < .75 ? vec3(.120,.066,.050) : r1 < .9 ? vec3(.185,.165,.140) : vec3(.050,.085,.085);
   if (an.y > .72){ // roofs: gravel, tar, standing rain
     vec2 p = vWP.xz; float nn = fbm(p*.21+seed*50., 4), ff = textureLod(tNoise2, p*.37, 0.).z, w = smoothstep(.02, .16, nn+.25*(ff-.5)); s.albedo = mix(tone*.8, vec3(.045), .5)*(.7+.6*ff); s.rough = mix(.80, .07, w); s.albedo *= mix(1., .35, w); s.N = normalize(vec3((ff-.5)*.10*(1.-w), 1., (nn)*.06*(1.-w))); s.ao = 1.; s.emissive = vec3(1.,.60,.2)*fr*.05; return; }
@@ -79,13 +80,13 @@ const WALL = /* glsl */`
 const ATTRS = [['iP', 4, 0], ['iS', 4, 4], ['iH', 4, 8]], ATTR_GLSL = 'in vec4 iP; in vec4 iS; in vec4 iH; in vec3 aCut;';
 export class Towers {
   constructor({ scene, engine, plan, blocks }) {
-    const q = engine.quality.id, wall = this.wall = makeSurface({ name: 'vesper-wall', attributes: ATTR_GLSL, varyings: 'vec3 vL; flat vec4 vS; flat vec4 vH', vertexPars: NEAREST + EDGE, fragmentPars: WALL_PARS, surface: WALL, shadow: false,
+    const q = engine.quality.id, wall = this.wall = makeSurface({ name: 'vesper-wall', attributes: ATTR_GLSL, varyings: 'vec3 vL; flat vec4 vS; flat vec4 vH', vertexPars: NEAREST + EDGE, uniforms: { uWyrm: wyrmU.uWyrm }, fragmentPars: THIRST + WALL_PARS, surface: WALL, shadow: false,
       vertex: 'vec3 c = nearest(iP.xyz); vL = edgeAt(position, aCut, iS.xyz, min(.10, min(iS.x, iS.y)*.12)); vS = vec4(iS.xyz, iP.w); vH = iH; P = c+vL; PP = P; N = normal;' });
     const item = b => ({ b: b.b, main: b.main, f: [b.x, b.y, b.z, b.style, b.w, b.h, b.d, 0, b.sd, b.hue, b.y, b.main ? 1 : 0] }), put = (g, s) => { const m = surfaceMesh(g, s, { shadow: false, cull: false }); scene.add(m); return m; };
     const items = plan.boxes.map(item), lod = { low: 90, medium: 130, high: 170, ultra: 240 }[q] || 150; blocks.add(items, edgeBox(), wall, put, { far: lod, attrs: ATTRS }); blocks.add(items, plainBox(), wall, put, { near: lod + 92, mainFar: lod * 2.6, attrs: ATTRS });
     // spires, pinnacles, water tanks, masts
-    const S = this.crown = makeSurface({ name: 'vesper-crown', attributes: 'in vec4 iP; in vec4 iS; in vec4 iH;', varyings: 'vec3 vL; flat vec4 vS; flat vec4 vH', vertexPars: NEAREST, fragmentPars: BUMP + SEAM + HUE_GLSL, shadow: false, vertex: 'vec3 c = nearest(iP.xyz); vL = position; vS = vec4(iS.xyz, iP.w); vH = iH; P = c+position*vec3(iS.x, iS.y, iS.x); PP = P; N = normalize(normal*vec3(iS.y, iS.x, iS.y));', surface: /* glsl */`
-      float al = lifeAt(vWP), fr = frontAt(vWP)*uWaveGlow, px = distance(uCam, vWP)*uProjInfo.y*2.*uRes.w; int k = int(vS.w+.5); float ff = triplanarN(vWP, vN); vec3 hue = hueOf(vH.y); s.albedo = vec3(.085,.085,.092)*(.6+.8*ff); s.rough = .42; s.ao = mix(.55, 1., saturate(vL.y*2.+.3));
+    const S = this.crown = makeSurface({ name: 'vesper-crown', attributes: 'in vec4 iP; in vec4 iS; in vec4 iH;', varyings: 'vec3 vL; flat vec4 vS; flat vec4 vH', uniforms: { uWyrm: wyrmU.uWyrm }, vertexPars: NEAREST, fragmentPars: THIRST + BUMP + SEAM + HUE_GLSL, shadow: false, vertex: 'vec3 c = nearest(iP.xyz); vL = position; vS = vec4(iS.xyz, iP.w); vH = iH; P = c+position*vec3(iS.x, iS.y, iS.x); PP = P; N = normalize(normal*vec3(iS.y, iS.x, iS.y));', surface: /* glsl */`
+      float al = lifeAt(vWP)*drunk(vWP), fr = frontAt(vWP)*uWaveGlow, px = distance(uCam, vWP)*uProjInfo.y*2.*uRes.w; int k = int(vS.w+.5); float ff = triplanarN(vWP, vN); vec3 hue = hueOf(vH.y); s.albedo = vec3(.085,.085,.092)*(.6+.8*ff); s.rough = .42; s.ao = mix(.55, 1., saturate(vL.y*2.+.3));
       if (k <= 1){ float y = vL.y*vS.y, r = abs(fract(y/1.15)-.5)*1.15, g = lineAA(r, .03, px)*saturate(.25/px); s.albedo *= 1.-.5*g; float tip = smoothstep(.945, .985, vL.y); s.albedo = mix(s.albedo, vec3(1.,.70,.31), tip); s.metal = tip; float e = k == 1 ? smoothstep(.9965, .9998, abs(sin(atan(vL.z, vL.x)*4.))) : 0.; s.emissive = hue*(tip*.7+e*(.8+2.2*pow(.5+.5*sin(y*.35-uBeat*1.5708), 3.)))*al+vec3(1.,.55,.2)*fr*(tip+.12); }
       else if (k == 2){ s.albedo = mix(vec3(.13,.075,.045), vec3(.07,.05,.04), ff)*(.7+.5*step(.5, fract(atan(vL.z, vL.x)*3.8))); s.rough = .6; }
       else { s.albedo = vec3(.05); s.metal = .8; s.rough = .4; float t = smoothstep(.955, .965, vL.y); s.emissive = vec3(1.,.04,.02)*t*(1.5+16.*smoothstep(.6, 1., sin(uTime*1.6+vH.x*40.))); }`.replace('triplanarN(vWP, vN)', '(textureLod(tNoise2, vWP.xy*.31+vWP.z*.17, 0.).z)') });
