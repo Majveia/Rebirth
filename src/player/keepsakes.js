@@ -68,7 +68,7 @@ export class Keepsakes {
     ` }, 'keepsake-moon');
     // ---- the black candle: it is drawn upwards out of the fist, then it burns
     this.candle = add_(candle(q), { varyings: 'vec3 vB; vec2 vW', vertex: 'vec3 b = vec3(position.x, position.y-.070, position.z); P = uAt+stand(uUp)*b; PP = uAtP+stand(uUpP)*b; N = stand(uUp)*normal; vB = position; vW = uv;', alphaTest: true, fragmentPars: `${HERO}uniform vec4 uK;`, surface: /* glsl */`
-      float h = vB.y/${TALL}, cut = uK.z*1.12; if (h > cut) discard; float lit = uK.w*exp(-(1.-min(h, 1.))*${TALL}/.030), wick = step(1.05, vW.y); s.albedo = mix(vec3(.0085, .0078, .0088), vec3(.012), wick); s.rough = mix(.34, .9, wick)+.12*vnoise(vB*260.); s.metal = .3; s.emissive += vec3(1., .36, .13)*lit*lit*.10+vec3(1., .72, .44)*pow(lit, 9.)*.20*(1.-wick)+vec3(1., .42, .10)*wick*uK.w*smoothstep(1.7, 2.1, vW.y)*3.+LIGHT*exp(-(cut-h)*60.)*(1.-step(1.1, cut))*4.+rimLight(vWP, s.N, V, 40., .08, .5);
+      float h = vB.y/${TALL}, cut = uK.z*1.12; if (h > cut) discard; float lit = uK.w*exp(-(1.-min(h, 1.))*${TALL}/.030), wick = step(1.05, vW.y); s.albedo = mix(vec3(.0052, .0047, .0054), vec3(.008), wick); s.rough = mix(.56, .9, wick)+.12*vnoise(vB*260.); s.metal = .85; s.emissive += vec3(1., .36, .13)*lit*lit*.10+vec3(1., .72, .44)*pow(lit, 9.)*.20*(1.-wick)+vec3(1., .42, .10)*wick*uK.w*smoothstep(1.7, 2.1, vW.y)*3.+LIGHT*exp(-(cut-h)*60.)*(1.-step(1.1, cut))*4.+rimLight(vWP, s.N, V, 40., .05, .28);
     ` }, 'keepsake-candle');
     // ---- light one can almost touch
     const sprite = (name, o) => { const m = new THREE.Mesh(quad(), makeFX({ name, uniforms: u, ...o })); m.name = name; m.frustumCulled = false; m.visible = false; engine.fx.add(m); return m; };
