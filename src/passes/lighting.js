@@ -126,7 +126,7 @@ export class LightingPass {
         return 1.-min(occ*.36, .62)*(1.-smoothstep(.2, .6, rw)); }
       // a light has a heart: the middle of a strong stroke burns, its rim keeps the colour. Gold turns white with heat, neon and orange glass stay what they are, and where much glows close together all of it is calmer. Lines too fine to have a middle keep out, or they would break into beads
       vec3 heart(vec3 e){ float m = max3(e), top = m, n = 0.; if (m < .12) return e; float big = max(uRes.y/540., 1.); vec2 s = uRes.zw*big*1.2, at; for (int i=0;i<4;i++){ float v = max3(textureLod(gC, vUV+(i < 2 ? vec2(i*2-1, 0) : vec2(0, i*2-5))*s, 0.).rgb); top = max(top, v); n += min(v/m, 1.); }
-        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), much = smoothstep(.22, .60, max3(glowAt(int(2.5+log2(big)), at).rgb)*q), rim = m/top, warm = saturate(6.7*e.r/m-5.7)*saturate((e.g-e.b)/m*2.2)*smoothstep(.50, .56, e.g/m);
+        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), much = smoothstep(.22, .60, max3(glowAt(int(2.5+log2(big)), at).rgb)*q), rim = m/top, warm = saturate(6.7*e.r/m-5.7)*saturate((e.g-e.b)/m*2.2)*smoothstep(.60, .67, (e.g+e.b)/m);
         return mix(e*(.7+.3*rim), mix(e, m*vec3(1., .94, .84), (.54-.28*much)*(.3+.7*warm))*(1.35-.25*much), smoothstep(.74, .97, rim*n*.25)*smoothstep(.25, 1., m))*(.86+.30*body); }
       void main(){
         ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4){ o = vec4(0); return; }
