@@ -57,7 +57,7 @@ void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V)
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
 void silk(vec2 q, float px, inout Surface s, vec3 V){
-  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = around(V)*.80+min(lum(uSunColor)*.11, .42); // the one colour of the drawing: red by day, too, when the sun stands behind it
+  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = paper()*.42; // the one colour of the drawing: as red by night as by day
   s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); s.ao *= .42;
   s.emissive += BLOOD*(A*1.0*mix(.30, 1.15, smoothstep(.10, .85, nv))*mix(.35, 1., open_)*(1.-.60*pen)*mix(1., .45, smoothstep(.3, .9, l)))+vec3(1., .20, .13)*(A*.75*contour(normalize(vN), V, 1.1))+rimLight(vWP, s.N, V, 14., .22, .25)*open_;
 #ifdef GBUFFER_PASS
