@@ -36,7 +36,7 @@ export class Halo {
         float ray = max(rub(vec2(a/6.2831853, r), 170., T), rub(vec2(a/6.2831853+r*.55, r), 120., T+3.)*.8), across = rub(vec2(r*1.9, a*.5+.5*vnoise(vec2(a*3., 1.))), 60., T+7.), chalk = max(ray, across*.7);
         // the disc: laid down flat with the side of the stick, in long strokes that all lean the same way
         vec2 q = mat2(.94, .34, -.34, .94)*vUV; float in_ = smoothstep(${RAD}+w, ${RAD}-w, r), rr = r/${RAD}, sc = max(rub(vec2(a/6.2831853, r*.5), 210., 2.), .8*rub(vec2(a/6.2831853+.013, r*.55), 131., 9.)), lay = sc*smoothstep(.22, .62, rr+.25*(vnoise(vec2(a*9., 4.))-.5)), set_ = smoothstep(-.05, .05, vUV.y*${(.74 / .25).toFixed(3)}-cos(3.14159*min(uHS.z, 1.))+.012*sin(vUV.x*60.));
-        float day = max(lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient), lum(uSunColor)*.36); vec3 sun = mix(mix(vec3(1., .90, .70), vec3(1., .70, .32), smoothstep(.15, 1., rr)), mix(vec3(1., .97, .86), vec3(1., .86, .56), smoothstep(.3, 1., rr)), lay)*mix(1.22, .92, smoothstep(.2, 1., rr))*(.44+min(day*.85, 1.15)); /* by day a sun has to be a sun */ sun *= mix(.07, 1., set_); float disc = in_*(1.-k);
+        float day = max(lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient), lum(uSunColor)*.36); vec3 sun = mix(mix(vec3(1., .90, .70), vec3(1., .70, .32), smoothstep(.15, 1., rr)), mix(vec3(1., .97, .86), vec3(1., .86, .56), smoothstep(.3, 1., rr)), lay)*mix(1.05, .92, smoothstep(.2, 1., rr))*(.44+min(day*.85, 1.15)); /* by day a sun has to be a sun; but the whitest thing of all is the face before it */ sun *= mix(.07, 1., set_); float disc = in_*(1.-k);
         // the burst
         float body = k*(1.-smoothstep(.34, .66, r+.05*vnoise(vec2(a*14., T)))); vec3 c = mix(vec3(1., .46, .13), vec3(1., .74, .34), smoothstep(.05, .30, r))*(.75+.55*chalk)*mix(1., .8, smoothstep(.3, .6, r)); c = mix(c, vec3(1., .88, .60), chalk*.35);
         float glow = exp(-abs(e))*mix(.055*(1.-in_), .55, k)+k*(1.-smoothstep(.10, .60, r))*.30, al = saturate(body*(.30+.65*chalk));
@@ -52,7 +52,7 @@ export class Halo {
   place() {
     const e = this.engine?.camera?.matrixWorld.elements, p = this.p; if (!e) return p; let n = [e[12] - this.org.x - p[0], e[13] - this.org.y - p[1], e[14] - this.org.z - p[2]]; const l = Math.hypot(...n) || 1; n = n.map(v => v / l);
     let x = [e[0], e[1], e[2]]; const d = x[0] * n[0] + x[1] * n[1] + x[2] * n[2]; x = x.map((v, i) => v - n[i] * d); const m = Math.hypot(...x) || 1; x = x.map(v => v / m); const y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]];
-    const q = _q.setFromRotationMatrix(_m.set(x[0], y[0], n[0], 0, x[1], y[1], n[1], 0, x[2], y[2], n[2], 0, 0, 0, 0, 1)); this.q = [q.x, q.y, q.z, q.w]; return p.map((v, i) => v - n[i] * BACK * (this.u.uHS.value.x));
+    const q = _q.setFromRotationMatrix(_m.set(x[0], y[0], n[0], 0, x[1], y[1], n[1], 0, x[2], y[2], n[2], 0, 0, 0, 0, 1)); this.q = [q.x, q.y, q.z, q.w]; return p.map((v, i) => v - n[i] * (BACK * this.u.uHS.value.x + .46 * this.swell)); // when it bursts it steps back, behind both raised arms
   }
   present(fresh) { const { uHQ, uHQp, uHP, uHPp } = this.u; if (!this.p) return; const at = this.place(); uHQp.value.copy(uHQ.value); uHPp.value.copy(uHP.value); uHQ.value.set(...this.q); uHP.value.set(...at); if (fresh) { uHQp.value.copy(uHQ.value); uHPp.value.copy(uHP.value); } }
 }
