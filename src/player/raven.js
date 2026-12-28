@@ -59,11 +59,11 @@ export class Raven {
       int part = int(vK.x+.5); float px = pxAt(vWP); vec3 N = s.N; if (dot(N, V) < 0.) N = -N; bool leaf = part == 1 || part == 2 || (part == 0 && vK.y > 1.5); float len = part == 1 ? .24 : part == 2 ? vK.w : .05, near = smoothstep(.0022, .0007, px), ink = 0.;
       if (leaf){ float u = vF.x, v = vF.y, h = part == 0 ? fract(vK.y) : vK.z; // vanes: fine barbs that run to the edge, a few torn open
         float barb = v*len*1100.-abs(u)*9.+h*40., tear = smoothstep(.62, .9, vnoise(vec2(v*13.+h*50., sign(u)*3.+h*9.)))*smoothstep(.45, 1., abs(u)); if (abs(u) > 1.-tear*.55 || (part == 0 && v > .55+.45*hash12(vec2(floor(u*3.+3.), h*97.)))) discard;
-        ink = (.5+.5*sin(barb))*near; vec3 X = normalize(dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x)+vec3(1e-9)); N = normalize(N+X*(ink-.5)*.35); float rib = 1.-smoothstep(.035, .035+px/(.014)*.7, abs(u)); s.albedo = mix(vec3(.050, .056, .088), vec3(.105, .10, .115), rib*near*.8); s.albedo *= mix(.75, 1.15, h)*(1.-.35*ink)*mix(.55, 1., smoothstep(0., .22, v)); }
-      else { float beak = part == 0 ? vK.y : part > 3 ? 1. : 0.; float st = vnoise(vec2(vF.x*46., vF.y*210.)); s.albedo = mix(vec3(.044, .049, .078)*mix(.6, 1.25, st), vec3(.052, .050, .052), beak); }
-      float nv = saturate(dot(N, V)); s.albedo *= mix(vec3(1.30, .72, 1.45), vec3(.62, 1.02, 1.20), smoothstep(.25, .85, nv)); s.metal = .93; s.rough = leaf ? .36 : .42; s.N = N; s.ao = 1.; // blue where it looks at you, violet where it turns away
-      if (part == 0 && vK.y > .5 && vK.y < 1.5){ s.rough = .30; s.albedo = vec3(.040, .040, .044); }
-      s.emissive += rimLight(vWP, N, V, 30., .35, .7);
+        ink = (.5+.5*sin(barb))*near; vec3 X = normalize(dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x)+vec3(1e-9)); N = normalize(N+X*(ink-.5)*.35); float rib = 1.-smoothstep(.035, .035+px/(.014)*.7, abs(u)); s.albedo = mix(vec3(.0098, .0112, .0180), vec3(.030, .029, .034), rib*near*.8); s.albedo *= mix(.75, 1.15, h)*(1.-.35*ink)*mix(.55, 1., smoothstep(0., .22, v)); }
+      else { float beak = part == 0 ? vK.y : part > 3 ? 1. : 0.; float st = vnoise(vec2(vF.x*46., vF.y*210.)); s.albedo = mix(vec3(.0088, .0100, .0165)*mix(.5, 1.3, st), vec3(.0150, .0145, .0155), beak); }
+      float nv = saturate(dot(N, V)); s.albedo *= mix(vec3(1.30, .72, 1.45), vec3(.62, 1.02, 1.20), smoothstep(.25, .85, nv)); s.metal = .93; s.rough = leaf ? .36 : .42; s.N = N; s.ao = .55; { vec3 R = reflect(-V, N); s.emissive += textureLod(tEnv, R, 3.2).rgb*uAmbient*mix(vec3(.030, .010, .042), vec3(.006, .012, .026), smoothstep(.2, .8, nv))*pow(1.-nv, 1.5)*.55; } // blue where it looks at you, violet where it turns away
+      if (part == 0 && vK.y > .5 && vK.y < 1.5){ s.rough = .27; s.albedo = vec3(.0150, .0148, .0160)*(1.-.6*(1.-smoothstep(.0, .012+px/.012, abs(fract(vF.x*2.)-.02)))); }
+      s.emissive += rimLight(vWP, N, V, 30., .10, .55);
       if (part == 0 && vK.y < .5){ vec2 e = vec2(abs(abs(fract(vF.x+.25)-.5)-.25)*.200, vF.y+.1895); vec2 q = vec2((fract(vF.x) < .5 ? fract(vF.x) : .5-fract(vF.x))*1., 0.); float a = vF.x*6.28318, up = sin(a), out_ = abs(cos(a)); float d = length(vec2(vF.y+.1900, (up-.10)*.031))*step(.5, out_); if (d < .0062+px*.5){ float lid = smoothstep(.0044, .0052, d); s.albedo = mix(vec3(.010, .007, .006), vec3(.11, .10, .10), lid*.8); s.metal = 0.; s.rough = mix(.06, .5, lid); s.model = M_LIT; float gl = 1.-smoothstep(.0008, .0014+px*.5, length(vec2(vF.y+.1912, (up-.16)*.031))); s.emissive += vec3(1., .93, .8)*gl*.35; } }
     ` }); this.mesh = surfaceMesh(plumage(q), surf, { cull: false, name: 'raven' }); this.group.add(this.mesh); this.tris = this.mesh.geometry.index.count / 3;
   }
@@ -73,7 +73,7 @@ export class Raven {
   seat(a) {
     const L = v => [-v[0], v[1], v[2]], yaw = a.yaw || 0, R = [cos(yaw), 0, -sin(yaw)], f = [-sin(yaw), 0, -cos(yaw)], e = a.at(B.foreL, L(ARM.e)), w = a.at(B.foreL, L(ARM.w)), d = unit(sub(w, e)), o = a.org;
     if (abs(d[1]) < .62) { const up = unit(sub(UP, d.map(v => v * d[1]))), p = add(mix3(e, w, .70 + this.hop.x * .5), up, .040); return { p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(add(f, R, .75), d, .0)), across: d, arm: true }; }
-    const p = a.at(B.chest, [-.152 - this.hop.x * .10, 1.536, .012]); return { p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(f, R, -.12)), across: R, arm: false };
+    const p = a.at(B.chest, [-.176 - this.hop.x * .08, 1.532, .012]); return { p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(f, R, -.34)), across: R, arm: false };
   }
   arrive(a) { const yaw = a.yaw || 0; this.p.set(a.org.x + sin(yaw) * 5 - cos(yaw) * 3, a.org.y + 4.5, a.org.z + cos(yaw) * 5 + sin(yaw) * 3); this.v = [a.vel.x, 0, a.vel.z]; if (a.tread) this.v = [0, 0, 0]; this.state = 'fly'; this.sit = 0; this.first = true; this.qB = look(unit([-sin(yaw), 0, -cos(yaw)]), UP); this.qH = this.qB; this.qT = this.qB; }
   update(dt, a, e, energy, show, player) {
