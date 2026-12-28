@@ -1,19 +1,22 @@
-// The porcelain: loads the sculpture (tools/sculpt/pilgrim.mjs), bends it with dual quaternions, breaks it into shards and mends it with gold.
+// The figure: loads the sculpture (tools/sculpt/pilgrim.mjs), bends it with dual quaternions, breaks it into shards for the prologue, and gives every part its own matter:
+// pale skin with a mended crack, black cloth full of drawn lines, mail, lacquer, silk, leather. Eyes look, blink and burn a little.
 import { bytes } from '../core/bytes.js';
 import * as THREE from 'three';
 import { makeSurface, surfaceMesh } from '../core/surface.js';
 import { NEAREST } from '../core/fsq.js';
-import { NB, HEART, unit } from './skeleton.js';
-import { clamp, mix, ss, add, qaxis } from './anim.js';
+import { lidGLSL, glf, glv } from '../kit/lids.js';
+import { NB, HEART, unit, MAT, FACE, EYE } from './skeleton.js';
+import { clamp, mix, ss, qaxis } from './anim.js';
+import { INK, CLOTH } from './ink.js';
 
-/** uniforms shared by everything the Pilgrim is made of. uHalo: position + strength of the light behind the head. uGlow: gold · seam of the mask · how far the gold has run · energy */
-export const hero = { uOrg: { value: new THREE.Vector3() }, uOrgPrev: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4(1, 1, 1, 1) } };
+/** uniforms shared by everything the Pilgrim is made of. uHalo: position + strength of the light behind the head. uGlow: gold · seam · how far the gold has run · energy. uLive: call · mending · gaze (yaw, pitch) */
+export const hero = { uOrg: { value: new THREE.Vector3() }, uOrgPrev: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() }, uLid: { value: new THREE.Vector2(1, 1) } };
 export const dataTex = (w, h) => { const t = new THREE.DataTexture(new Float32Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.FloatType); Object.assign(t, NEAREST, { generateMipmaps: false }); t.needsUpdate = true; return t; };
 export const VPARS = /* glsl */`uniform vec3 uOrg, uOrgPrev;
 vec3 qr(vec4 q, vec3 v){ vec3 t = 2.*cross(q.xyz, v); return v + q.w*t + cross(q.xyz, t); }
 `;
 export const HERO = /* glsl */`
-uniform vec4 uHalo, uGlow;
+uniform vec4 uHalo, uGlow, uLive;
 const vec3 GOLD = vec3(1., .70, .31), FIRE = vec3(1., .53, .16), LIGHT = vec3(1., .80, .50);
 float pxAt(vec3 p){ return max(distance(uCam, p), .05)*uProjInfo.y*2.*uRes.w; } // one pixel in metres
 // gold laid over a surface by coverage g. no dithering: thin lines fade instead of breaking up
@@ -22,60 +25,99 @@ float hairline(float d, float hw, float a){ float w = max(hw, a*.55); return (1.
 vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl, float halo, float star){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), e = 1.-saturate(dot(N, V)), f = pow5(e);
   return halo*vec3(1., .64, .30)*uHalo.w*(saturate(nl*.7+.3)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + star*vec3(.42, .60, 1.)*pow(e, mix(5., 2.3, saturate(pxAt(P)/.008)))*saturate(.55+.45*N.y)*.36/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark, a pixel wide at any distance
 `;
-const SKIN = /* glsl */`${VPARS}
-uniform highp sampler2D tBones, tShards; uniform float uApart;
+const FU = glf(FACE.u), TO_FACE = `vec3 toFace(vec3 p){ return vec3(p.x, p.y-${glf(FACE.y)}, -p.z-${glf(FACE.z)})/${FU}; }`;
+const SKIN = /* glsl */`${VPARS}${lidGLSL(EYE)}
+uniform highp sampler2D tBones, tShards; uniform float uApart, uMain; ${TO_FACE}
 void skin(int row, vec3 b, out vec3 p, out vec4 r){ vec4 d = vec4(0), r0 = texelFetch(tBones, ivec2(int(aBI.x+.5)*2, row), 0); r = vec4(0);
   for (int k = 0; k < 4; k++){ float w = aBW[k]; if (w < .002) continue; ivec2 c = ivec2(int(aBI[k]+.5)*2, row); vec4 q = texelFetch(tBones, c, 0); if (dot(q, r0) < 0.) w = -w; r += q*w; d += texelFetch(tBones, c+ivec2(1, 0), 0)*w; }
   float l = 1./length(r); r *= l; d *= l; p = qr(r, b) + 2.*(r.w*d.xyz - d.w*r.xyz + cross(r.xyz, d.xyz)); }
 void shard(int row, inout vec3 p, inout vec3 n){ ivec2 c = ivec2(0, int(aMisc.x+.5)+row*256); vec4 q = texelFetch(tShards, c, 0), v = texelFetch(tShards, c+ivec2(1, 0), 0), o = texelFetch(tShards, c+ivec2(2, 0), 0); p = v.xyz + qr(q, (p-v.xyz)*v.w) + o.xyz; n = qr(q, n); vHeat = o.w; }
+// lids turn about the line from corner to corner; lashes ride on their edges
+void blink(inout vec3 b, inout vec3 n, float o){ vec3 f = toFace(b), m = vec3(n.xy, -n.z); if (int(aMisc.w+.5) == ${MAT.LASH}){ float sg = f.x < 0. ? -1. : 1.; vec3 q = vec3(f.x*sg, f.yz)-EC; float s = clamp(dot(q, EE), -HALF_*.97, HALF_*.97); vec2 e = lidEdges(s); float g = aUV.x > .4 ? e.x : e.y, a = lidTurn(EE*s+(EF*cos(g)+EU*sin(g))*1.6, o), c = cos(a), z = sin(a), F = dot(q, EF), U = dot(q, EU); q = EC+EE*dot(q, EE)+EF*(F*c-U*z)+EU*(F*z+U*c); f = vec3(q.x*sg, q.yz); } else lid(f, m, o); b = vec3(f.x, f.y*${FU}+${glf(FACE.y)}, -f.z*${FU}-${glf(FACE.z)})*vec3(${FU}, 1., 1.); n = vec3(m.xy, -m.z); }
 `;
 const VERT = /* glsl */`
-  vec3 b = position+vec3(0., .93, 0.), p, pp; vec4 r, r1; vHeat = 0.; skin(0, b, p, r); skin(1, b, pp, r1); N = qr(r, normal);
-  if (uApart > .5){ vec3 n1 = N; shard(1, pp, n1); shard(0, p, N); }
-  P = uOrg+p; PP = uOrgPrev+pp; vB = b; vL = vec3(aLine, aNor.w); vM = aMisc.yzw/255.;
+  vec3 b = position+vec3(0., .93, 0.), b1 = b, n0 = normal, n1 = normal, p, pp; vec4 r, r1; vHeat = 0.; vB = b; vMat = int(aMisc.w+.5);
+  if (b.y > 1.69 && b.z < -.03 && (vMat == ${MAT.SKIN} || vMat == ${MAT.LASH})){ blink(b, n0, LID_OPEN*uLid.x); blink(b1, n1, LID_OPEN*uLid.y); }
+  skin(0, b, p, r); skin(1, b1, pp, r1); N = qr(r, n0);
+  if (uApart > .5){ vec3 n2 = N; shard(1, pp, n2); shard(0, p, N); }
+  P = uOrg+p; PP = uOrgPrev+pp; vL = vec4(aUV*2., aNor.w, aWall); vM = aMisc.yz/255.;
 #if defined(LO) && !defined(SHADOW_PASS)
-  if (uMirrorPass < .5) P = vec3(0); // the light copy only lives in shadows and mirrors
+  if (uMirrorPass < .5 && uMain < .5) P = vec3(0); // the light copy lives in shadows and mirrors, and in front of the camera only on small machines
 #endif
 `;
+const PAINT = /* glsl */`${HERO}${INK}${CLOTH}${TO_FACE}
+uniform vec2 uLid; const vec3 EC = ${glv(EYE.C)}, EE = ${glv(EYE.e)}, EF = ${glv(EYE.f)}, EU = ${glv(EYE.u)};
+vec2 lidLine(float s, float o){ float g = pow(max(0., 1.-s*s*${glf(1 / EYE.half ** 2)}), .8), c = ${glf(EYE.shut * Math.PI / 180)}; return c+vec2(${glf((EYE.up - EYE.shut) * Math.PI / 180)}, ${glf((EYE.low - EYE.shut) * Math.PI / 180)})*g*o; }
+float seg(vec2 p, vec2 a, vec2 b){ p -= a; b -= a; return length(p-b*saturate(dot(p, b)/dot(b, b))); }
+const vec2 TEAR[11] = vec2[11](vec2(1.52, -.30), vec2(1.70, -.95), vec2(1.58, -1.75), vec2(2.02, -2.65), vec2(2.12, -3.75), vec2(2.72, -4.75), vec2(2.78, -5.95), vec2(3.30, -7.15), vec2(3.26, -8.35), vec2(3.72, -9.75), vec2(3.60, -11.4));
+float tear(vec2 q){ float d = 9.; for (int i = 0; i < 10; i++) d = min(d, seg(q, TEAR[i], TEAR[i+1])); d = min(d, seg(q, vec2(2.12, -3.75), vec2(2.72, -3.35))+.012); d = min(d, seg(q, vec2(2.78, -5.95), vec2(2.20, -6.55))+.012); return min(d, seg(q, vec2(3.26, -8.35), vec2(4.05, -8.75))+.012); }
+vec3 lipRims(float t){ float s = min(t, 1.), m = -6.95-.04*(1.-min(1., sq(t*1.6)))-.10*exp(-sq(t/.17))-.10*s*s*s; return vec3(m+(1.16*pow(max(1.-pow(s, 1.8), 0.), .85)+.02)*(1.-.20*exp(-sq(s*2.18/.30))), m, m-1.38*pow(max(1.-pow(s, 2.4), 0.), .8)-.02); }
+// what a painter would do to the bare face. q in units of the face, a: one pixel in the same units
+void face(vec3 q, float a, inout Surface s){
+  float ax = abs(q.x), front = smoothstep(2., 5., q.z), e = max(a, .035); vec3 l = lipRims(ax/2.18); float lip = front*smoothstep(e, -e, max(q.y-l.x, l.z-q.y))*smoothstep(2.18+e, 2.18-e*2., ax), seam = exp(-sq((q.y-l.y)/max(.075, a*.6)))*step(ax, 2.3)*front;
+  vec2 o = vec2(ax-3.25, q.y-.05); float pit = exp(-dot(o/vec2(2.9, 1.75), o/vec2(2.9, 1.75))*1.5)*front, under = exp(-sq((q.y+1.35+.10*(ax-3.)*(ax-3.))/.75))*smoothstep(1.2, 2.2, ax)*smoothstep(5.8, 4.2, ax)*front; // tired, not made up
+  s.albedo *= mix(vec3(1), vec3(.60, .47, .52), pit*.62)*mix(vec3(1), vec3(.80, .70, .76), under*.45);
+  s.albedo = mix(s.albedo, q.y > l.y ? vec3(.022, .0075, .0155) : vec3(.040, .0125, .0245), lip*.97); s.rough = mix(s.rough, .30, lip); s.albedo *= 1.-.8*seam*lip; s.param *= 1.-.7*lip;
+  { float t = (ax-1.25)/4.75, yc = 2.62+.215*(ax-1.25)-.044*sq(ax-1.25), h = (.37-.08*t)*smoothstep(1.05, .55, t)*smoothstep(-.03, .05, t), hair = vnoise(vec2((q.y-yc)*2.1-ax*3.4, ax*9.+q.y*7.))-.5; h *= 1.+hair*.9*saturate(1.3-a*9.); float d = abs(q.y-yc)-h; s.albedo = mix(s.albedo, vec3(.0085, .007, .0075), (1.-smoothstep(-e*1.5, e*1.5, d))*front*step(-.05, t)*step(t, 1.05)); } // brows: two straight strokes of a broad pen
+  { vec3 r = vec3(ax, q.yz)-EC; float S = dot(r, EE), F = dot(r, EF), U = dot(r, EU), rho = length(vec2(F, U)); if (F > 0. && rho > 1.36 && rho < 2.1 && abs(S) < 2.05){ float ph = atan(U, F); vec2 ed = lidLine(clamp(S, -1.955, 1.955), ${glf(EYE.open)}); float up = (ph-ed.x)*rho, lo = (ed.y-ph)*rho, k = 1.-smoothstep(.10, .10+max(.07, a), up); if (ph < (ed.x+ed.y)*.5) k = (1.-smoothstep(.02, .02+max(.06, a), lo))*.55; s.albedo = mix(s.albedo, vec3(.010, .007, .009), k); } } // the line of the lashes
+  float scalp = max(smoothstep(7.5, 8.9, q.y+.045*ax*ax*step(q.z, 9.9)), smoothstep(1.7, .5, q.z)*smoothstep(-6.4, -5., q.y)); s.albedo = mix(s.albedo, vec3(.008), scalp); s.param *= 1.-scalp;
+  if (q.x < .8 && q.z > 1.){ float d = tear(vec2(-q.x, q.y)), g = hairline(d, .047, a)*uGlow.y; if (g > .002){ gild(s, min(g, 1.), s.N, .22); s.emissive += FIRE*g*uGlow.x*(.16+1.5*uLive.x+2.*uLive.y); } }
+}
+void eyes(vec3 q, float a, inout Surface s){ // dark eyes with a thread of ember in them
+  float sg = q.x < 0. ? -1. : 1.; vec3 c = vec3(EC.x*sg, EC.yz), g = normalize(vec3(uLive.z+.03*sg, uLive.w-.03, 1.)), R = normalize(cross(vec3(0., 1., 0.), g)), U = cross(g, R), d = q-c; vec2 uv = vec2(dot(d, R), dot(d, U))/.80; float r = length(uv), an = atan(uv.y, uv.x), e = max(a/.80, .02);
+  vec3 b = vec3(q.x*sg, q.yz)-EC; float ph = atan(dot(b, EU), dot(b, EF)); vec2 ed = lidLine(dot(b, EE), ${glf(EYE.open)}*uLid.x); float sh = mix(.12, 1., smoothstep(-.02, .46, ed.x-ph))*mix(.45, 1., smoothstep(-.02, .16, ph-ed.y)); float corner = smoothstep(1.2, 1.9, abs(dot(b, EE)));
+  float iris = 1.-smoothstep(1.-e, 1.+e, r), fib = .6+.8*vnoise(vec2(an*9., r*3.)), rr = mix(.47, .80, uLive.x), ring = exp(-sq((r-rr)/max(.050+.05*uLive.x, e*.8)))*min(1., .07/e); 
+  s.albedo = mix(mix(vec3(.50, .47, .46), vec3(.30, .16, .16), corner*.7), mix(vec3(.004), vec3(.030, .017, .012)*fib, smoothstep(.40, .50, r))*(1.-.75*smoothstep(.80, 1., r)), iris)*sh; s.rough = .045; s.ao = sh; s.model = iris > .5 ? M_LIT : M_SSS; s.param = .3;
+  s.emissive = (FIRE*ring*fib*(.10+.10*uGlow.w+3.2*uLive.x)+vec3(1., .93, .84)*smoothstep(.17+e, .17-e*.5, length(uv-vec2(-.36, .40)))*.20*(.25+saturate(lum(uSunColor)))*smoothstep(.2, .7, sh))*iris*step(.05, uLid.x); }
+void mail(vec2 uv, float px, inout Surface s, vec3 V){ // 5 mm rings, four through one; from afar only their glitter is left
+  const float ROWS = 46.; float ry = uv.y*ROWS, row = floor(ry), n = floor(mix(84., 252., pow(uv.y, .9))), near = saturate(1.5-px/.0013); vec2 dx = dFdx(vWP.xz); vec3 T = normalize(cross(vec3(0., 1., 0.), s.N)), B = cross(s.N, T), N0 = s.N; vec2 tl = vec2(0); float cov = .66, h1 = 0.;
+  if (near > 0.){ float c = 0.; vec2 best = vec2(0); for (int k = 0; k < 2; k++){ float r2 = ry+.5*float(k), rw = floor(r2); vec2 f = vec2(fract(uv.x*n+.5*mod(rw+float(k), 2.)), fract(r2))-.5; float l = length(f*vec2(1., .92)), d = (l-.40)/.125, m = 1.-smoothstep(.80, 1.15, abs(d)), z = sqrt(max(0., 1.-d*d))*.5+(k == 0 ? f.y : -f.y); if (m > .3 && z+.9 > c){ c = z+.9; best = f/max(l, .01)*d*.85+vec2(0., k == 0 ? -.38 : .38); } } cov = mix(cov, step(.01, c), near); tl = best*near; }
+  // glitter: each patch of rings leans its own way; patches double in size with distance so that one is never smaller than a pixel
+  { float g = log2(max(px*1.7/.0050, 1.)), k = floor(g), f = g-k; vec2 id = vec2(floor(uv.x*n/exp2(k)), floor(ry/exp2(k))), id2 = vec2(floor(uv.x*n/exp2(k+1.)), floor(ry/exp2(k+1.))); tl += (mix(hash22(id+k*31.), hash22(id2+(k+1.)*31.), smoothstep(.3, .7, f))-.5)*mix(.16, .10, near); h1 = hash12(id+7.); if (h1 > .93) tl += (hash22(id+k*57.+3.)-.5)*1.1; tl += vec2(0., .30*sin(6.2831853*ry)*(1.-smoothstep(.0017, .0042, px))*(1.-near)); }
+  s.N = normalize(s.N+(T*tl.x+B*tl.y)); s.albedo = mix(vec3(.30, .297, .295), vec3(.55, .40, .20), .10+.45*h1*h1)*mix(.03, mix(.55, 1., near), cov); s.metal = mix(.2, 1., cov); s.rough = mix(.34, .26, near); s.model = M_LIT; s.ao *= mix(.55, 1., cov); vec3 H = normalize(uHalo.xyz-vWP); s.emissive += LIGHT*uHalo.w*pow(saturate(dot(s.N, normalize(H+V))), 240.)*1.1*cov/(.3+dot(uHalo.xyz-vWP, uHalo.xyz-vWP)*8.)+rimLight(vWP, N0, V, 40., .10, .8)*cov;
+}
+`;
 const FRAG = /* glsl */`
-  float px = pxAt(vWP); vec3 p = vB; bool wall = vM.z > .9;
-  float d = vL.x*.05, hw = vL.y*.01, big = step(.00112, hw), fill = smoothstep(0., .06, uGlow.z*1.1-vM.y);
-  float w = max(hw*mix(.25, 1., fill), px*.52*big), g = hw < 1e-5 || fill < .01 ? 0. : (1.-smoothstep(w-px*.35, w+px*.5, d))*mix(saturate(hw/(px*.55)), 1., big);
-  g *= 1.-.55*saturate((px-.0030)/.0045); // from afar only the spine is left
-  float keel = step(.012, p.z)*step(1.555, p.y)*(1.-smoothstep(max(.0012, px*.5)-px*.35, max(.0012, px*.5)+px*.5, abs(p.x)))*fill; if (keel > g){ g = keel; d = abs(p.x); w = .0012; }
-  vec3 q1 = dFdx(vWP), q2 = dFdy(vWP), r1 = cross(q2, s.N), r2 = cross(s.N, q1); float dt = dot(q1, r1); vec3 up = (dFdx(d)*r1+dFdy(d)*r2)*sign(dt)/max(abs(dt), 1e-12);
-  // black glaze over a breath of blue, with gold dust deep in it
-  float n1 = vnoise(p*9.+3.), n2 = vnoise(p*36.);
-  s.albedo = mix(vec3(.0095, .0100, .0128), vec3(.010, .015, .032), smoothstep(.5, .9, n1)); s.rough = .15+.05*n2; s.model = M_CLEARCOAT; s.param = .20; s.param2 = -.168+.036*smoothstep(.45, .85, n1); /* −.176 = no film at all: black stays black */ s.ao = vL.z;
-  float fine = saturate(1.5-px/.0007); if (fine > 0. && !wall){ vec3 c = p*640., h = hash33(c); s.albedo += vec3(.34, .22, .09)*step(.986, h.x)*(1.-smoothstep(.16, .40, length(fract(c)-.5)))*fine*(.35+.65*h.y); }
-  if (wall){ s.albedo = vec3(.040, .032, .029); s.rough = .85; s.model = M_LIT; }
-  s.emissive += rimLight(vWP, s.N, V, 60., 1., 2.4);
-  // kintsugi: light travels out from the heart
-  float pu = exp(-sq((vM.y*1.6-fract(uTime*.21)*3.6)*3.)), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995);
-  gild(s, g, normalize(s.N + up*.95*saturate(d/w)*saturate(1.6-px/.0012)), .24); s.emissive += (FIRE*uGlow.x*(.34+1.7*pu+1.2*max(uGlow.y-1., 0.)) + LIGHT*front*7.)*g;
-  // the mask has no eyes, only a door
-  float ys = (p.y-1.7262)/.0660, op = uGlow.y, on = step(p.z, -.035)*step(abs(ys), 1.)*step(.001, op), sw = (.00065+.00085*op)*sqrt(max(1.-ys*ys, 0.))*min(op*3., 1.), sl = on*(1.-smoothstep(sw-px*.3, max(sw, px*.5*min(op, 1.))+px*.5, abs(p.x)));
-  s.emissive += LIGHT*op*(sl*7. + on*exp(-abs(p.x)/(.0030+.003*op))*.20*saturate(1.-ys*ys)); if (sl > .5) s.model = M_UNLIT;
-  // fresh breaks are still hot
-  s.emissive += (FIRE*exp(-vM.x*5.)*.9 + LIGHT*exp(-vM.x*17.)*3.6)*vHeat*(wall ? .5 : 1.);
+  float px = pxAt(vWP); vec3 p = vB; s.ao = vL.z; vec2 uv = vL.xy; int m = vMat; bool wall = vL.w > .5;
+  if (wall){ s.albedo = vec3(.040, .032, .029); s.rough = .85; }
+  else if (m == ${MAT.SKIN}){ s.albedo = vec3(.52, .497, .480); s.rough = .54; s.model = M_SSS; s.param = .34; vec3 q = toFace(p); bool hd = p.y > 1.52; float l = lightness(vWP, s.N, s.ao), near = saturate(1.35-px/.0022);
+    if (hd) face(q, px/${FU}, s); else { s.albedo *= mix(vec3(.86, .74, .74), vec3(1), smoothstep(.2, .8, s.ao)); }
+    vec3 d = hd ? normalize(vec3(.34, .86, -.30)) : normalize(vec3(-.52, .80, .20)), g = hd ? normalize(vec3(.90, -.30, .25)) : normalize(vec3(.80, .50, .30)); float sh = smoothstep(.55, .04, l), ink = max(strokes(dot(p, d), dot(p, g), sh*.85), strokes(dot(p, normalize(d+g*.9)), dot(p, g), smoothstep(.36, .02, l)*.8));
+    float e = 1.-saturate(dot(s.N, V)), edge = smoothstep(.74, .97, e)*.75; s.albedo *= 1.-max(ink*mix(.16, .55, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .55, .9); }
+  else if (m == ${MAT.EYE}) eyes(toFace(p), px/${FU}, s);
+  else if (m == ${MAT.LASH}){ s.albedo = vec3(.006); s.rough = .5; }
+  else if (m == ${MAT.MAIL}) mail(uv, px, s, V);
+  else if (m == ${MAT.GOLD}){ s.albedo = GOLD*.92; s.metal = 1.; s.rough = .24; s.emissive += FIRE*uGlow.x*.05+rimLight(vWP, s.N, V, 60., .6, 1.); }
+  else if (m == ${MAT.LACQUER} || m == ${MAT.NAIL}){ s.albedo = vec3(.0070, .0068, .0080); s.rough = .16; s.model = M_CLEARCOAT; s.param = .2; s.param2 = -.172; s.emissive += rimLight(vWP, s.N, V, 60., 1., 1.8);
+    if (m == ${MAT.LACQUER}){ float d = uv.y < .75 ? abs(uv.x-.0024) : uv.y < 1.25 ? min(uv.x, .045-uv.x) : 1., g = hairline(d, uv.y < .75 ? .00075 : .00060, px); gild(s, g, s.N, .25); s.emissive += FIRE*g*uGlow.x*(.10+.9*uLive.x+uLive.y); } }
+  else if (m == ${MAT.BOOT}){ s.albedo = vec3(.0085, .0080, .0082); float w = vnoise(vec3(p.x*30., p.y*95., p.z*30.))-.5, an = exp(-sq((p.y-.145)/.05)); s.N = normalize(s.N+vec3(0., w*.55*an, 0.)); s.rough = p.y < .010 ? .7 : .20+.10*an; s.emissive += rimLight(vWP, s.N, V, 50., .5, 1.8); }
+  else if (m == ${MAT.SILK}) silk(uv.yx, px, s, V);
+  else if (m == ${MAT.RUFFLE}){ inkCloth(vec2(uv.x, uv.y), px, 0., s, V); float d = .0265-uv.y; s.albedo = mix(s.albedo, CHALK*1.25, hairline(abs(d), .0009, px)*.9); }
+  else if (m == ${MAT.COLLAR}){ inkCloth(uv, px, .0, s, V); float d = abs(uv.y-.120); s.albedo = mix(s.albedo, CHALK, hairline(max(d-.010, 0.), .0007, px)*.6); }
+  else inkCloth(vec2(dot(p, normalize(vec3(.10, 1., .16))), dot(p, vec3(.8, 0., .6))), px, 1., s, V);
+  // the cracks along which this was once broken: they burn while it closes, and again when it calls
+  { float c = hairline(vM.x*.03, .00075, px)*(1.-smoothstep(.55, .9, vM.x)), run = smoothstep(0., .06, uGlow.z*1.1-vM.y), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995), heat = max(uLive.y, .55*uLive.x*exp(-sq((vM.y*1.6-uLive.x*1.7)*2.2))); if (!wall && c*run*heat > .003){ float g = c*run*min(heat, 1.); gild(s, g, s.N, .24); s.emissive += (FIRE*uGlow.x*1.2+LIGHT*front*7.)*g; } }
+  s.emissive += (FIRE*exp(-vM.x*5.)*.9 + LIGHT*exp(-vM.x*17.)*3.6)*vHeat*(wall ? .5 : 1.); // fresh breaks are still hot
 `;
 const hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export class Body {
   constructor() {
     this.group = new THREE.Group(); this.bones = dataTex(NB * 2, 2); this.pieces = dataTex(3, 512); this.cur = new Float32Array(256 * 12); this.fresh = true; this.apart = false;
-    const u = this.u = { ...hero, tBones: { value: this.bones }, tShards: { value: this.pieces }, uApart: { value: 0 } }, mk = lo => makeSurface({ name: lo ? 'porcelain-light' : 'porcelain', defines: lo ? { LO: 1 } : {}, doubleSided: true, attributes: 'in vec4 aNor, aBI, aBW, aMisc; in vec2 aLine;', varyings: 'vec3 vB; vec3 vL; vec3 vM; float vHeat', uniforms: u, vertexPars: SKIN, vertex: VERT, fragmentPars: HERO, surface: FRAG, shadow: lo, mirror: lo });
+    const u = this.u = { ...hero, tBones: { value: this.bones }, tShards: { value: this.pieces }, uApart: { value: 0 }, uMain: { value: 0 } }, mk = lo => makeSurface({ name: lo ? 'pilgrim-light' : 'pilgrim', defines: lo ? { LO: 1 } : {}, doubleSided: true, attributes: 'in vec4 aNor, aBI, aBW, aMisc; in vec2 aUV; in float aWall;', varyings: 'vec3 vB; vec4 vL; vec2 vM; float vHeat; flat int vMat', uniforms: u, vertexPars: SKIN, vertex: VERT, fragmentPars: PAINT, surface: FRAG, shadow: lo, mirror: lo });
     this.hi = mk(false); this.lo = mk(true); this.ready = bytes('mesh/pilgrim.bin').then(b => this.build(b)).catch(e => console.warn('The Pilgrim has no body:', e.message));
   }
   build(b) {
     const n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, arr = (T, at, c) => new T(b.slice(o + at, o + at + c * T.BYTES_PER_ELEMENT));
-    const mesh = (h, surf, opt) => { const g = new THREE.BufferGeometry(), nor = new THREE.BufferAttribute(arr(Int16Array, h.nor, h.n * 4), 4, true), at = (k, T, src, c, norm) => g.setAttribute(k, new THREE.BufferAttribute(arr(T, src, h.n * c), c, norm)); at('position', Int16Array, h.pos, 4, true); g.setAttribute('normal', nor); g.setAttribute('aNor', nor); at('aBI', Uint8Array, h.bi, 4, false); at('aBW', Uint8Array, h.bw, 4, true); at('aLine', Uint16Array, h.line, 2, true); at('aMisc', Uint8Array, h.misc, 4, false); g.setIndex(new THREE.BufferAttribute(arr(h.wide ? Uint32Array : Uint16Array, h.index, h.tris * 3), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3); const m = surfaceMesh(g, surf, { cull: false, ...opt }); this.group.add(m); return m; };
-    this.skin = mesh(head.hi, this.hi, { shadow: false, mirror: false, name: 'pilgrim' }); mesh(head.lo, this.lo, { name: 'pilgrim-light' }); this.walls = mesh(head.walls, this.hi, { shadow: false, mirror: false, name: 'pilgrim-breaks' }); this.walls.visible = this.apart;
+    const mesh = (h, surf, opt) => { const g = new THREE.BufferGeometry(), pos = new THREE.InterleavedBuffer(arr(Int16Array, h.pos, h.n * 4), 4), nor = new THREE.BufferAttribute(arr(Int16Array, h.nor, h.n * 4), 4, true), at = (k, T, src, c, norm) => g.setAttribute(k, new THREE.BufferAttribute(arr(T, src, h.n * c), c, norm)); g.setAttribute('position', new THREE.InterleavedBufferAttribute(pos, 3, 0, true)); g.setAttribute('aWall', new THREE.InterleavedBufferAttribute(pos, 1, 3, true)); g.setAttribute('normal', nor); g.setAttribute('aNor', nor); at('aBI', Uint8Array, h.bi, 4, false); at('aBW', Uint8Array, h.bw, 4, true); at('aUV', Uint16Array, h.uv, 2, true); at('aMisc', Uint8Array, h.misc, 4, false); g.setIndex(new THREE.BufferAttribute(arr(h.wide ? Uint32Array : Uint16Array, h.index, h.tris * 3), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3); const m = surfaceMesh(g, surf, { cull: false, ...opt }); this.group.add(m); return m; };
+    this.skin = mesh(head.hi, this.hi, { shadow: false, mirror: false, name: 'pilgrim' }); mesh(head.lo, this.lo, { name: 'pilgrim-light' }); this.walls = mesh(head.walls, this.hi, { shadow: false, mirror: false, name: 'pilgrim-breaks' }); this.walls.visible = this.apart; this.plain(this.small);
     this.shards = head.shards.map(([x, y, z, bone, size], i) => { const c = [x, y, z], r = [1, 2, 3, 4, 5, 6].map(k => hash(i * 7.3 + k)); return { c, bone, size, r, axis: unit([r[0] - .5, r[1] - .5, r[2] - .5]), order: clamp(Math.hypot(x - HEART[0], y - HEART[1], z - HEART[2]) / 1.35) }; });
   }
+  /** small machines see the light copy */
+  plain(small) { this.small = !!small; this.u.uMain.value = small ? 1 : 0; if (this.skin) this.skin.visible = !small; }
   /** k: 0 nothing … .34 shards hang in the shape of a person … 1 whole. broken: 0 whole … 1 gone */
   scatter(k, broken, t, dancer) {
-    const apart = this.apart = k < .76 || broken > 0; this.u.uApart.value = apart ? 1 : 0; if (!this.shards) return; this.walls.visible = apart; this.hi.material.side = apart ? THREE.DoubleSide : THREE.FrontSide; if (!apart) return;
+    const apart = this.apart = k < .76 || broken > 0; this.u.uApart.value = apart ? 1 : 0; if (!this.shards) return; this.walls.visible = apart && !this.small; if (!apart) return;
     const ka = clamp(k / .34), kb = (k - .34) / .34, a = this.cur, mid = dancer.P[2];
     this.shards.forEach((s, i) => {
       const { r, c } = s, piv = dancer.at(s.bone, s.c), w = clamp(ka * 1.5 - r[2] * .5), e1 = w * w * w * (w * (w * 6 - 15) + 10), x = kb * 1.5 - s.order * .5, tt = clamp(x), e2 = tt * tt * (2.1 * tt - 1.1), open = 1 - e2;

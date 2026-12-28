@@ -1,0 +1,31 @@
+// The hand of the engraver. Everything the Pilgrim is made of breaks into drawn lines where light turns into shadow: black cloth like a scratchboard
+// (grey lines scratched out of ink where light falls), pale skin like a pen drawing (dark lines where it does not).
+export const INK = /* glsl */`
+const vec3 INKED = vec3(.0072, .0074, .0086), CHALK = vec3(.215, .207, .196);
+/** engraved strokes. x: across the lines, y: along them (any unit, both the same). tone 0 no line … 1 broad lines. Spacing is chosen in pixels and moves in octaves:
+    every other line fades before the next octave takes over, so nothing swims and nothing crowds */
+float strokes(float x, float y, float tone){
+  x += (vnoise(vec2(y*9., x*5.))-.5)*.0042+(vnoise(vec2(y*31., x*23.))-.5)*.0011; float w = max(length(vec2(dFdx(x), dFdy(x))), 1e-6), l = log2(w*5.6), k = floor(l), f = l-k, s = exp2(k), u = x/s, i = floor(u+.5), d = abs(u-i)*s/w, id = hash12(vec2(i*s*8191., 3.));
+  float gap = mix(vnoise(vec2(y/(s*13.)+id*77., id*31.)), vnoise(vec2(y/(s*26.)+id*77., id*31.)), f), t = saturate(tone*1.25-gap*.55+.08); if (t <= 0.) return 0.; float hw = mix(.30, 1.15, t);
+  return (1.-smoothstep(hw-.45, hw+.55, d))*saturate(t*3.2)*(mod(i, 2.) > .5 ? 1.-smoothstep(.15, .95, f) : 1.); }
+/** how light a spot would be if all this were a drawing: 0 shadow … 1 light. independent of exposure */
+float lightness(vec3 P, vec3 N, float ao){ float sun = lum(uSunColor), sky = lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient)*3.+.0015; vec3 L = uHalo.xyz-P; float d2 = dot(L, L), h = uHalo.w*.16/(.16+d2);
+  return saturate((sun*saturate(dot(N, uSunDir)*.92+.08)*mix(.6, 1., ao)+sky*(.5+.5*N.y)*ao+h*saturate(dot(N, L)*inversesqrt(d2+1e-5)*.8+.2))/(sun*.85+sky+h*.6)); }
+/** spider web: distance to the nearest thread, in units of q; .y the number of its cell. some cells hold smaller and smaller copies of themselves, like a web */
+vec2 webOf(vec2 q, float px){ q += (vec2(vnoise(q*1.9), vnoise(q*1.9+17.))-.5)*.62; vec2 n = floor(q), f = q-n, mg = vec2(0), mr = vec2(0); float md = 8.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){ vec2 g = vec2(i, j), r = g+hash22(n+g)-f; float d = dot(r, r); if (d < md){ md = d; mr = r; mg = g; } }
+  md = 8.; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++){ vec2 g = mg+vec2(i, j), r = g+hash22(n+g)-f; if (dot(mr-r, mr-r) > 1e-5) md = min(md, dot(.5*(mr+r), normalize(r-mr))); }
+  float id = hash12(n+mg+91.); if (id > .62){ float st = .10+.05*fract(id*17.), k = smoothstep(3.5, 7., st/px), m = abs(fract(md/st+.5)-.5)*st; if (md < .30 && md > st*.5) md = m+(1.-k)*st; } return vec2(md, id); }
+`;
+// needs HERO (body.js) and INK before it
+export const CLOTH = /* glsl */`
+// black cloth: grey lines scratched out of ink where light falls, a web of thread over it. q: metres across and along the fall of the cloth
+void inkCloth(vec2 q, float px, float web, inout Surface s, vec3 V){
+  s.model = M_CLOTH; s.param = .22; s.rough = .78; float l = lightness(vWP, s.N, s.ao), e = 1.-saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), t = smoothstep(.22, .95, l); s.albedo = INKED;
+  float a = strokes(q.x, q.y, t), b = strokes(q.x*.62+q.y*.78, q.y*.62-q.x*.78, smoothstep(.60, 1., l)*.8)*near; s.albedo = mix(s.albedo, CHALK, max(a, b*.7)*mix(.065, .60, near)*(.10+.90*t));
+  if (web > 0.){ vec2 w = webOf(q/.086, px/.086); float c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near), heat = uLive.x*1.6+uLive.y; vec3 th = mix(vec3(.175, .163, .148), GOLD*.8, saturate(heat)); s.albedo = mix(s.albedo, th, c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
+  s.emissive += rimLight(vWP, s.N, V, 12., .10, 1.25);
+}
+// blood-red silk. q: metres across the lines, metres along them
+void silk(vec2 q, float px, inout Surface s, vec3 V){ s.model = M_CLOTH; s.albedo = vec3(.150, .0036, .0074); s.rough = .40; s.param = .42; float l = lightness(vWP, s.N, s.ao); s.albedo *= (1.-.80*strokes(q.x, q.y, smoothstep(.74, .16, l))*mix(.45, 1., saturate(1.35-px/.0026)))*mix(.45, 1.15, smoothstep(.1, .8, l)); s.emissive += rimLight(vWP, s.N, V, 14., .22, .4); }
+`;
