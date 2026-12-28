@@ -104,9 +104,9 @@ export class Raven {
     this.give = clamp(this.give + dt * (want === 'seat' ? .9 : -1.8)); const seat = this.seat(a), moved = this.kind && seat.kind !== this.kind; let acc = [0, 0, 0];
     if (this.state === 'perch') {
       const h = this.hop; h.t += dt; h.next -= dt; if (h.next < 0) { h.next = 3.5 + 6 * rnd(); h.t = 0; h.from = h.x; h.to = (rnd() - .5) * .30; } const k = ss(0, .26, h.t); h.x = mix(h.from, h.to, k); const jump = h.t < .26 ? sin(PI * h.t / .26) * .035 : 0; this.p.set(seat.p[0], seat.p[1] + jump, seat.p[2]); this.face = seat.f; this.across = seat.across; this.v = V.slice();
-      if (want !== 'seat' || moved) { this.kind = null; this.state = 'fly'; this.v = add(add(V, UP, seat.kind === 'arm' ? 2.2 : 3.0), R, moved ? -.9 : -1.6); this.p.y += .12 * SIZE; this.amp = 1.25; this.ph = 1.2; this.off = 0; }
+      if (want !== 'seat' || moved) { this.kind = null; this.state = 'fly'; this.v = add(add(V, UP, seat.kind === 'arm' ? 2.2 : 3.0), R, moved ? -.9 : -1.6); this.p.y += .12 * SIZE; this.amp = 1.25; this.ph = 1.2; this.off = 0; this.beats = 3; }
     } else if (this.state === 'land') { const h = this.hop; h.x += (0 - h.x) * dt; this.s = min(1, this.s + dt / this.T); const s = this.s, s2 = s * s, s3 = s2 * s, T = this.T, g = add(seat.p, UP, .005), m1 = [0, -.9, 0], q = [0, 1, 2].map(i => (2 * s3 - 3 * s2 + 1) * this.from[i] + (s3 - 2 * s2 + s) * T * this.v0[i] + (3 * s2 - 2 * s3) * g[i] + (s3 - s2) * T * m1[i]); this.v = sub(q, P).map(v => v / dt); this.p.set(...q); this.face = seat.f; this.across = seat.across;
-      if (want !== 'seat' || moved) { this.state = 'fly'; this.kind = null; } else if (s >= 1) { this.state = 'perch'; this.hop.t = 9; this.hop.next = 2 + 3 * rnd(); this.dip = 1; }
+      if (want !== 'seat' || moved) { this.state = 'fly'; this.kind = null; } else if (s >= 1) { this.state = 'perch'; this.hop.t = 9; this.hop.next = 2 + 3 * rnd(); this.dip = 1; this.tone('wing', .30); this.knock = this.kind === 'arm' ? 3 + 5 * rnd() : 0; }
     } else {
       // ---- where it would like to be
       this.off = (this.off || 0) + dt; this.turn -= dt; if (this.turn < 0) { this.turn = 7 + 9 * rnd(); this.side = -this.side; } this.swing += (this.side - this.swing) * (1 - exp(-dt * .9)); let T, W = V.slice();
@@ -118,8 +118,12 @@ export class Raven {
         const C = add(H, UP, 1.5), o = sub(T, C), l = hypot(...o); if ((this.peek = (this.peek || 0) - 1) < 0) { this.peek = 9; const h = F.world.castTo(va.set(...C), vb.set(...add(C, o, 1 + .5 / (l + .01)))); this.open = h < l + .5 ? clamp((h - .5) / (l + .01), .12, 1) : 1; } this.room = (this.room ?? 1) + ((this.open ?? 1) - (this.room ?? 1)) * (1 - exp(-dt * 3)); T = add(C, o, this.room); }
       const d = sub(T, P), dl = hypot(...d), reach = min(1, (5 + sp * .5) / (dl + .01)); acc = [0, 1, 2].map(i => d[i] * reach * 5.2 + (W[i] - this.v[i]) * 3.4); acc = add(acc, [sin(t * 1.9), .7 * sin(t * 2.7 + 1), cos(t * 1.6 + 2)], 1.3); const A = hypot(...acc), top = 24 + sp * .9; if (A > top) acc = acc.map(v => v * top / A);
       const c = sub(P, add(H, UP, 1.25)), cl = hypot(c[0], c[1] * .6, c[2]); if (cl < .95 && want !== 'seat') acc = add(acc, unit(c), (0.95 - cl) * 40); const gy = F.world?.groundAt?.(P[0], P[2], P[1] + .5); if (gy !== undefined && P[1] < gy + .9) acc[1] += (gy + .9 - P[1]) * 40; this.v = add(this.v, acc, dt); this.p.set(...add(P, this.v, dt)); }
+    // what one hears of it: the first beats of its wings, a call when the hero sings, and now and then, on their arm, the hollow knock ravens keep for those they like
+    if (this.beats > 0 && this.off > (3 - this.beats) * .17) { this.tone('wing', .5 - .1 * (3 - this.beats)); this.beats--; }
+    if (tc >= .5 && this.tcWas < .5) this.tone('raven', .6, { twice: true }); this.tcWas = tc; if (this.knock > 0 && this.state === 'perch' && (this.knock -= dt) <= 0) { this.tone('raven', .4, { knock: true }); this.knock = 14 + 22 * rnd(); }
     this.pose(dt, a, acc, e, tc);
   }
+  tone(name, gain, o) { F.audio?.play?.(name, { pos: this.p, gain, ...o }); }
   pose(dt, a, acc, e, tc) {
     const { state, rnd, t } = this, sit = state === 'perch', land = state === 'land' ? ss(.15, .75, this.s) : 0, to = (k, v, r) => { this[k] += (v - this[k]) * (1 - exp(-dt * r)); }; to('sit', sit ? 1 : 0, sit ? 11 : 16); to('flare', land, 14); this.dip = (this.dip || 0) * exp(-dt * 7);
     const air = a.tread ? [this.v[0] + a.vel.x, this.v[1] + a.vel.y, this.v[2] + a.vel.z] : this.v, S = hypot(...air), yaw = a.yaw || 0; let f = S > 1.2 ? air.map(v => v / S) : this.f || [-sin(yaw), 0, -cos(yaw)]; f = unit([f[0], clamp(f[1], -.75, .75) * (1 - .4 * this.flare), f[2]]); this.f = f; const X = unit(cross(f, UP).map(v => v || 1e-5)); to('bank', clamp(atan2(dot(acc, X), 11 + max(acc[1], 0)) * 1.05, -1.25, 1.25) * (1 - this.flare), 6);
