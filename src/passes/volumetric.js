@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { Pass, rt } from '../core/fsq.js';
 import { SHADOW_GLSL } from './shadows.js';
-import { FOG } from '../glsl/common.js';
+import { FOG, SH_EVAL } from '../glsl/common.js';
+import { GI_GLSL, GI_UNIFORMS } from './gi.js';
 import { room, ROOM_GLSL } from '../core/room.js';
 
 const MAX_BEAMS = 16, D = new THREE.Vector3(), MIST = /* glsl */`
@@ -33,13 +34,16 @@ export class VolumetricPass {
   }
   setRealm(realm) {
     this.realm = realm; this.steps = this.engine.quality?.vol || 20; this.trace?.dispose();
-    this.trace = new Pass('vol-trace', { uniforms: { ...this.u, ...(realm.skyUniforms || {}), ...room.uniforms }, defines: { STEPS: this.steps }, frag: `${SHADOW_GLSL}${FOG}${MIST}${ROOM_GLSL()}
-      void main(){ float z = min(linZW(vUV), 1e5); vec3 rd = viewRay(vUV); float maxT = min(z/max(dot(rd, uCamFwd), .05), uShaft.w), n = blueT(ivec2(gl_FragCoord.xy)).z, mu = dot(rd, uSunDir), ph = (hg(mu, uFogSun.w)*.7+hg(mu, -.2)*.3)*4.;
-        vec3 amb = textureLod(tEnv, vec3(0,1,0), 5.).rgb*uAmbient, L = vec3(0); amb *= .3*(1.-exp(-6.*lum(amb))); float T = 1., t0 = 0., s0 = sunShadowFast(uCam);
+    this.trace = new Pass('vol-trace', { uniforms: { ...this.u, ...(realm.skyUniforms || {}), ...room.uniforms, ...GI_UNIFORMS }, defines: { STEPS: this.steps }, frag: `${SHADOW_GLSL}${SH_EVAL}${GI_GLSL}${FOG}${MIST}${ROOM_GLSL()}
+      void main(){ float z = min(linZW(vUV), 1e5); vec3 rd = viewRay(vUV); vec4 bn = blueT(ivec2(gl_FragCoord.xy)); vec3 dice = bn.xyw; float n = bn.z, maxT = min(z/max(dot(rd, uCamFwd), .05), uShaft.w), mu = dot(rd, uSunDir), ph = (hg(mu, uFogSun.w)*.7+hg(mu, -.2)*.3)*4.;
+        vec3 amb = textureLod(tEnv, vec3(0,1,0), 5.).rgb*uAmbient, L = vec3(0); amb *= .3*(1.-exp(-6.*lum(amb))); float wear = mix(.5, .12, lifeAt(uCam)), T = 1., t0 = 0., s0 = sunShadowFast(uCam);
         for (int i=0;i<STEPS;i++){ float k = (float(i)+n)/float(STEPS), t1 = maxT*k*k; vec3 p1 = uCam+rd*t1; float s1 = sunShadowFast(p1), f = s1, dt = t1-t0;
           if (s0 != s1){ float a = t0, b = t1; for (int j=0;j<4;j++){ float m = .5*(a+b); if (sunShadowFast(uCam+rd*m) == s0) a = m; else b = m; } f = mix(s1, s0, (.5*(a+b)-t0)/max(dt, 1e-3)); }   // the share of this stretch that lies in light
           vec3 p = uCam+rd*.5*(t0+t1); float d = mist(p); t0 = t1; s0 = s1; if (d < 1e-6) continue;
           vec3 e = roomAir(amb, p), le = uPlayer+vec3(0,1.2,0)-p; if (f > 0.) e += uShaft.rgb*uSunColor*(f*terrainSun(p)*ph)*shaftTint(p); e += uEmber.rgb*(uEmber.w*.12/(.6+dot(le,le)) + callAt(p)*.8);
+        #ifdef ROOM_IRR
+          if (uGIvol.w > .5) e += giMist(p, fract(dice+float(i)*vec3(.618, .755, .570)))*wear; // between walls the probes hold what glows and what the mirror throws up: the mist over the water wears it. Where all is awake the rooms' own air is bright enough
+        #endif
           float a = exp(-d*dt); L += T*(1.-a)*e; T *= a; if (T < .01) break; }
         o = vec4(L, T); }` });
   }

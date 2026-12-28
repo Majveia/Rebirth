@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { G, F } from '../core/globals.js';
 import { rt, Pass, NEAREST } from '../core/fsq.js';
 import { Ripples, RIPPLE_U } from '../world/ripples.js';
-import { SHEET_VS, GLASS_FS, HEAVEN_FS, CALM_FS, NEAR_FS, SWELL_FS, LIGHT_FS, VEIL_FS, POOL_FS, SHORE_FS, WET_FS, BANK } from '../glsl/water.js';
+import { GI_UNIFORMS } from './gi.js';
+import { SHEET_VS, GLASS_FS, HEAVEN_FS, CALM_FS, NEAR_FS, SWELL_FS, LIGHT_FS, SHED_FS, VEIL_FS, POOL_FS, SHORE_FS, WET_FS, BANK } from '../glsl/water.js';
 
 G.uOpen ||= { value: 0 }; // 0 black glass … 1 no glass: an iris runs from the Pilgrim to the horizon and the deep galaxy is seen directly
 export const BELOW = 5;   // render layer of things that live beneath the glass: they are drawn into it, so everything that bends the glass bends them
 const v4 = (...a) => ({ value: new THREE.Vector4(...a) }), v3 = (...a) => ({ value: new THREE.Vector3(...a) });
-/** black glass that is water after all. swell: rms slope of the waves 20 to 70 m long, 6 to 20 m, 2 to 6 m, and of everything finer; smear: how soon slopes too fine to see swallow the stars; gold: footprints; crest: light on wave edges */
-export const GLASS = { mirrorGain: .9, memory: 1, breath: 1, motes: 1, swell: [.0032, .0046, .0048, .0050], smear: .14, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4] };
+/** black glass that is water after all. swell: rms slope of the waves 20 to 70 m long, 6 to 20 m, 2 to 6 m, and of everything finer; smear: how soon slopes too fine to see swallow the stars; gold: footprints; crest: light on wave edges; shed: how strongly it lights what stands beside it; street: how much of the mirror wet ground gives back (0 = there is none) */
+export const GLASS = { mirrorGain: .9, memory: 1, breath: 1, motes: 1, swell: [.0032, .0046, .0048, .0050], smear: .14, gold: 1, crest: 1, through: 1, veil: [.0105, 0, .0003, 24], bounce: [.6, 1, 1.4], shed: 2.3 };
 
 /** living water. deep/shallow: colour of the water itself under white light; absorb: per metre, r g b + how cloudy; chop 0..1; size of the waves (m); flow (m/s); rain, foam, caustics 0..1; wet: height of the dark band (m); sheen: what it mirrors where you look straight down (real water: .02) */
 export const POOL = { deep: [.003, .045, .068], shallow: [.02, .15, .17], absorb: [.55, .15, .075, .10], chop: .22, size: 1.1, flow: [0, 0], rain: 0, foam: .8, caustics: 1, wet: .42, sheen: .34, veil: [0, 0, 0, 24] };
@@ -27,13 +28,13 @@ export class WaterPass {
     this.tri = new THREE.BufferGeometry(); this.tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     // colour + "this is pure light" flag, and depth, as they are before water: the sheet looks at one while it writes the other
     this.copy = new Pass('water-grab', { out: false, uniforms: { tS: { value: null }, gD: { value: null } }, frag: 'layout(location=0) out vec4 a; layout(location=1) out vec4 b; uniform sampler2D tS, gD; void main(){ ivec2 p = ivec2(gl_FragCoord.xy); a = vec4(texelFetch(tS, p, 0).rgb, step(5.5, texelFetch(gD, p, 0).w)); b = vec4(texelFetch(tDepth, p, 0).x); }' });
-    const g = { gA: { value: null }, gB: { value: null } }; this.light = new Pass('water-light', { blend: 'add', uniforms: { ...this.u, ...g, tSH: { value: null } }, frag: LIGHT_FS }); this.shore = new Pass('water-shore', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: SHORE_FS }); this.veil = new Pass('water-veil', { blend: 'over', uniforms: this.u, frag: VEIL_FS });
+    const g = { gA: { value: null }, gB: { value: null } }; this.light = new Pass('water-light', { blend: 'add', uniforms: { ...this.u, ...g, ...GI_UNIFORMS, tSH: { value: null }, tAO: { value: null }, tShed: { value: null }, uShed: { value: new THREE.Vector4() }, uLevel: this.level = { value: 0 } }, frag: LIGHT_FS }); this.shine = new Pass('water-shed', { uniforms: { tS: { value: null }, tBefore: { value: null }, uLevel: this.level }, frag: SHED_FS }); this.shore = new Pass('water-shore', { blend: 'fog', uniforms: { ...this.u, ...g }, frag: SHORE_FS }); this.veil = new Pass('water-veil', { blend: 'over', uniforms: this.u, frag: VEIL_FS });
     this.swell = [0, 1].map(() => rt(128, 128, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); this.waves = new Pass('water-swell', { frag: SWELL_FS });
     this.still = new Pass('water-calm', { uniforms: { tA: { value: null }, uRows: { value: 0 } }, frag: CALM_FS }); this.heaven = null; this.swung = -1;
     this.gather = new Pass('water-near', { uniforms: { tA: { value: null }, tB: { value: null }, uCell: v3(), uGo: { value: new THREE.Vector2() } }, frag: NEAR_FS });
   }
   resize(w, h) {
-    const e = this.engine, t = e.t; this.grab?.dispose(); this.below?.dispose(); if (this.sheet) { this.sheet.depthTexture = null; this.sheet.dispose(); }
+    const e = this.engine, t = e.t; this.grab?.dispose(); this.below?.dispose(); this.shed?.dispose(); this.shed = rt(Math.ceil(w / 8), Math.ceil(h / 8), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.shining = false; if (this.sheet) { this.sheet.depthTexture = null; this.sheet.dispose(); }
     this.grab = rt(w, h, { count: 2 }); Object.assign(this.grab.textures[1], { type: THREE.FloatType, format: THREE.RedFormat, ...NEAREST }); this.below = rt(w, h); this.u.tBelow.value = this.below.texture;
     // the sheet writes colour, motion and linear depth straight into the frame, so fog, particles and the temporal filter see water as a real surface
     const s = this.sheet = new THREE.WebGLRenderTarget(w, h, { count: 3, type: THREE.HalfFloatType, depthBuffer: true, depthTexture: t.depth, generateMipmaps: false }); s.textures.forEach(x => x.dispose()); s.textures[0] = t.hdr.texture; s.textures[1] = t.gbuf.textures[3]; s.textures[2] = t.lin.texture; e.renderer.initRenderTarget(s); e.renderer.initRenderTarget(t.hdrd);
@@ -74,10 +75,11 @@ export class WaterPass {
     this.raw.scissor.set(0, 0, W, rows); this.heaven.render(r, this.raw); const k = this.still.uniforms; k.tA.value = this.raw.texture; k.uRows.value = rows - 1; this.calm.scissor.set(0, 0, W, Math.min(H >> 1, (rows >> 1) + 1)); this.still.render(r, this.calm);
   }
   render(t) {
-    if (!this.enabled) return; if (F.world?.live && F.world.live !== this.live) { this.live = F.world.live; this.shores(F.world); } const e = this.engine, r = e.renderer, u = this.u, m = e.passes.mirror, c = this.copy.uniforms, glass = this.mode === 'glass', light = glass ? this.light : this.shore, l = light.uniforms; this.ripples.sea = glass; this.ripples.update(); u.tEnvM.value = m.sky; u.tMirror.value = m.picture; u.tMirrorV.value = m.target.textures[1]; u.uSettled.value = m.past ? 1 : 0;
-    [l.gA.value, l.gB.value] = t.gbuf.textures; if (glass) l.tSH.value = m.sh; light.render(r, t.hdr); this.wet?.render(r, t.hdr);
+    if (!this.enabled) return; if (F.world?.live && F.world.live !== this.live) { this.live = F.world.live; this.shores(F.world); } const e = this.engine, r = e.renderer, u = this.u, m = e.passes.mirror, c = this.copy.uniforms, glass = this.mode === 'glass', l = this.light.uniforms; this.ripples.sea = glass; this.ripples.update(); u.tEnvM.value = m.sky; u.tMirror.value = m.picture; u.tMirrorV.value = m.target.textures[1]; u.uSettled.value = m.past ? 1 : 0;
+    [l.gA.value, l.gB.value] = t.gbuf.textures; l.tSH.value = m.sh; l.tAO.value = e.passes.ao.texture; l.tShed.value = this.shed.texture; const k = this.params; this.level.value = k.street ? .6 : 0; l.uShed.value.set(this.shining && e.passes.taa.u.uReset.value < .5 ? k.shed : 0, glass ? 1 : 0, glass ? 1 : 0, this.shed.height); this.light.render(r, t.hdr); if (!glass) this.shore.render(r, t.hdr); this.wet?.render(r, t.hdr);
     this.nearness(m); if (glass) this.pictures(m);
     c.tS.value = t.hdr.texture; c.gD.value = t.gbuf.textures[3]; this.copy.render(r, this.grab); u.tScene.value = this.grab.textures[0];
-    G.tDepth.value = this.grab.textures[1]; r.setRenderTarget(this.sheet); r.render(this.scene, e.camera); G.tDepth.value = t.lin.texture; if (glass) this.veil.render(r, t.hdr);
+    G.tDepth.value = this.grab.textures[1]; r.setRenderTarget(this.sheet); r.render(this.scene, e.camera); G.tDepth.value = t.lin.texture;
+    this.shine.uniforms.tS.value = t.hdr.texture; this.shine.uniforms.tBefore.value = this.grab.textures[1]; this.shine.render(r, this.shed); this.shining = true; if (glass) this.veil.render(r, t.hdr);
   }
 }

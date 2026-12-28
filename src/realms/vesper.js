@@ -13,6 +13,7 @@ import { People } from './vesper/people.js';
 import { Places } from './vesper/places.js';
 import { Skyway } from './vesper/skyway.js';
 import { Weather } from './vesper/weather.js';
+import { kindle } from './vesper/kindle.js';
 import { Dragon } from './vesper/dragon.js';
 import { Bell } from './parts/bell.js';
 const v = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, l) => a + (b - a) * l;
@@ -23,23 +24,23 @@ function shell(plan) {
   return by.map((L, hue) => { if (!L.length) return null; const P = new Float32Array(L.length * 24), I = new Uint32Array(L.length * 30), F = [[0, 1, 5, 4], [1, 3, 7, 5], [3, 2, 6, 7], [2, 0, 4, 6], [4, 5, 7, 6]]; L.forEach((b, n) => { for (let q = 0; q < 8; q++) P.set([b.x + (q & 1 ? .5 : -.5) * b.w, b.y + (q & 4 ? b.h : 0), b.z + (q & 2 ? .5 : -.5) * b.d], (n * 8 + q) * 3); F.forEach((f, m) => I.set([f[0], f[2], f[1], f[0], f[3], f[2]].map(x => x + n * 8), n * 30 + m * 6)); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); return [g, hue]; }).filter(Boolean);
 }
 export default {
-  id: 'vesper', name: 'VESPER', title: 'The City That Prayed', spawn: [0, .1, 420], yaw: 0, walkWater: true, water: { y: 0, mode: 'glass', mirrorLife: 1, memory: .6, breath: .3, gold: .7, veil: [0, 0, 0, 24], motes: 0 },
+  id: 'vesper', name: 'VESPER', title: 'The City That Prayed', spawn: [0, .1, 420], yaw: 0, walkWater: true, water: { y: 0, mode: 'glass', mirrorLife: 1, memory: .6, street: .3, shed: 3.4, breath: .3, gold: .7, veil: [0, 0, 0, 24], motes: 0 },
   land: { size: SIZE, res: 2048, spacing: .25, glsl: LAND, detail: DETAIL, uniforms: streetU, surfacePars: PARS, surface: STREET, albedo: [.04, .04, .045], rough: .4 },
   roomGLSL: ROOM, roomUniforms: neonU,
   look: l => ({ sunDir: [.2, .9, .3], sunColor: [0, 0, 0], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [mix(.0016, .0009, l), .010, 0, .9], fogSun: [0, 0, 0, .7], mist: [mix(.0030, .0026, l), .030, 0, .6], shaft: [1, 1, 1, 200], wind: [.3, -.5, .3], ember: [1, .56, .2, 2], grade: { exposure: mix(1.15, 1.0, l), autoMin: .55, autoMax: 1.9, bloom: mix(.085, .10, l), halation: .45, vignette: .28 } }),
-  cine: { vista: [0, -1], arriveHeight: 90, arriveBack: 60 },
+  cine: { vista: [0, -1], arriveHeight: 90, arriveBack: 60, reveal: kindle },
   skyGLSL: `${SKY_LIB}
     // low cloud over a drowned city: dead it holds nothing but a little cold grey; alive it carries every colour the streets throw at it, and over the nave it has opened
     float veil(vec2 p, float px, out vec4 A){ vec2 t = uTime*vec2(.00033,-.00052); A = textureLod(tNoise2, p*.00021+t, 0.); vec2 q = A.xz-.5; vec4 B = textureLod(tNoise2, mat2(.80,.60,-.60,.80)*p*.00083+q*.17+t*1.7, max(0., log2(px*.42))); return A.x*.46+B.x*.34+B.z*.13+.07*A.z; }
-    // the glow of the burning streets on the belly of the cloud: one fire behind the nave, orange on the roofs, magenta where it dies, everywhere else its embers
-    vec3 fire(vec3 rd){ float e = max(rd.y, 0.); vec2 n = vec2(0., ${NAVE.eye.toFixed(1)})-uCam.xz; float w = dot(rd.xz, n)/max(length(rd.xz)*(length(n)+60.), 1.), a = sqrt(e*e+.36*(1.-w)); return mix(vec3(1.,.165,.030), vec3(.43,.020,.25), smoothstep(.20, .47, a))*(2.7*exp(-sq(a/.34))+.045*exp(-e*3.)); }
+    // the glow of the burning streets on the belly of the cloud: one fire behind the nave, pale gold on the roofs, orange, and gone a hand's breadth higher; above it only the blue and violet of a night over neon
+    vec3 fire(vec3 rd){ float e = max(rd.y, 0.); vec2 n = vec2(0., ${NAVE.eye.toFixed(1)})-uCam.xz; float w = dot(rd.xz, n)/max(length(rd.xz)*(length(n)+60.), 1.), a = sqrt(e*e+.36*(1.-w)); return mix(vec3(1.,.50,.17), vec3(1.,.21,.022), smoothstep(.25, .35, a))*11.3*exp(-sq(a/.194))+mix(vec3(.060,.0095,.090), vec3(.015,.0052,.052), smoothstep(.28, .68, e))*(.25+.75*smoothstep(.2, .88, w))*smoothstep(.10, .38, e); }
     vec3 skyColor(vec3 rd, float life, float detail){
       float e = rd.y, k = max(e, .02), H = 420., h = H-min(uCam.y, 300.); vec2 p = uCam.xz+rd.xz/k*h; float L = length(p-uCam.xz), far = exp(-L*.00022), a = atan(rd.x, -rd.z);
       vec3 dead = mix(vec3(.026,.033,.047), vec3(.015,.0195,.030), smoothstep(0., .6, e)), live = mix(vec3(.030,.013,.046), vec3(.007,.006,.020), smoothstep(-.02, .55, e)), glow = fire(rd); if (detail < .5) return mix(dead, live*1.1+glow*.07, life);
       // billows hanging down: what bulges towards the streets takes their light, what is drawn up stays dark. A second look, a little nearer the nave, gives the relief
       float px = 2.*uProjInfo.y*uRes.w*L/k; vec4 A, A2; vec2 o_ = p-vec2(0., ${NAVE.eye.toFixed(1)}-260.); float d = veil(p, px, A), r = length(o_*vec2(1., .72)), hole = smoothstep(600., 330., r+1500.*(d-.5)+260.*(A.z-.5))*life, d2 = hole > .996 ? d : veil(p-normalize(o_+1e-3)*46., px, A2), rise = (d-d2)*9., body = smoothstep(.33, .66, d);
       float hue = A.z*.9+.30*sin(a*2.)+.45*sin(p.x*.0021+p.y*.0013)+.25*sin(p.y*.0037-p.x*.0009); vec3 city = mix(vec3(1.,.07,.42), vec3(.38,.10,1.), smoothstep(.20, .62, hue)); city = mix(city, vec3(.05,.46,1.), smoothstep(.62, 1.05, hue)); city = mix(city, vec3(1.,.36,.12), smoothstep(.12, -.35, hue)*.8);
-      float lit = saturate(.50+rise), under = (.22+.78*body)*(.30+.90*lit*lit); vec3 c = mix(dead*(.45+1.2*body*saturate(.6+rise)), city*pow(under, 1.6)*.15*mix(.35, 1., far)+live*.6, life);
+      float lit = saturate(.50+rise), under = (.22+.78*body)*(.30+.90*lit*lit); city = mix(mix(city, vec3(.26,.07,.62), .45), vec3(1.,.34,.09), smoothstep(.10, .70, glow.r)); vec3 c = mix(dead*(.45+1.2*body*saturate(.6+rise)), city*pow(under, 1.6)*.090*mix(.35, 1., far)+live*.6, life);
       c += mix(vec3(.010,.013,.019)*exp(-max(e, 0.)*7.), glow*mix(1., .30+1.5*under, smoothstep(.02, .20, e)*.8), life);
       // the opening: seen from the avenue it stands above the rose
       if (hole > .001){ vec3 g = galaxy(rd, vec3(.30,.62,-.72), vec3(.80,.62,1.)*.9, detail); vec3 st = stars(rd, 1.); c = mix(c, vec3(.004,.004,.012)+(g*1.4+st*1.3)*skDrown(glow)+glow*.55, hole); }
