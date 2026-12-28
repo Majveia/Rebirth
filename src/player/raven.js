@@ -78,32 +78,34 @@ export class Raven {
   }
   guide(v) { this.lead = v ? { x: v.x, y: v.y, z: v.z } : null; }
   get perched() { return this.state === 'perch'; }
-  /** where it can sit: the forearm if it is held out, else the shoulder */
+  /** the room it takes while it sits on them, for the hair: two points relative to the hero */
+  lap(a) { if (this.state !== 'perch' || this.kind === 'ground' || !this.face) return null; const f = this.face, o = a.org, p = [this.p.x - o.x, this.p.y - o.y + .13, this.p.z - o.z]; return [add(p, f, -.05), add(add(p, f, .07), UP, .12)]; }
+  /** where it can sit: on the forearm if that is held out, on the ground beside them while they are busy with another picture, else on the shoulder */
   seat(a) {
-    const L = v => [-v[0], v[1], v[2]], yaw = a.yaw || 0, R = [cos(yaw), 0, -sin(yaw)], f = [-sin(yaw), 0, -cos(yaw)], e = a.at(B.foreL, L(ARM.e)), w = a.at(B.foreL, L(ARM.w)), d = unit(sub(w, e)), o = a.org;
-    if (abs(d[1]) < .62) { const up = unit(sub(UP, d.map(v => v * d[1]))), p = add(mix3(e, w, .70 + this.hop.x * .5), up, .040); return { p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(add(f, R, .75), d, .0)), across: d, arm: true }; }
-    const p = a.at(B.chest, [-.176 - this.hop.x * .08, 1.532, .012]); return { p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(f, R, -.34)), across: R, arm: false };
+    const L = v => [-v[0], v[1], v[2]], yaw = a.yaw || 0, R = [cos(yaw), 0, -sin(yaw)], f = [-sin(yaw), 0, -cos(yaw)], o = a.org, V = a.vignette, j = this.hop.x;
+    if (V && V.name !== 'raven') { const x = o.x + f[0] * 1.02 - R[0] * (.92 + j * 2), z = o.z + f[2] * 1.02 - R[2] * (.92 + j * 2), y = F.world?.groundAt?.(x, z, o.y + .7) ?? o.y; if (abs(y - o.y) < .7 && y > G.uWaterY.value + .02) return { kind: 'ground', p: [x, y + .004, z], f: unit([o.x - x + f[0] * .5, 0, o.z - z + f[2] * .5]), across: unit(cross(UP, [o.x - x, 0, o.z - z])) }; }
+    const e = a.at(B.foreL, L(ARM.e)), w = a.at(B.foreL, L(ARM.w)), d = unit(sub(w, e));
+    if (V?.name === 'raven' && abs(d[1]) < .62) { const up = unit(sub(UP, d.map(v => v * d[1]))), p = add(mix3(e, w, .30 + j * .4), up, .046), g = unit(add([d[0], 0, d[2]], f, .25)); return { kind: 'arm', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: g, across: unit(cross(UP, g)) }; } // along the arm, its head beside theirs
+    const p = a.at(B.chest, [-.176 - j * .08, 1.532, .012]); return { kind: 'shoulder', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(f, R, -.34)), across: R };
   }
   arrive(a) { const yaw = a.yaw || 0; this.p.set(a.org.x + sin(yaw) * 5 - cos(yaw) * 3, a.org.y + 4.5, a.org.z + cos(yaw) * 5 + sin(yaw) * 3); this.v = [a.vel.x, 0, a.vel.z]; if (a.tread) this.v = [0, 0, 0]; this.state = 'fly'; this.sit = 0; this.first = true; this.qB = look(unit([-sin(yaw), 0, -cos(yaw)]), UP); this.qH = this.qB; this.qT = this.qB; }
   update(dt, a, e, energy, show, player) {
     const on = show > .5; this.group.visible = on; if (!on) { this.state = null; return; } if (dt <= 0) return; this.t += dt; const { t, rnd } = this, H = [a.org.x, a.org.y, a.org.z], V = a.tread ? [0, 0, 0] : [a.vel.x, a.vel.y, a.vel.z], sp = hypot(a.vel.x, a.vel.y, a.vel.z), yaw = a.yaw || 0, R = [cos(yaw), 0, -sin(yaw)], f = [-sin(yaw), 0, -cos(yaw)], tc = G.uCall.value.w;
     let P = this.p.toArray(); if (!this.state || hypot(...sub(P, H)) > 70 + sp * 1.5) { this.arrive(a); P = this.p.toArray(); }
     this.calm = sp < .6 && player.grounded !== false && !(tc >= 0 && tc < 4) ? this.calm + dt : 0; const want = this.lead ? 'guide' : tc >= 0 && tc < 5 ? 'circle' : this.calm > 1.6 ? 'seat' : 'follow';
-    // it asks for the arm, and the arm is given (the pose belongs to the figure)
-    this.give = clamp(this.give + dt * (want === 'seat' ? .9 : -1.8)); if (this.give > 0 && (!a.vignette || a.vignette.name === 'raven' || !(a.vignette.k > 0))) a.vignette = { name: 'raven', k: ss(0, 1, this.give) }; else if (a.vignette?.name === 'raven') a.vignette = null;
-    const seat = this.seat(a); let acc = [0, 0, 0], air;
+    this.give = clamp(this.give + dt * (want === 'seat' ? .9 : -1.8)); const seat = this.seat(a), moved = this.kind && seat.kind !== this.kind; let acc = [0, 0, 0], air;
     if (this.state === 'perch') {
       const h = this.hop; h.t += dt; h.next -= dt; if (h.next < 0) { h.next = 3.5 + 6 * rnd(); h.t = 0; h.from = h.x; h.to = (rnd() - .5) * .30; } const k = ss(0, .26, h.t); h.x = mix(h.from, h.to, k); const jump = h.t < .26 ? sin(PI * h.t / .26) * .035 : 0; this.p.set(seat.p[0], seat.p[1] + jump, seat.p[2]); this.face = seat.f; this.across = seat.across; this.v = V.slice();
-      if (want !== 'seat') { this.state = 'fly'; this.v = add(add(V, UP, 3.0), R, -1.6); this.p.y += .12 * SIZE; this.amp = 1.25; this.ph = 1.2; this.off = 0; }
+      if (want !== 'seat' || moved) { this.kind = null; this.state = 'fly'; this.v = add(add(V, UP, seat.kind === 'arm' ? 2.2 : 3.0), R, moved ? -.9 : -1.6); this.p.y += .12 * SIZE; this.amp = 1.25; this.ph = 1.2; this.off = 0; }
     } else if (this.state === 'land') { const h = this.hop; h.x += (0 - h.x) * dt; this.s = min(1, this.s + dt / this.T); const s = this.s, s2 = s * s, s3 = s2 * s, T = this.T, g = add(seat.p, UP, .005), m1 = [0, -.9, 0], q = [0, 1, 2].map(i => (2 * s3 - 3 * s2 + 1) * this.from[i] + (s3 - 2 * s2 + s) * T * this.v0[i] + (3 * s2 - 2 * s3) * g[i] + (s3 - s2) * T * m1[i]); this.v = sub(q, P).map(v => v / dt); this.p.set(...q); this.face = seat.f; this.across = seat.across;
-      if (want !== 'seat') this.state = 'fly'; else if (s >= 1) { this.state = 'perch'; this.hop.t = 9; this.hop.next = 2 + 3 * rnd(); this.dip = 1; }
+      if (want !== 'seat' || moved) { this.state = 'fly'; this.kind = null; } else if (s >= 1) { this.state = 'perch'; this.hop.t = 9; this.hop.next = 2 + 3 * rnd(); this.dip = 1; }
     } else {
       // ---- where it would like to be
       this.off = (this.off || 0) + dt; this.turn -= dt; if (this.turn < 0) { this.turn = 7 + 9 * rnd(); this.side = -this.side; } this.swing += (this.side - this.swing) * (1 - exp(-dt * .9)); let T, W = V.slice(), hard = 1;
       if (want === 'follow') { const cr = 1 - abs(this.swing); T = add(add(add(H, R, this.swing * (2.1 + .7 * sin(t * .31))), UP, 1.95 + .45 * sin(t * .47 + 1) + 1.1 * cr + .25 * sin(t * 1.3)), f, 1.3 + 1.2 * sin(t * .23) + min(sp, 20) * .05); }
       else if (want === 'circle') { this.circle += dt * 1.9; const c = this.circle, rr = 2.6 + .28 * tc; T = [H[0] + cos(c) * rr, H[1] + 2.2 + min(tc, 5) * 1.5, H[2] + sin(c) * rr]; W = add(W, [-sin(c), 0, cos(c)], rr * 1.9); }
       else if (want === 'guide') { const L = [this.lead.x, this.lead.y, this.lead.z], d = sub(L, H), l = hypot(d[0], d[2]) || 1, ahead = min(l, 7 + sp * .8), g = [H[0] + d[0] / l * ahead, 0, H[2] + d[2] / l * ahead], gy = F.world?.groundAt?.(g[0], g[2], H[1] + 6) ?? H[1], c = t * 1.25; this.ahead = ahead; if (hypot(P[0] - g[0], P[2] - g[2]) < 3 && sp < 2) { T = [g[0] + cos(c) * 1.9, max(gy, H[1] - 3) + 2.3 + .4 * sin(t * .8), g[2] + sin(c) * 1.9]; W = [-sin(c) * 2.4, 0, cos(c) * 2.4]; } else { T = [g[0], max(gy + 2.4, H[1] + 1.9), g[2]]; W = add(W, unit([d[0], 0, d[2]].map(x => x || 1e-4)), 1.5); } }
-      else { const far = hypot(...sub(P, seat.p)), out = unit(add(add([0, 0, 0], R, -1), f, .55)); T = add(add(seat.p, UP, .55), out, 1.1); if (far < 2.4 && this.off > .5 && this.give > .75) { this.state = 'land'; this.s = 0; this.from = P; this.v0 = this.v.slice(); this.T = clamp(far / 2.6, .5, .95); } }
+      else { const far = hypot(...sub(P, seat.p)), out = unit(add(add([0, 0, 0], R, -1), f, .55)); T = add(add(seat.p, UP, .55), seat.kind === 'ground' ? seat.f : out, seat.kind === 'ground' ? -.7 : 1.1); if (far < 2.4 && this.off > .5 && this.give > .75) { this.state = 'land'; this.kind = seat.kind; this.s = 0; this.from = P; this.v0 = this.v.slice(); this.T = clamp(far / 2.6, .5, .95); } }
       const d = sub(T, P), dl = hypot(...d), reach = min(1, (5 + sp * .5) / (dl + .01)); acc = [0, 1, 2].map(i => d[i] * reach * 5.2 * hard + (W[i] - this.v[i]) * 3.4); acc = add(acc, [sin(t * 1.9), .7 * sin(t * 2.7 + 1), cos(t * 1.6 + 2)], 1.3); const A = hypot(...acc), top = 24 + sp * .9; if (A > top) acc = acc.map(v => v * top / A);
       const c = sub(P, add(H, UP, 1.25)), cl = hypot(c[0], c[1] * .6, c[2]); if (cl < .95 && want !== 'seat') acc = add(acc, unit(c), (0.95 - cl) * 40); const gy = F.world?.groundAt?.(P[0], P[2], P[1] + .5); if (gy !== undefined && P[1] < gy + .9) acc[1] += (gy + .9 - P[1]) * 40; this.v = add(this.v, acc, dt); this.p.set(...add(P, this.v, dt)); }
     this.pose(dt, a, acc, e, tc);

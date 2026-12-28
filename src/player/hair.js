@@ -38,10 +38,11 @@ for (const g of GUIDES) { const { rest, m } = g, d = rest.map((q, j) => { const 
 const NG = GUIDES.length, N = NG * M; // nodes are kept in rows of M, whether a guide needs them all or not
 
 // ------------------------------------------------------------------------------------------------ what it touches: capsules [bone, point] → [bone, point], radii, nodes of the long guides that can reach it
-const CAPS = []; { const cap = (a, p, b, q, r, r0 = 0, r1 = M) => CAPS.push({ a, p, b, q, r, r0, r1 });
+const AWAY = [0, -99, 0], CAPS = []; { const cap = (a, p, b, q, r, r0 = 0, r1 = M) => CAPS.push({ a, p, b, q, r, r0, r1 });
   cap(B.head, [0, 1.766, -.015], B.head, [0, 1.768, .022], .078, 3, 12); cap(B.head, [0, 1.700, -.022], B.head, [0, 1.690, .004], .056, 3, 12); cap(B.neck, [0, 1.52, .024], B.neck, [0, 1.600, .024], .071, 4, 12); cap(B.chest, [-.150, 1.462, .016], B.chest, [.150, 1.462, .016], .070, 5, 15);
   for (const x of [-.056, .056]) cap(B.spine, [x, 1.03, .010], B.chest, [x, 1.41, .010], .104, 6, M); cap(B.pelvis, [-.066, .945, .030], B.pelvis, [.066, .945, .030], .108, 11, M); cap(B.pelvis, [-.08, 1.07, .108], B.pelvis, [.08, 1.07, .108], .032, 12, M);
-  for (const S of SIDE) cap(S.arm, [S.s * .180, 1.445, .014], S.fore, [S.s * .359, 1.250, .014], .052, 7, M); }
+  for (const S of SIDE) cap(S.arm, [S.s * .180, 1.445, .014], S.fore, [S.s * .359, 1.250, .014], .052, 7, M);
+  cap(-1, null, -1, null, .085, 4, 15); } // a guest: see `guest`
 
 // ------------------------------------------------------------------------------------------------ the picture of it
 const VERT = /* glsl */`${VPARS}
@@ -135,6 +136,7 @@ export class Hair {
       for (let k = 0; k < total; k++) { const l = L[floor(k / total * locks)], o = r(), a = gauss() * spread, deep = id === 'long' ? .0025 - .0150 * (l.b * .6 + o * .4) ** 1.5 : id === 'nape' ? (o - .5) * .012 : .0020 - .0100 * (l.b * .5 + o * .5) ** 1.4;
         const start = id === 'long' ? r() ** 1.1 * 3.3 : id === 'nape' ? 0 : id === 'brow' ? r() ** 1.3 * 3.6 : r() ** 1.1 * 3.4, tail = id === 'long' ? l.end * (r() < .4 ? 1 : 0) : 0, end = last + (id === 'long' || id === 'nape' ? l.cut * .7 + gauss() * .16 + tail : (l.cut * .35 + gauss() * .12) * .012 / seg);
         put(l.t + a * .08, a, deep, hw * exp(gauss() * .42) * wide * (tail > 0 ? .55 : 1), start, end, tail ? .002 : .0006, l.clump); }
+      if (id === 'brow' && fat === 1) for (let k = 0, n = 46 * max(min(dense, 1), .45); k < n; k++) put((k + .5) / n, gauss() * .001, -.0085, .0052 / max(min(dense, 1), .45) ** .5, 1.5, last - (.0045 + .0040 * r()) / seg, .0003, r());
       for (let k = 0; k < loose; k++) put(r(), gauss() * .004, .001 + .009 * r() ** 2.2, .00022, r() * 2.6, last + (id === 'long' ? gauss() * .8 : gauss() * .3 - (id === 'brow' ? .2 : 0)), .0012 + .0055 * r() ** 2, r()); }
     for (let i = out.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } // any part of the list is a thinner head of the same hair
     const g = new THREE.InstancedBufferGeometry(), P = [], T = []; for (let i = 0; i <= rows; i++) P.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) { const a = i * 2; T.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length), 3)); g.setIndex(T);
@@ -153,7 +155,7 @@ export class Hair {
   pose(a) {
     const { rest, wh, T0, T1, K0, K1, f, F1 } = this; T0.set(T1); K0.set(K1); const m = b => { const q = a.Q[b], p = a.P[b], X = qrot(q, [1, 0, 0]), Y = qrot(q, [0, 1, 0]), Z = qrot(q, [0, 0, 1]), bx = BIND[b * 3], by = BIND[b * 3 + 1], bz = BIND[b * 3 + 2]; return [0, 1, 2].flatMap(k => [X[k], Y[k], Z[k], p[k] - X[k] * bx - Y[k] * by - Z[k] * bz]); }, H = m(B.head), S = m(B.chest);
     for (let i = 0; i < N; i++) { const j = i * 3, x = rest[j], y = rest[j + 1], z = rest[j + 2], w = wh[i], u = 1 - w, X = f[j], Y = f[j + 1], Z = f[j + 2]; for (let k = 0; k < 3; k++) { const q = k * 4; F1[j + k] = (H[q] * X + H[q + 1] * Y + H[q + 2] * Z) * w + (S[q] * X + S[q + 1] * Y + S[q + 2] * Z) * u; T1[j + k] = (H[q] * x + H[q + 1] * y + H[q + 2] * z + H[q + 3]) * w + (S[q] * x + S[q + 1] * y + S[q + 2] * z + S[q + 3]) * u; } }
-    this.upright = ss(.86, .97, H[5]) * ss(.86, .97, S[5]); const o = a.at(B.chest, [0, 1.45, .052]), h = a.at(B.head, [0, 1.75, 0]); this.back = [S[2], S[6], S[10], o[0] * S[2] + o[1] * S[6] + o[2] * S[10], ss(.14, .42, H[6])]; this.h0 = this.h1 || h; this.h1 = h; CAPS.forEach((c, i) => { K1.set(a.at(c.a, c.p), i * 6); K1.set(a.at(c.b, c.q), i * 6 + 3); });
+    this.upright = ss(.86, .97, H[5]) * ss(.86, .97, S[5]); const o = a.at(B.chest, [0, 1.45, .052]), h = a.at(B.head, [0, 1.75, 0]); this.back = [S[2], S[6], S[10], o[0] * S[2] + o[1] * S[6] + o[2] * S[10], ss(.14, .42, H[6])]; this.h0 = this.h1 || h; this.h1 = h; CAPS.forEach((c, i) => { const g = c.a < 0; K1.set(g ? this.guest?.[0] || AWAY : a.at(c.a, c.p), i * 6); K1.set(g ? this.guest?.[1] || AWAY : a.at(c.b, c.q), i * 6 + 3); });
   }
   drape(a) { this.h1 = null; this.pose(a); this.pose(a); this.x.set(this.T1); this.v.fill(0); this.air = null; }
   step(dt, a, e) {
