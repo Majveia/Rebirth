@@ -43,6 +43,8 @@ vec3 plume(vec3 N, vec3 T, vec3 V, vec3 alb, float gloss, float sheen, float ao)
   const vec3 blue = vec3(.10, .27, 1.), plum = vec3(.34, .13, .80); float nv = saturate(dot(N, V)), nl = dot(N, uSunDir)*.9+.1; vec3 c = vec3(0), R = reflect(-V, N), t = mix(plum, blue, smoothstep(.15, .75, nv));
   if (nl > .001){ vec3 H = normalize(uSunDir+V); float th = dot(T, H), nh = saturate(dot(N, H)); c += uSunColor*sunSeen(vWP)*nl*(alb+gloss*pow(nh, 34.)*.026+sheen*pow(max(1.-th*th, 0.), 44.)*mix(plum, blue, smoothstep(.55, .95, nh))*.022)*ao; }
   c += uAmbient*ao*(textureLod(tEnv, N, 5.).rgb*alb*1.3+textureLod(tEnv, normalize(R+vec3(0., .2, 0.)), 3.4).rgb*(gloss*vec3(.7, .82, 1.)*(.006+.050*pow(1.-nv, 4.))+sheen*t*(.007+.022*pow(1.-nv, 2.))));
+  { // the same soft light from above that rings the crown of the hair
+    vec3 L = normalize(vec3(0., 1., 0.)+V*.55), H = normalize(L+V), E = textureLod(tEnv, L, 4.).rgb*uAmbient+vec3(.40, .56, .90)*.40/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); float th = dot(T, H); c += E*saturate(.35+.8*N.y)*ao*(sheen*pow(max(1.-th*th, 0.), 20.)*mix(plum, blue, .75)*.027+gloss*pow(saturate(dot(N, H)), 14.)*vec3(.55, .84, 1.)*.034); }
   for (int i = 0; i < 4; i += 2) if (uLamp[i].w > 0.){ vec3 L = uLamp[i].xyz-vWP; float d2 = dot(L, L), at = sq(saturate(1.-sq(d2/sq(uLamp[i].w))))/(d2+.04); L *= inversesqrt(d2+1e-5); vec3 H = normalize(L+V); float th = dot(T, H), nl2 = saturate(dot(N, L)); c += uLamp[i+1].rgb*at*nl2*(alb+gloss*pow(saturate(dot(N, H)), 34.)*.026+sheen*pow(max(1.-th*th, 0.), 44.)*blue*.022)*ao; }
   return c+rimLight(vWP, N, V, 30., .30*ao, .5); }
 `;
@@ -61,6 +63,7 @@ void ${name}(out vec3 p, out vec3 n){ int part = int(aE.w+.5), k = aE.z > 0. ? 5
   p = ${f}[0].xyz+p*S; }
 `;
 
+const va = new THREE.Vector3(), vb = new THREE.Vector3();
 export class Raven {
   /** hair: whoever knows which lamps are near */
   constructor(hair) {
@@ -111,6 +114,8 @@ export class Raven {
       else if (want === 'circle') { this.circle += dt * 1.9; const c = this.circle, rr = 2.6 + .28 * tc; T = [H[0] + cos(c) * rr, H[1] + 2.2 + min(tc, 5) * 1.5, H[2] + sin(c) * rr]; W = add(W, [-sin(c), 0, cos(c)], rr * 1.9); }
       else if (want === 'guide') { const L = [this.lead.x, this.lead.y, this.lead.z], d = sub(L, H), l = hypot(d[0], d[2]) || 1, ahead = min(l, 7 + sp * .8), g = [H[0] + d[0] / l * ahead, 0, H[2] + d[2] / l * ahead], gy = F.world?.groundAt?.(g[0], g[2], H[1] + 6) ?? H[1], c = t * 1.25; this.ahead = ahead; if (hypot(P[0] - g[0], P[2] - g[2]) < 3 && sp < 2) { T = [g[0] + cos(c) * 1.9, max(gy, H[1] - 3) + 2.3 + .4 * sin(t * .8), g[2] + sin(c) * 1.9]; W = [-sin(c) * 2.4, 0, cos(c) * 2.4]; } else { T = [g[0], max(gy + 2.4, H[1] + 1.9), g[2]]; W = add(W, unit([d[0], 0, d[2]].map(x => x || 1e-4)), 1.5); } }
       else { const far = hypot(...sub(P, seat.p)), out = unit(add(add([0, 0, 0], R, -1), f, .55)); T = add(add(seat.p, UP, .55), seat.kind === 'ground' ? seat.f : out, seat.kind === 'ground' ? -.7 : 1.1); if (far < 2.4 && this.off > .5 && this.give > .75) { this.state = 'land'; this.kind = seat.kind; this.s = 0; this.from = P; this.v0 = this.v.slice(); this.T = clamp(far / 2.6, .5, .95); } }
+      if (want !== 'seat' && F.world?.castTo) { // between walls it keeps closer: a look now and then is enough
+        const C = add(H, UP, 1.5), o = sub(T, C), l = hypot(...o); if ((this.peek = (this.peek || 0) - 1) < 0) { this.peek = 9; const h = F.world.castTo(va.set(...C), vb.set(...add(C, o, 1 + .5 / (l + .01)))); this.open = h < l + .5 ? clamp((h - .5) / (l + .01), .12, 1) : 1; } this.room = (this.room ?? 1) + ((this.open ?? 1) - (this.room ?? 1)) * (1 - exp(-dt * 3)); T = add(C, o, this.room); }
       const d = sub(T, P), dl = hypot(...d), reach = min(1, (5 + sp * .5) / (dl + .01)); acc = [0, 1, 2].map(i => d[i] * reach * 5.2 * hard + (W[i] - this.v[i]) * 3.4); acc = add(acc, [sin(t * 1.9), .7 * sin(t * 2.7 + 1), cos(t * 1.6 + 2)], 1.3); const A = hypot(...acc), top = 24 + sp * .9; if (A > top) acc = acc.map(v => v * top / A);
       const c = sub(P, add(H, UP, 1.25)), cl = hypot(c[0], c[1] * .6, c[2]); if (cl < .95 && want !== 'seat') acc = add(acc, unit(c), (0.95 - cl) * 40); const gy = F.world?.groundAt?.(P[0], P[2], P[1] + .5); if (gy !== undefined && P[1] < gy + .9) acc[1] += (gy + .9 - P[1]) * 40; this.v = add(this.v, acc, dt); this.p.set(...add(P, this.v, dt)); }
     this.pose(dt, a, acc, e, tc);
