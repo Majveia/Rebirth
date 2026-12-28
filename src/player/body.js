@@ -107,7 +107,7 @@ const FRAG = /* glsl */`
   else if (m == ${MAT.SILK}) silk(uv.yx, px, s, V);
   else if (m == ${MAT.RUFFLE}){ inkCloth(vec2(uv.x, uv.y), px, 0., s, V); float d = .0265-uv.y; s.albedo = mix(s.albedo, CHALK*1.25, hairline(abs(d), .0009, px)*.9); }
   else if (m == ${MAT.COLLAR}){ inkCloth(uv, px, .0, s, V); s.albedo *= .45; float d = abs(uv.y-.120); s.albedo = mix(s.albedo, CHALK, hairline(max(d-.010, 0.), .0007, px)*.6); }
-  else inkCloth(vec2(dot(p, normalize(vec3(.10, 1., .16))), dot(p, vec3(.8, 0., .6))), px, 1., s, V);
+  else inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., s, V);
   // the cracks along which this was once broken: they burn while it closes, and again when it calls
   { float c = hairline(vM.x*.03, .00075, px)*(1.-smoothstep(.55, .9, vM.x)), run = smoothstep(0., .06, uGlow.z*1.1-vM.y), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995), heat = max(uLive.y, .55*uLive.x*exp(-sq((vM.y*1.6-uLive.x*1.7)*2.2))); if (!wall && c*run*heat > .003){ float g = c*run*min(heat, 1.); gild(s, g, s.N, .24); s.emissive += (FIRE*uGlow.x*1.2+LIGHT*front*7.)*g; } }
   s.emissive += (FIRE*exp(-vM.x*5.)*.9 + LIGHT*exp(-vM.x*17.)*3.6)*vHeat*(wall ? .5 : 1.); // fresh breaks are still hot

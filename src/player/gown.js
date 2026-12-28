@@ -73,8 +73,9 @@ void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uRev
 const OUTER = /* glsl */`
   float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y); deep = c.z; } }
   float flat_ = smoothstep(.60, .94, s.N.y); s.ao *= (1.-.55*deep)*(1.-.90*flat_); // what lies on the ground looks at the sky and gives nothing back
-  inkCloth(vF.xy, px, 1.-.6*deep, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6);
+  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6);
   float rim = hairline(abs(hem-.0045), .0009, px)*mix(.35, 1., smoothstep(.007, .0025, px)); s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive += FIRE*rim*uGlow.x*(.02+uLive.x*.8);
+  if (flat_ > .5){ s.model = M_UNLIT; s.param = 0.; s.emissive += s.albedo*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.7; s.albedo = vec3(0); } // seen along the ground even black wool would shine against the light
   unfurl(vF, s);
 `;
 const COSMOS = /* glsl */`${HERO}${TRIM}${BEYOND}uniform vec3 uOrg;
