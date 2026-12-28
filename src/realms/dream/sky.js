@@ -39,6 +39,6 @@ export function dreamSky(o) {
       float dark = ${o.night ? 'skDrown(c*.35)' : 'skDrown(c*.7)'}; b += stars(rd, ${f(o.stars ?? .8)})*(1.-hide)*dark;
       ${ga ? `b += galaxy(rd, ${v3(unit(ga.axis))}, ${v3(ga.tint)}, 1.)*${f(ga.gain)}*(1.-hide)*life*dark;` : ''}
       ${au ? `b += aurora(rd, ${v3(au.low)}, ${v3(au.high)})*${f(au.gain)}*life*(1.+.8*uAudio.x)*(1.-hide);` : ''}
-      c += b*T*up; float d = skSheet(rd, px)*${f(o.sheet ?? .8)}; vec3 lit = uSunColor*(skHG(dot(rd, s), .62)*.85+.085); c = c*(1.-d*.34)+lit*d*sqrt(T)*up;
+      c += b*T*up; float d = skSheet(rd, px)*${f(o.sheet ?? .8)}; vec3 lit = uSunColor*(skHG(dot(rd, s), .62)*.85+.085)*(1.+skEdge); c = c*(1.-d*.34)+lit*d*sqrt(T)*up;
       return c${lu ? '' : `+skSun(rd, s, ${f(o.sunR ?? .017)}, skSunT(), s, 0., px)*up*mix(.10, 1., life)*(1.-hide)*(1.-d*.4)`}; }`;
 }

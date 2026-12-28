@@ -40,14 +40,14 @@ vec3 skAir(vec3 rd){ vec2 h = rd.xz/max(length(rd.xz), 1e-5), s = uSunDir.xz/max
 vec3 skSunT(){ return texelFetch(tAir, ivec2(0), 0).rgb; }   // colour of the sun seen through the air
 // the glow around a sun of angular radius R, too bright to look at: forward scatter. mu = cosine of the angle to it
 float skHalo(float mu, float R){ if (mu < .7) return 0.; float r = sqrt(max(1.-mu*mu, 0.))/R, q = max(r-1., 0.); return .60*exp(-q*1.5)+.24*exp(-q*.32)+.045*exp(-r*.085)*smoothstep(.70, .90, mu); }
-// the air around such a sun holds its breath: what it gives back there is taken down by k, or the disc would drown in it
-float skHold(float mu, float k){ return 1.-.86*k*exp(-(1.-mu)*9.); }
-// a sun that burns in a dark sky: half its light within one more width of it, pale, then a wide breath of orange at a tenth. Times the colour of the sun
-vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float q = max(sqrt(max(1.-mu*mu, 0.))/R-1., 0.); return vec3(1.,.95,.74)*.115*exp(-q*1.05)+vec3(1.,.56,.24)*.043*exp(-q*.17)*smoothstep(.70, .90, mu); }
-// sheets of fine dust or ice combed out by the wind, very high. 0..1. more = how much further they spread
-float skSheet(vec3 rd, float px, float more){ if (rd.y <= 0.) return 0.; float h = rd.y+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, vec2(-w.y, w.x))); float l = log2(max(px*64./(h*h), 1e-4));
-  vec2 b = textureLod(tNoise3, vec3(q*vec2(.030, .045), .31), 0.).wy-.5; float a0 = textureLod(tNoise3, vec3(q*vec2(.022, .16)+b*.22, .17), max(0., l-2.6)).w, cover = smoothstep(.45-more*.20, .74-more*.06, a0); if (cover <= 0.) return 0.;   // between the fields the sky is clear, and free
-  float a1 = textureLod(tNoise3, vec3(q*vec2(.07, .62)+b*.7, .53), max(0., l-.7)).w, a2 = textureLod(tNoise3, vec3(q*vec2(.21, 2.1)+b*1.9, .77), max(0., l+1.)).w, a3 = textureLod(tNoise3, vec3(q*vec2(.47, 6.1)+b*4.+a2*.12, .21), max(0., l+2.6)).w;
-  return cover*smoothstep(.40-more*.05, .78-more*.03, a1*.46+a2*.34+a3*.24+(a0-.5)*.5)*smoothstep(.0, .12, rd.y); }
+// a sun that burns: a tight pale glow, gone two widths out, in a wide breath of peach. Times the colour of the sun
+vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float r = sqrt(max(1.-mu*mu, 0.))/R, q = max(r-1., 0.); return vec3(1.,.95,.74)*.20*exp(-q*1.15)+.15*exp(-q*.30)+.045*exp(-r*.085)*smoothstep(.70, .90, mu); }
+// ice or fine dust, very high, combed out by the wind (painted, see cirrus.js). 0..1. more = how much further it spreads. skEdge: 0..1 on the flank of a fibre that looks at the sun
+float skEdge = 0.;
+float skSheet(vec3 rd, float px, float more){ skEdge = 0.; if (rd.y <= .012) return 0.; float h = rd.y+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), n = vec2(-w.y, w.x), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, n));
+  float cover = smoothstep(.40-more*.12, .58-more*.10, textureLod(tNoise2, q*vec2(.031, .060)+vec2(.37, .11), max(0., log2(px*31./(h*h)))).x)*smoothstep(.012, .12, rd.y); if (cover <= 0.) return 0.;   // between the fields the sky is clear, and free
+  vec2 r = normalize(p), a = vec2(dot(r, w), dot(r, n))*px/(h*h), b = vec2(-a.y, a.x)*h; const mat2 K = mat2(.150, 0., 0., .285), L = mat2(.402, .058, -.106, .764);   // what a pixel covers up there: long towards the horizon. The second look is finer and a little askew
+  vec4 A = textureGrad(tCirrus, K*q, K*a, K*b), B = textureGrad(tCirrus, L*q+.31, L*a, L*b); skEdge = saturate((dot(uSunDir.xz, n) > 0. ? 1. : -1.)*(1.-A.b-B.b)*1.6);
+  return cover*saturate(A.r*(.50+.95*B.r)+A.g*.07); }
 float skSheet(vec3 rd, float px){ return skSheet(rd, px, 0.); }
 `;
