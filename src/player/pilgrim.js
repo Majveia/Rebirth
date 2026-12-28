@@ -40,6 +40,6 @@ export class Pilgrim {
     this.body.present(this.anim); this.gown.present(); this.halo.present(this.fresh); this.ribbons.present(); for (const c of this.company) c.present(this.fresh); const o = this.shown ||= new THREE.Vector3(); hero.uOrgPrev.value.copy(this.fresh ? this.anim.org : o); o.copy(this.anim.org); if (this.lid) { hero.uLid.value.set(this.lid.o, this.lid.was); this.lid.was = this.lid.o; } this.fresh = false;
   }
   // ---- hair and companions: hair.js, sword.js, raven.js, keepsakes.js
-  adorn() { this.hair = new Hair(); this.sword = new Sword(this.engine); this.raven = new Raven(); this.keepsakes = new Keepsakes(this.engine); this.company = [this.hair, this.sword, this.raven, this.keepsakes]; for (const c of this.company) this.group.add(c.group); }
+  adorn() { this.hair = new Hair(); this.sword = new Sword(this.engine); this.raven = new Raven(this.hair); this.keepsakes = new Keepsakes(this.engine); this.company = [this.hair, this.sword, this.raven, this.keepsakes]; for (const c of this.company) this.group.add(c.group); }
   accompany(dt, player, energy, whole) { const { anim: a, env: e, k } = this; this.keepsakes.update(dt, a, e, energy, ss(.98, 1, k) * whole, player); this.sword.update(dt, a, e, energy, ss(.9, 1, k) * whole, player); this.raven.update(dt, a, e, energy, ss(.96, 1, k) * whole, player); this.hair.guest = this.raven.lap(a); this.hair.update(dt, a, e, energy, ss(.64, .97, k) * whole, player); }
 }

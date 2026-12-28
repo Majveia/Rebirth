@@ -37,6 +37,15 @@ function plumage(q) {
     for (const [ang, len] of [[-.38, .046], [0, .054], [.38, .046], [PI, .036]]) { const o3 = n(); for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const k = i / 4, an = j / 4 * TAU, rad = mix(.0042, .0010, k); put([0, 0, 0], UP, [an, k], [ang, len * k, rad, -.030 * k ** 2.2], [an, 0, s, 5]); } grid(o3, 4, 4); } }
   const g = new THREE.BufferGeometry(), f = (k, a, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); f('position', P, 3); f('normal', N, 3); f('uv', U, 2); f('aA', A, 4); f('aE', E, 4); g.setIndex(T); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); return g;
 }
+// black drinks light: a trace everywhere, a dull gloss, and across the barbs of every vane a sheen that is blue where it faces you and violet where it turns away
+const PLUME = /* glsl */`uniform vec4 uLamp[4];
+vec3 plume(vec3 N, vec3 T, vec3 V, vec3 alb, float gloss, float sheen, float ao){
+  const vec3 blue = vec3(.10, .27, 1.), plum = vec3(.34, .13, .80); float nv = saturate(dot(N, V)), nl = dot(N, uSunDir)*.9+.1; vec3 c = vec3(0), R = reflect(-V, N), t = mix(plum, blue, smoothstep(.15, .75, nv));
+  if (nl > .001){ vec3 H = normalize(uSunDir+V); float th = dot(T, H), nh = saturate(dot(N, H)); c += uSunColor*sunSeen(vWP)*nl*(alb+gloss*pow(nh, 34.)*.026+sheen*pow(max(1.-th*th, 0.), 44.)*mix(plum, blue, smoothstep(.55, .95, nh))*.022)*ao; }
+  c += uAmbient*ao*(textureLod(tEnv, N, 5.).rgb*alb*1.3+textureLod(tEnv, normalize(R+vec3(0., .2, 0.)), 3.4).rgb*(gloss*vec3(.7, .82, 1.)*(.006+.050*pow(1.-nv, 4.))+sheen*t*(.007+.022*pow(1.-nv, 2.))));
+  for (int i = 0; i < 4; i += 2) if (uLamp[i].w > 0.){ vec3 L = uLamp[i].xyz-vWP; float d2 = dot(L, L), at = sq(saturate(1.-sq(d2/sq(uLamp[i].w))))/(d2+.04); L *= inversesqrt(d2+1e-5); vec3 H = normalize(L+V); float th = dot(T, H), nl2 = saturate(dot(N, L)); c += uLamp[i+1].rgb*at*nl2*(alb+gloss*pow(saturate(dot(N, H)), 34.)*.026+sheen*pow(max(1.-th*th, 0.), 44.)*blue*.022)*ao; }
+  return c+rimLight(vWP, N, V, 30., .30*ao, .5); }
+`;
 const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(', ')})`;
 // f[]: 0 place, ruffled · 1 body · 2 head · 3 tail · 4 fan, beak, – , – · then for each side: shoulder (w folded), elbow, wrist (w bend), hand, chord, upper side · 17, 18 feet
 const BIRD = (name, f) => /* glsl */`
@@ -53,10 +62,11 @@ void ${name}(out vec3 p, out vec3 n){ int part = int(aE.w+.5), k = aE.z > 0. ? 5
 `;
 
 export class Raven {
-  constructor() {
+  /** hair: whoever knows which lamps are near */
+  constructor(hair) {
     const q = F.quality?.id || 'high'; Object.assign(this, { group: new THREE.Group(), p: new THREE.Vector3(), v: [0, 0, 0], a: [0, 0, 0], state: null, t: 0, calm: 0, sit: 0, fold: 0, amp: 1, ph: 0, bank: 0, side: -1, turn: 8, qB: [0, 0, 0, 1], qH: [0, 0, 0, 1], qT: [0, 0, 0, 1], fan: .3, flare: 0, legs: 0, jaw: 0, puff: 0, s: 0, eye: { at: null, t: 0, dir: [0, 0, -1] }, hop: { t: 9, next: 3, from: 0, to: 0, x: 0 }, lead: null, give: 0, first: true, rnd: rng(99), swing: 0, circle: 0 }); this.group.name = 'raven';
-    const arr = () => Array.from({ length: NF }, () => new THREE.Vector4(0, 0, 0, 1)), u = this.u = { ...hero, uB: { value: arr() }, uBp: { value: arr() } }; this.now = arr();
-    const surf = makeSurface({ name: 'raven', uniforms: u, doubleSided: true, alphaTest: true, attributes: 'in vec4 aA, aE;', varyings: 'vec2 vF; flat vec4 vK', vertexPars: `${VPARS}uniform vec4 uB[${NF}], uBp[${NF}];${BIRD('bird', 'uB')}${BIRD('birdWas', 'uBp')}`, vertex: 'vec3 n1; bird(P, N); birdWas(PP, n1); vF = uv; vK = vec4(aE.w, aA.w, aE.y, aE.w > 1.5 ? aA.z : aA.x);', fragmentPars: HERO + SUNSEEN, surface: /* glsl */`
+    const arr = () => Array.from({ length: NF }, () => new THREE.Vector4(0, 0, 0, 1)), u = this.u = { ...hero, uB: { value: arr() }, uBp: { value: arr() }, uLamp: hair?.u.uLamp || { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } }; this.now = arr();
+    const surf = makeSurface({ name: 'raven', uniforms: u, doubleSided: true, alphaTest: true, attributes: 'in vec4 aA, aE;', varyings: 'vec2 vF; flat vec4 vK', vertexPars: `${VPARS}uniform vec4 uB[${NF}], uBp[${NF}];${BIRD('bird', 'uB')}${BIRD('birdWas', 'uBp')}`, vertex: 'vec3 n1; bird(P, N); birdWas(PP, n1); vF = uv; vK = vec4(aE.w, aA.w, aE.y, aE.w > 1.5 ? aA.z : aA.x);', fragmentPars: HERO + SUNSEEN + PLUME, surface: /* glsl */`
       int part = int(vK.x+.5); float px = pxAt(vWP); vec3 N = s.N; if (dot(N, V) < 0.) N = -N; vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x), Y; X = dot(X, X) > 1e-20 ? normalize(X-N*dot(X, N)) : normalize(cross(N, vec3(.3, .9, .2))); Y = cross(N, X);
       bool card = part == 0 && vK.y > 1.5, beak = part == 0 && vK.y > .5 && !card, leaf = part == 1 || part == 2 || card, coat = part == 3 || (part == 0 && !card && !beak); float u = vF.x, v = vF.y, h = card ? fract(vK.y) : vK.z, len = part == 1 ? .24 : part == 2 ? vK.w : .048, wide = card ? .010 : .018, root = 1., sheen = 1.;
       if (coat){ // tiles of small feathers, those nearer to the head lie on top of those behind
@@ -65,15 +75,10 @@ export class Raven {
       if (leaf || coat){ float barb = v*len*1100.-abs(u)*9.+h*40., near = smoothstep(.0021, .0007, px), ink = (.5+.5*sin(barb))*near, fray = hash12(vec2(floor(barb*.75), h*61.+step(0., u)));
         if (leaf){ float tear = smoothstep(.62, .9, vnoise(vec2(v*13.+h*50., sign(u)*3.+h*9.)))*smoothstep(.45, 1., abs(u)), edge = card ? sqrt(max(1.-pow(v, 2.6), 0.))*mix(1., .55+.45*fray, .8*v) : sqrt(saturate((1.-v)*(part == 1 ? 7. : 9.)))*(1.-.10*fray*near)-tear*.5; if (abs(u) > edge) discard; root = smoothstep(0., card ? .5 : .22, v+.08); }
         float rib = 1.-smoothstep(.045, .045+px/wide*.8, abs(u)), side = u < 0. ? -1. : 1.; N = normalize(N+X*(u*.42+(ink-.5)*.22*side)*mix(.35, 1., near)+Y*(v-.5)*.22); vec3 T = normalize(X*side*.86+Y*.52);
-        float brim = 1.-.75*smoothstep(.55, 1., abs(u)); s.albedo = mix(vec3(.0058, .0060, .0078), vec3(.022, .021, .024), rib*near*.6)*mix(.85, 1.15, h)*(1.-.45*ink)*mix(.35, 1., root)*brim; s.rough = .63; s.ao = mix(.35, 1., root)*brim;
-        // every vane is a comb of fine rods: it shines across them, blue where it faces the light, violet where it turns away
-        vec3 blue = vec3(.12, .30, 1.), plum = vec3(.36, .14, .82); float nv = saturate(dot(N, V)); sheen = root*(1.-.55*ink)*mix(.85, 1.15, h)*brim;
-        { vec3 H = normalize(uSunDir+V); float th = dot(T, H), nh = saturate(dot(N, H)), nl = saturate(dot(N, uSunDir)*.9+.1), g = pow(max(1.-th*th, 0.), 44.)*nl; if (g > .003) s.emissive += uSunColor*sunSeen(vWP)*g*mix(plum, blue, smoothstep(.55, .95, nh))*.021*sheen; }
-        { vec3 R = reflect(-V, N); s.emissive += textureLod(tEnv, normalize(R+vec3(0., .25, 0.)), 3.4).rgb*uAmbient*mix(plum, blue, smoothstep(.2, .8, nv))*(.006+.020*pow(1.-nv, 2.))*sheen; }
-      } else { s.albedo = vec3(.0052, .0050, .0056)*(beak ? 1.-.6*(1.-smoothstep(0., .012+px/.012, abs(fract(vF.x*2.)-.02))) : .9+.5*vnoise(vec2(vF.x*46., vF.y*210.))); s.rough = beak ? .47 : .6; }
-      s.N = N; s.metal = .84; s.ao *= mix(.22, 1., smoothstep(.10, .55, distance(vWP, uHalo.xyz))); // black drinks light: less than half of what a varnish would throw back
-      s.emissive += rimLight(vWP, N, V, 30., .05, .5);
-      if (coat && vF.y < -.176){ float a = vF.x*6.28318; a = min(abs(a-.22), abs(a-2.92)); float d = length(vec2(vF.y+.1885, a*.030)), r0 = .0053; if (d < r0*1.28+px*.4){ float lid = smoothstep(r0*.93, r0*1.02, d), pup = 1.-smoothstep(r0*.50, r0*.56, d); s.albedo = mix(mix(vec3(.030, .014, .007), vec3(.003), pup), vec3(.009, .0088, .0095), lid); s.rough = mix(.05, .55, lid); s.metal = 0.; s.N = normalize(vN+(1.-lid)*.35*(X*0.+vec3(0., .5, 0.))); s.emissive = mix(vec3(0), s.emissive, lid)+(1.-lid)*(1.-smoothstep(.0007, .0013+px*.4, length(vec2(vF.y+.1903, a*.030-.0012))))*(uSunColor*.010+textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.3+.012); } }
+        float brim = 1.-.75*smoothstep(.55, 1., abs(u)); vec3 alb = mix(vec3(.0062, .0064, .0084), vec3(.024, .023, .026), rib*near*.6)*mix(.85, 1.15, h)*(1.-.45*ink)*mix(.35, 1., root)*brim; s.emissive = plume(N, T, V, alb, .8, (1.-.55*ink)*mix(.85, 1.15, h), mix(.30, 1., root)*brim); }
+      else s.emissive = plume(N, Y, V, vec3(.0060, .0057, .0062)*(beak ? 1.-.6*(1.-smoothstep(0., .012+px/.012, abs(fract(vF.x*2.)-.02))) : .9+.5*vnoise(vec2(vF.x*46., vF.y*210.))), beak ? 1.5 : .6, 0., 1.);
+      if (coat && vF.y < -.176){ float a = vF.x*6.28318; a = min(abs(a-.22), abs(a-2.92)); float d = length(vec2(vF.y+.1885, a*.030)), r0 = .0053; if (d < r0*1.28+px*.4){ float lid = smoothstep(r0*.93, r0*1.02, d), pup = 1.-smoothstep(r0*.50, r0*.56, d); vec3 up = textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient, e = mix(vec3(.030, .014, .007), vec3(.002), pup)*(up+uSunColor*.2+.05)+(1.-smoothstep(.0007, .0013+px*.4, length(vec2(vF.y+.1903, a*.030-.0012))))*(uSunColor*.012+up*.35+.012); s.emissive = mix(e, s.emissive*.8, lid); } }
+      s.N = N; s.albedo = vec3(0); s.metal = 0.; s.rough = .6; s.ao = 1.; s.model = M_UNLIT; s.param = 0.;
     ` }); this.mesh = surfaceMesh(plumage(q), surf, { cull: false, name: 'raven' }); this.group.add(this.mesh); this.tris = this.mesh.geometry.index.count / 3;
   }
   guide(v) { this.lead = v ? { x: v.x, y: v.y, z: v.z } : null; }
@@ -85,7 +90,7 @@ export class Raven {
     const L = v => [-v[0], v[1], v[2]], yaw = a.yaw || 0, R = [cos(yaw), 0, -sin(yaw)], f = [-sin(yaw), 0, -cos(yaw)], o = a.org, V = a.vignette, j = this.hop.x;
     if (V && V.name !== 'raven') { const x = o.x + f[0] * 1.02 - R[0] * (.92 + j * 2), z = o.z + f[2] * 1.02 - R[2] * (.92 + j * 2), y = F.world?.groundAt?.(x, z, o.y + .7) ?? o.y; if (abs(y - o.y) < .7 && y > G.uWaterY.value + .02) return { kind: 'ground', p: [x, y + .004, z], f: unit([o.x - x + f[0] * .5, 0, o.z - z + f[2] * .5]), across: unit(cross(UP, [o.x - x, 0, o.z - z])) }; }
     const e = a.at(B.foreL, L(ARM.e)), w = a.at(B.foreL, L(ARM.w)), d = unit(sub(w, e));
-    if (V?.name === 'raven' && abs(d[1]) < .62) { const up = unit(sub(UP, d.map(v => v * d[1]))), p = add(mix3(e, w, .30 + j * .4), up, .046), g = unit(add([d[0], 0, d[2]], f, .25)); return { kind: 'arm', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: g, across: unit(cross(UP, g)) }; } // along the arm, its head beside theirs
+    if (V?.name === 'raven' && abs(d[1]) < .62) { const up = unit(sub(UP, d.map(v => v * d[1]))), p = add(mix3(e, w, .15 + j * .3), up, .046), g = unit(add([d[0], 0, d[2]], f, .45)); return { kind: 'arm', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: g, across: unit(cross(UP, g)) }; } // along the arm, its head beside theirs
     const p = a.at(B.chest, [-.176 - j * .08, 1.532, .012]); return { kind: 'shoulder', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(f, R, -.34)), across: R };
   }
   arrive(a) { const yaw = a.yaw || 0; this.p.set(a.org.x + sin(yaw) * 5 - cos(yaw) * 3, a.org.y + 4.5, a.org.z + cos(yaw) * 5 + sin(yaw) * 3); this.v = [a.vel.x, 0, a.vel.z]; if (a.tread) this.v = [0, 0, 0]; this.state = 'fly'; this.sit = 0; this.first = true; this.qB = look(unit([-sin(yaw), 0, -cos(yaw)]), UP); this.qH = this.qB; this.qT = this.qB; }
@@ -124,7 +129,8 @@ export class Raven {
     to('fan', sit ? .13 : .26 + .25 * abs(this.bank) + .62 * this.flare + .12 * A, 9); const qt = qmul(qmul(qB, qaxis([1, 0, 0], sit ? .10 - .16 * this.dip : -.05 - .62 * this.flare - .02 * clamp(acc[1], -8, 8))), qaxis([0, 0, 1], -this.bank * .45)); this.qT = this.first ? qt : qmix(this.qT, qt, 1 - exp(-dt * 13));
     // ---- the head keeps still while the body moves, and turns in jerks
     const E = this.eye; E.t -= dt; const head = [this.p.x, this.p.y + .1, this.p.z]; if (E.t < 0) { E.t = sit ? .5 + 2 * rnd() ** 2 : .8 + 2 * rnd(); const r = rnd(); E.kind = sit ? (r < .42 ? 'hero' : r < .55 && a.gaze ? 'gaze' : 'wild') : r < .25 ? 'hero' : 'way'; E.wild = [(rnd() - .5) * 2.6, (rnd() - .45) * .5]; E.tilt = (rnd() - .5) * (sit ? .55 : .1); }
-    const face = this.sit > .5 ? this.face : f, base = unit([face[0], this.sit > .5 ? 0 : f[1], face[2]]), RR = unit(cross(base, UP)); let L = base; if (E.kind === 'hero') { const h = a.at(B.head, [0, 1.72, -.07]); L = unit([h[0] + a.org.x - head[0], h[1] + a.org.y - head[1], h[2] + a.org.z - head[2]]); } else if (E.kind === 'gaze' && a.gaze) { const z = a.gaze; L = unit([z.x - head[0], z.y - head[1], z.z - head[2]].map(x => x || 1e-4)); } else if (E.kind === 'wild') L = unit(add(add(base, RR, Math.tan(clamp(E.wild[0], -1.2, 1.2))), UP, E.wild[1]));
+    const face = this.sit > .5 ? this.face : f, base = unit([face[0], this.sit > .5 ? 0 : f[1], face[2]]), RR = unit(cross(base, UP)); let L = base; if (E.kind === 'hero') { const h = a.at(B.head, [0, 1.73, -.24]); // past the face, not into it
+      L = unit([h[0] + a.org.x - head[0], h[1] + a.org.y - head[1], h[2] + a.org.z - head[2]]); } else if (E.kind === 'gaze' && a.gaze) { const z = a.gaze; L = unit([z.x - head[0], z.y - head[1], z.z - head[2]].map(x => x || 1e-4)); } else if (E.kind === 'wild') L = unit(add(add(base, RR, Math.tan(clamp(E.wild[0], -1.2, 1.2))), UP, E.wild[1]));
     const c = dot(L, base), lim = sit ? -.15 : .55; if (c < lim) { const sd = unit(sub(L, base.map(v => v * c))); L = unit(add(base.map(v => v * lim), sd, sqrt(1 - lim * lim))); } E.dir = unit(mix3(E.dir, L, 1 - exp(-dt * 24)).map(v => v || 1e-5)); const qh = qmul(look(E.dir, unit(add(UP, X, this.sit > .5 ? 0 : Math.tan(this.bank) * .3))), qaxis([0, 0, 1], (E.tilt || 0) * this.sit)); this.qH = this.first ? qh : qmix(this.qH, qh, 1 - exp(-dt * 30));
     // ---- legs, beak, ruffled feathers
     to('legs', sit ? 1 : 0, 10); const caw = tc > .5 && tc < 1.9 ? max(0, sin((tc - .5) * 9)) : 0; to('jaw', caw * .42, 20); to('puff', sit ? .004 + .003 * sin(t * 1.7) + .010 * ss(.4, 0, abs(t % 11 - 5)) : -.002, 6);
