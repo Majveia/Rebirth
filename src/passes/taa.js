@@ -20,9 +20,9 @@ export class TAAPass {
           for (int i=0;i<4;i++){ vec4 m = texelFetch(tPrev, clamp(b+ivec2(i&1, i>>1), ivec2(0), mx), 0); far = max(far, 1./max(abs(m.w), 1e-5)); pm += m.xy*.25; }
           gone = max(smoothstep(tol, tol*2.+.04, 1.-far/ez), .5*smoothstep(.6, 2.5, length((pm-vel)*uOutRes.xy))); }
         o = vec4(vel, gone, (abs(texelFetch(gD, c, 0).w-6.) < .5 ? -1. : 1.)/clamp(own, .02, 1e5));
-        float l = .25*(light(vec2(.5))+light(vec2(-.5))+light(vec2(.5,-.5))+light(vec2(-.5,.5))), news = 0.; vec2 S = vec2(l, .15*l+.01), at0 = vUV-vel;
-        if (uOld.z > .5 && all(greaterThan(at0, vec2(0))) && all(lessThan(at0, vec2(1)))){ vec3 s = texelFetch(tStat, ivec2(at0*uRes.xy), 0).xyz; float d = abs(l-s.x); news = smoothstep(3., 6., d/(s.y+.003+.02*s.x)); S = mix(vec2(mix(s.x, l, mix(.12, 1., news)), mix(s.y, d, .1-.07*news)), S, gone); news = max(news, s.z*.75); } // news is no wobble, and stays news for a few frames
-        oS = vec4(S, news, 0.); }` });
+        float l = .25*(light(vec2(.5))+light(vec2(-.5))+light(vec2(.5,-.5))+light(vec2(-.5,.5))), news = 0., left = smoothstep(.12, .45, gone); vec2 S = vec2(l, .15*l+.01), at0 = vUV-vel;
+        if (uOld.z > .5 && all(greaterThan(at0, vec2(0))) && all(lessThan(at0, vec2(1)))){ vec4 s = texelFetch(tStat, ivec2(at0*uRes.xy), 0); float d = abs(l-s.x); news = smoothstep(3., 6., d/(s.y+.003+.02*s.x)); S = mix(vec2(mix(s.x, l, mix(.12, 1., news)), mix(s.y, d, .1-.07*news)), S, gone); news = max(news, s.z*.75); left = max(left, s.w*.84); } // news is no wobble, and stays news for a few frames. So does the place something has just left: a line remembered there is a trail, not a wire
+        oS = vec4(S, news, left); }` });
     this.pass = new Pass('taa', { uniforms: this.u, out: false, frag: /* glsl */`layout(location=0) out vec4 oCol; layout(location=1) out vec4 oHis;
       uniform sampler2D tCur, tHist, tMo, tStat; uniform float uReset, uStill;
       vec3 toY(vec3 c){ return vec3(dot(c, vec3(.25,.5,.25)), dot(c, vec3(.5,0.,-.5)), dot(c, vec3(-.25,.5,-.25))); }
@@ -42,10 +42,10 @@ export class TAAPass {
         react = smoothstep(.12, .7, react/wW-(mo.w < 0. ? .22 : 0.)); m1 /= wM; vec3 sd = sqrt(max(m2/wM-m1*m1, vec3(0))), yW = sW/wW; // the mirror sea (w < 0) brings its own motion: what it declares itself does not count, lights above it do
         vec4 diary = textureLod(tStat, vUV, 0.); float live = max(react, diary.z), wobble = smoothstep(.004, .02, diary.y)*smoothstep(.05, .2, diary.y/(sd.x+.02)), calm = uStill*(1.-live)*saturate(1.-2.5*gone)*smoothstep(.6, .1, speed);
         // memory must fit the colours around it now, unless it is a hairline this frame's grid may just have missed
-        vec3 dv = h-m1; float ma = max3(abs(dv)/(sd*mix(mix(1.2, 2.6, uStill), .85, live)+.001)); vec3 hc = ma > 1. ? m1+dv/ma : h;
+        vec3 dv = h-m1; float ma = max3(abs(dv)/(sd*mix(mix(1.2, 2.6, uStill), .85, max(live, diary.w))+.001)); vec3 hc = ma > 1. ? m1+dv/ma : h;
         // where the light only wobbles with the grid and nothing moves, give in over a few frames, not at once, and do not forget how much we have seen
         hc = mix(hc, h, calm*mix(.45, .93, wobble));
-        float thin = max(max(min(M.x-L.x, M.x-R.x), min(M.x-U.x, M.x-D.x)), max(min(L.x, R.x), min(U.x, D.x))-M.x); thin = smoothstep(.08, .3, thin/(M.x+.02))*saturate(1.-2.5*gone)*(1.-live)*mix(.85, .97, uStill)*(M.x > m1.x ? mix(.8, 1., smoothstep(.3, .6, hi/M.x)) : 1.); hc = mix(hc, h, thin);
+        float thin = max(max(min(M.x-L.x, M.x-R.x), min(M.x-U.x, M.x-D.x)), max(min(L.x, R.x), min(U.x, D.x))-M.x); thin = smoothstep(.08, .3, thin/(M.x+.02))*saturate(1.-2.5*gone)*(1.-max(live, saturate(diary.w*1.6)))*mix(.85, .97, uStill)*(M.x > m1.x ? mix(.8, 1., smoothstep(.3, .6, hi/M.x)) : 1.); hc = mix(hc, h, thin);
         // samples count as evidence; one frame brings E0 on average. With little behind us, or where light changes, glows and flies, trust the wide kernel: no dots, no blocks
         float E0 = PI/kS, n = lost ? 0. : max(M.a, 0.)*(1.-gone)*(1.-.6*(1.-calm*mix(.4, .97, wobble))*saturate(length(hc-h)*8.)), wide = max(live, 1.-saturate(n/(5.*E0))), e = mix(wS, E0, wide), cap = E0*mix(mix(mix(12., 7., saturate(speed*.05)), 96., uStill), 1.3, live);
         n = min(n, cap); if (lost || !(abs(hc.x)+abs(hc.y)+abs(hc.z) < 9.)){ hc = yW; n = 0.; } if (!(n < 1e4)) n = 0.; vec3 r = mix(hc, mix(sS/max(wS, 1e-6), yW, wide), e/(n+e)); if (any(isnan(r)) || any(isinf(r))){ r = vec3(0.); e = 0.; n = 0.; } oHis = vec4(r, min(n+e, cap)); oCol = vec4(itm(toR(r)), 1.); }` });

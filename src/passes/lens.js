@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Pass, rt, NEAREST } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
 import { ways } from '../ui/ways.js';
-const SENSOR = 48, FILM = { aperture: .5, shutter: 1 / 48 }, RINGS = { low: 2, medium: 3, high: 3, ultra: 4 }, STREAK = { low: 6, medium: 10, high: 16, ultra: 20 }; // a 65 mm negative, 48 mm high; f/1.4 … f/22
+const SENSOR = 48, FILM = { aperture: .5, shutter: 1 / 48 }, RINGS = { low: 2, medium: 3, high: 3, ultra: 4 }, STREAK = { low: 7, medium: 12, high: 20, ultra: 28 }; // a 65 mm negative, 48 mm high; f/1.4 … f/22
 const DISC = [1, 2, 3, 4].flatMap(j => Array.from({ length: 8 * j }, (_, i) => { const a = (i + j * .5) / (8 * j) * Math.PI * 2, k = Math.PI / 9, b = 1 - .2 * (1 - Math.cos(k) / Math.cos(a % (2 * k) - k)); return `vec2(${(Math.cos(a) * j * b).toFixed(4)},${(Math.sin(a) * j * b).toFixed(4)})`; })); // rings of 8, 16, 24, 32: a round edge, with a hint of nine blades
 const COC = /* glsl */`uniform sampler2D tMo, tFocus; uniform vec4 uCoc; // uCoc: half-size pixels of radius per dioptre, focus in dioptres (<0: ask tFocus), longest radius
 float coc(float iz){ float f = uCoc.y < 0. ? texelFetch(tFocus, ivec2(0), 0).x : uCoc.y; return clamp(uCoc.x*(f-(iz < 0. ? min(-iz, f) : iz)), -uCoc.z, uCoc.z); } // the mirror sea never stands in front: what it shows is far away\n`;
@@ -41,7 +41,7 @@ export class LensPass {
     // samples count when they, or we, were fast enough to have met during the exposure; what stands in front smears over what lies behind, not the other way round
     this.blur = new Pass('motion-blur', { uniforms: u, frag: /* glsl */`uniform sampler2D tSrc, tTile, tMo; uniform vec4 uMb;
       void main(){ vec3 c = textureLod(tSrc, vUV, 0.).rgb; vec4 bn = blue(ivec2(gl_FragCoord.xy)); ivec2 mx = ivec2(uRes.xy)-1; vec2 vt = texelFetch(tTile, clamp(ivec2((vUV*uRes.xy+(bn.xy-.5)*10.)/24.), ivec2(0), textureSize(tTile, 0)-1), 0).xy; float L = length(vt); o = vec4(c, 1.); if (L < 1.) return;
-        vec4 m = texelFetch(tMo, min(ivec2((vUV+uJitter)*uRes.xy), mx), 0); vec2 v = m.xy*uOutRes.xy*uMb.x; float l = length(v); v *= min(1., uMb.y/max(l, 1e-4)); l = max(min(l, uMb.y)*.5, .5); int n = int(clamp(ceil(L*.62), 3., uMb.z)); float w = float(n)*sq(.5/l), jit = .9*smoothstep(1.4, 4., L/float(n)); vec3 s = c*w;
+        vec4 m = texelFetch(tMo, min(ivec2((vUV+uJitter)*uRes.xy), mx), 0); vec2 v = m.xy*uOutRes.xy*uMb.x; float l = length(v); v *= min(1., uMb.y/max(l, 1e-4)); l = max(min(l, uMb.y)*.5, .5); int n = int(clamp(ceil(L)+1., 3., uMb.z)); /* one tap per pixel as long as that is possible: fewer would show as so many copies of every edge */ float w = float(n)*sq(.5/l), jit = .95*smoothstep(1.0, 2.2, L/float(n)); vec3 s = c*w;
         for (int i=0;i<n;i++){ float t = (float(i)+.5+(bn.z-.5)*jit)/float(n)-.5; vec2 d = ((i&1) == 1 && l > 1. ? v : vt)*t, p = vUV+d*uOutRes.zw; vec4 y = texelFetch(tMo, clamp(ivec2((p+uJitter)*uRes.xy), ivec2(0), mx), 0); float ly = max(min(length(y.xy*uOutRes.xy)*uMb.x, uMb.y)*.5, .5), x = length(d), ay = abs(y.w), am = abs(m.w), z = (ay-am)/max(min(ay, am), 1e-5)*12.;
           float k = saturate(1.+z)*saturate(1.-x/ly)+saturate(1.-z)*saturate(1.-x/l)+2.*smoothstep(1.05, .95, x/ly)*smoothstep(1.05, .95, x/l); s += textureLod(tSrc, p, 0.).rgb*k; w += k; } o = vec4(s/w, 1.); }` });
     const st = { type: THREE.FloatType, ...NEAREST }; this.f0 = rt(1, 1, st); this.f1 = rt(1, 1, st); this.at = {}; this.last = this.seen = 0; this.state = { dof: 0, blur: 0 };
