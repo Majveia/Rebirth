@@ -8,6 +8,7 @@ import { makeSurface, surfaceMesh, makeFX } from '../core/surface.js';
 import { B, ARM, HAND, cross, dot, unit } from './skeleton.js';
 import { clamp, mix, ss, add, sub, mix3, qrot, qmix } from './anim.js';
 import { hero, dataTex, HERO, VPARS } from './body.js';
+import { INK } from './ink.js';
 
 const { sin, cos, sqrt, hypot, min, max, abs, floor, exp, random, PI } = Math, TAU = PI * 2;
 const GRIP = .086, GUARD = .101, ROOT = .112, LONG = .965, TIP = ROOT + LONG, POMMEL = -.126, TRAIL = 72, BOLTS = 230;
@@ -42,20 +43,20 @@ function sketch() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(D, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(X, 4)); g.setIndex(T); return g;
 }
 const PLACE = `${VPARS}uniform vec4 uSq, uSqP, uInk; uniform vec3 uSp, uSpP;`; // uInk: steel 0..1, outline 0..1, heat of the pen, seconds
-const STEEL = /* glsl */`${HERO}uniform vec4 uSq, uInk; uniform vec3 uHot; vec3 qf(vec4 q, vec3 v){ vec3 t = 2.*cross(q.xyz, v); return v+q.w*t+cross(q.xyz, t); }`;
+const STEEL = /* glsl */`${HERO}${INK}uniform vec4 uSq, uInk; uniform vec3 uHot; vec3 qf(vec4 q, vec3 v){ vec3 t = 2.*cross(q.xyz, v); return v+q.w*t+cross(q.xyz, t); }`;
 const FORGE = /* glsl */`
   float px = pxAt(vWP), k = uInk.x; int part = int(vA+.5);
   if (k < .999){ float o = saturate((vL.y+.16)/1.24), e = saturate((k*1.34-o)/.34), h = abs(fract((vL.x+vL.y*.8)*(px < .0016 ? 260. : 90.))-.5)*2.; if (e <= h*.98+.012) discard; }
-  vec2 g = vec2(vL.x*900., vL.y*34.); float streak = vnoise(g)*.6+vnoise(g*vec2(3.1, 2.2))*.4, blot = fbm(vL.xy*vec2(52., 21.)+7., 4), fine = saturate(1.4-px/.0011);
+  vec2 g = vec2(vL.x*900., vL.y*34.); float streak = vnoise(g)*.6+vnoise(g*vec2(3.1, 2.2))*.4, blot = fbm(vL.xy*vec2(52., 21.)+7., 4), fine = saturate(1.4-px/.0011), hol_ = 0., pit_ = 0.;
   if (part == 0){ // the blade: two bevels, a flat, a fuller that runs out at two thirds; the edges ground bright a thousand times, the hollow black with age
     float u = vUV.x, a = abs(u), t = vUV.y, full = 1.-smoothstep(.56, .70, t), w = mix(.0400, .0255, t), bev = smoothstep(.62-px/w, .62+px/w, a), hol = smoothstep(.31, .10, a)*full; vec3 n = vec3(sign(u)*(bev*.30-smoothstep(.31, .22, a)*smoothstep(.0, .13, a)*full*.34), 0., gl_FrontFacing ? sign(vNl.z) : sign(vNl.z));
     n.xy += (vec2(vnoise(g*vec2(1.7, .6)), vnoise(g.yx*vec2(.9, .11)+3.))-.5)*.075*fine; float pit = smoothstep(.60, .74, blot+.10*hol+.10*(1.-smoothstep(0., .16, t))), edge = smoothstep(.90, .985, a);
-    s.albedo = mix(vec3(.50, .49, .47)*mix(.72, 1.08, streak), vec3(.80, .79, .76), edge); s.albedo = mix(s.albedo, vec3(.075, .066, .058), saturate(pit*.80+hol*.50)); s.metal = mix(1., .55, pit); s.rough = mix(mix(.26, .40, streak), .16, edge); s.rough = mix(s.rough, .66, pit); s.N = normalize(qf(uSq, normalize(n)));
+    s.albedo = mix(vec3(.50, .49, .47)*mix(.72, 1.08, streak), vec3(.80, .79, .76), edge); s.albedo = mix(s.albedo, vec3(.075, .066, .058), saturate(pit*.80+hol*.50)); s.metal = mix(1., .55, pit); s.rough = mix(mix(.26, .40, streak), .16, edge); s.rough = mix(s.rough, .66, pit); s.N = normalize(qf(uSq, normalize(n))); hol_ = smoothstep(.15, .06, a)*full; pit_ = pit;
     float ridge = 1.-smoothstep(px*.5, px*1.3, abs(a-.62)*w); s.albedo *= 1.-.55*ridge*smoothstep(.004, .0006, px); // the ink line that found the ridge first
     float cell = floor(vL.y*56.), on = step(.09, t)*step(t, .54)*step(a, .11+.0*cell)*full; vec2 c = vec2(fract(vL.y*56.), vL.x/.0030); float sig = 0.; for (int i = 0; i < 3; i++){ vec2 h = hash22(vec2(cell, float(i)+2.)); float d = h.x < .5 ? abs(c.x-(.22+.56*h.y))*.0179 : abs(c.y-(h.y*1.5-.75))*.0030; if (h.x >= .5 && abs(c.x-.5) > .34) d = 1.; sig = max(sig, 1.-smoothstep(.00022, .00022+px*1.1, d)); } gild(s, sig*on*saturate(1.6-px/.0014)*.9, s.N, .26); }
   else if (part == 1){ s.albedo = mix(vec3(.20, .175, .145), vec3(.055, .046, .040), smoothstep(.45, .72, blot))*mix(.8, 1.15, streak); s.metal = .92; s.rough = mix(.36, .62, blot); s.N = normalize(vN+(vec3(vnoise(vL.xy*900.), vnoise(vL.yx*840.+9.), vnoise(vL.xy*760.+4.))-.5)*.16*fine); }
   else { float a = atan(vL.z, vL.x), y = vL.y*118.+a*.318, f = fract(y); s.albedo = vec3(.013, .011, .010)*mix(.7, 1.5, streak); s.rough = .56; s.N = normalize(vN+qf(uSq, vec3(0., (f-.5)*-1.3, 0.))*smoothstep(.0045, .001, px)); s.ao = mix(.35, 1., smoothstep(0., .16, f)*smoothstep(1., .90, f)); }
-  if (part == 0) s.emissive += vec3(1., .965, .90)*mix(.13, .34, smoothstep(.70, .98, abs(vUV.x)))*(.6+.4*streak); // paper-white, like everything in this drawing that is not ink
+  if (part == 0){ float k_ = (1.-.92*saturate(hol_))*(1.-.6*pit_); s.albedo *= k_; s.emissive += vec3(1., .965, .90)*paper()*mix(.62, .86, smoothstep(.70, .98, abs(vUV.x)))*(.78+.22*streak)*k_; } // paper-white, like everything in this drawing that is not ink
   s.emissive += rimLight(vWP, s.N, V, 40., 0., .8)+uHot*exp(-max(1.077-vL.y, 0.)*3.2)*(part == 0 ? 1. : .3);
   if (k < .999) s.emissive += LIGHT*exp(-saturate((k*1.34-saturate((vL.y+.16)/1.24))/.34)*9.)*1.6;
 `;

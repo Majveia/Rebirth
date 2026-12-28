@@ -20,7 +20,7 @@ function skirtAt(f, y) {
   const A = (.050 + .012 * bk) * ss(.40, 1.0, y), w = 11 * f + 1.3 * sin(2 * f + .6), g = pow(bk, .5) * ss(.85, 1.45, y), way = mix(f, -.48 + f * .36, g), dx = sin(way), dz = cos(way); o += A * cos(w) + .015 * ss(EDGE * .86, EDGE, f); const t = A * .6 * sin(w);
   return [sin(f) * .150 * mix(1, .80, ss(1.05, 1.8, y)) + dx * o + dz * t * .8, h + lie * A * .62 * (1 + cos(w)), HIP[2] + cos(f) * (cos(f) > 0 ? .100 : .094) + dz * o - dx * t];
 }
-const L1 = hypot(...ARM.e.map((v, k) => v - ARM.s[k])), L2 = hypot(...ARM.w.map((v, k) => v - ARM.e[k])), ARMLEN = L1 + L2, along = r => mix(.058, ARMLEN - .004, r / 11), deep = (r, side) => mix(.150, .80, pow(r / 11, 1.75)) * (side ? 1.12 : .90); // where a ring hangs on the arm, and half its girth: no two sleeves end at the same height
+const L1 = hypot(...ARM.e.map((v, k) => v - ARM.s[k])), L2 = hypot(...ARM.w.map((v, k) => v - ARM.e[k])), ARMLEN = L1 + L2, along = r => mix(.058, ARMLEN - .004, r / 11), WIDE = [.150, .80, 1.40, .90, 1.12], deep = (r, side) => mix(WIDE[0], WIDE[1], pow(r / 11, WIDE[2])) * WIDE[3 + side]; // where a ring hangs on the arm, and half its girth: no two sleeves end at the same height
 const REST = new Float64Array(N * 3), down = new Float64Array(N), far = new Float64Array(N), free = new Float64Array(N).fill(1), tie = new Int32Array(N), reach = new Float64Array(N);
 for (let c = 0; c < SKIRT.C; c++) for (let r = 0; r < SKIRT.R; r++) { const i = id(SKIRT, c, r), f = angle(c), y = long(f) * r / (SKIRT.R - 1); REST.set(skirtAt(f, y), i * 3); down[i] = y; tie[i] = id(SKIRT, c, 0); reach[i] = y * 1.004 + .002; if (!r) free[i] = 0; }
 const apart = (i, j) => hypot(REST[i * 3] - REST[j * 3], REST[i * 3 + 1] - REST[j * 3 + 1], REST[i * 3 + 2] - REST[j * 3 + 2]);
@@ -65,8 +65,17 @@ const PLEAT = /* glsl */`
 vec3 pleat(vec4 f, float edge){ if (f.z > .5) return vec3(0); float half_ = abs(f.x)+edge, a = f.x/max(half_, .05)*3.26, p = 25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a), A = .0015+.0115*smoothstep(.22, 1.0, f.y), k = 25.+5.3*cos(3.1*a+.7)+8.*cos(7.3*a); return vec3(A*(cos(p)*.65+.35*cos(1.63*p+1.)), -A*(sin(p)*.65+.57*sin(1.63*p+1.))*k*3.26/max(half_, .05), .5-.5*cos(p))*vec3(1., 1., smoothstep(.15, .9, f.y)); }
 `;
 const CREST = /* glsl */`
-// the lines on the crests of the pleats: from afar only every second, every fourth of them
-float crestLine(vec4 f, float edge, float tone){ float a = f.x/max(abs(f.x)+edge, .05)*3.26; return penned((25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a))/6.2831853, f.y, tone*smoothstep(.02, .20, f.y), 10., 0., .31); }
+// the skirt: strokes run down the crests of the pleats, and they are rooted where cloth is held or stands on something: they rise from the hem, fall from the knot at the waist, and a few gather at the knee
+float crestLine(vec4 f, float edge, float down, float tone){ float a = f.x/max(abs(f.x)+edge, .05)*3.26; vec4 k = comb((25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a))/6.2831853, 0.); vec3 r = hash32(vec2(k.y*771., 3.)), q = hash32(vec2(k.y*391., 7.)); float ink = 0.;
+  if (r.x < .30+.62*tone) ink = max(ink, drawn(k, stroke(k, -down, -.10-.40*q.x*q.x, .16)));            // from the hem upwards
+  if (r.y < .20+.45*tone) ink = max(ink, drawn(k, stroke(k, f.y, -.14, .13+.26*q.y)));                    // from the waist down
+  if (r.z < .60*tone){ float m = .50+.14*(q.z-.5); ink = max(ink, drawn(k, stroke(k, f.y, m-.12-.07*q.x, m+.10+.08*q.y))); }   // at the knee
+  if (r.x > .72 && tone > .25) ink = max(ink, drawn(k, stroke(k, f.y, .56+.12*q.x, .92+.16*q.y)));   // now and then a long one between them
+  if (f.y > 1.16){ float v = f.y/.44+2.7*k.y, h = floor(v); if (hash12(vec2(h, k.y*517.)) < .72) ink = max(ink, drawn(k, stroke(k, v-h, .04, .96))); } return ink; }   // and long ones over everything that lies on the ground
+float halfOf(vec4 f){ return mix(${WIDE[0].toFixed(3)}, ${WIDE[1].toFixed(3)}, pow(f.w, ${WIDE[2].toFixed(3)}))*(f.z > 1.5 ? ${WIDE[4].toFixed(3)} : ${WIDE[3].toFixed(3)}); }   // half the way round a sleeve
+// one spider has worked in each sleeve: from the corner of the cuff eight threads run out, and between them five more sag towards the corner
+float cobweb(vec4 f, float hem, float px){ float dp = halfOf(f), u = f.x-dp; vec2 q = vec2(abs(u)+.012, hem+.012); float r = length(q), pe = max(px, .6*length(vec2(length(dFdx(q)), length(dFdy(q))))), an = atan(q.y, q.x)/1.5708*7.5+(u < 0. ? .25 : 0.), i = floor(an+.5), g = fract(an), w = max(.0009, pe*.42*nib()), thread = 0., R = .62+.10*sin(i*2.7+f.z*3.);
+  if (r < R) thread = (1.-smoothstep(w, w+pe, abs(an-i)/7.5*1.5708*r))*smoothstep(R, R-.12, r); float sag = r*(1.+.16*(1.-sq(2.*g-1.))), k = sqrt(max(sag, 0.)/.62)*5.6, m = floor(k+.5); if (m > .5 && m < 5.5) thread = max(thread, 1.-smoothstep(w, w+pe, abs(sag-sq(m/5.6)*.62)*.92)); return thread*smoothstep(.0080, .0040, pe); }
 `;
 const VERT = inner => /* glsl */`vec3 tu, tv, a_, b_, n_; P = uOrg+cloth(position, 0, tu, tv); n_ = normalize(cross(tv, tu)+vec3(0., 1e-7, 0.)); vec3 lift = n_*pleat(aF, aD.x).x; P += lift; N = n_${inner ? '*-1.' : ''}; PP = ${inner ? 'uOrgPrev+beyond(P-uOrg, normalize(P-uCam), 2.4)' : 'uOrgPrev+cloth(position, 1, a_, b_)+lift'}; vF = aF; vD = aD;`; // the lining is a window: what is seen through it lies on spheres far behind the cloth and moves like them, not like the cloth
 const BEYOND = `vec3 beyond(vec3 p, vec3 rd, float R){ p.y -= 1.; float b = dot(p, rd); p += rd*(-b+sqrt(max(b*b-dot(p, p)+R*R, 0.))); p.y += 1.; return p; }\n`;
@@ -77,12 +86,12 @@ void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uRev
 const OUTER = /* glsl */`
   float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y); deep = c.z; } }
   float flat_ = smoothstep(.60, .94, s.N.y), fold; s.ao *= 1.-.55*deep;
-  // the pen gathers its lines along the hem and the cuffs; everywhere else the light decides. on the skirt every line runs down the crest of a pleat
-  hatch = (vF.z > .5 ? smoothstep(.16, .01, hem) : smoothstep(.30, .02, vD.y))*(.10+.45*vnoise(vec2(vF.x*9.+vF.z*5., 3.)));
   // a sleeve hangs from the arm whichever way the arm points: its lines always run down, never round it like rungs
   float across = 0.; if (vF.z > .5){ vec2 fx = dFdx(vF.xy), fy = dFdy(vF.xy), hy = vec2(dFdx(vWP.y), dFdy(vWP.y)); float det = fx.x*fy.y-fx.y*fy.x; vec2 gr = abs(det) > 1e-14 ? vec2(hy.x*fy.y-hy.y*fx.y, fx.x*hy.y-fy.x*hy.x)/det : vec2(1., 0.); across = sq(gr.y)/max(dot(gr, gr), 1e-6); }
-  if (vF.z > .5){ float tone_ = inkTone(vF.yx, V, s.ao), l0 = penned(vF.y+.004*sin(vF.x*9.), vF.x, tone_, 10., -14., 7.), l1 = penned(vF.x+.004*sin(vF.y*9.), vF.y, tone_, 10., -14., 7.); fold = mix(l0, l1, smoothstep(.42, .58, across)); } else fold = crestLine(vF, vD.x, inkTone(vF.xy, V, s.ao));
-  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); 
+  if (vF.z > .5){ float tone_ = inkTone(vF.yx, V, s.ao)*.62; vec4 k0 = comb(vF.y+.004*sin(vF.x*9.), -14.), k1 = comb(vF.x+.004*sin(vF.y*9.), -14.); float side_ = smoothstep(.42, .58, across), r0 = hash12(vec2(k0.y*391., 3.)), r1 = hash12(vec2(k1.y*391., 5.)); // rooted at the arm it hangs from
+    fold = max(cobweb(vF, vD.y, px)*.80, mix(r0 < tone_+.12 ? drawn(k0, stroke(k0, min(vF.x, 2.*halfOf(vF)-vF.x), -.10, .16+.34*fract(r0*13.))) : 0., r1 < tone_+.12 ? drawn(k1, stroke(k1, vF.y, .02, .22+.40*fract(r1*13.))) : 0., side_)); }
+  else fold = crestLine(vF, vD.x, vD.y, inkTone(vF.xy, V, s.ao));
+  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, (vF.z > .5 ? step(.02, uLive.x) : 1.)*(1.-.6*deep), fold, s, V); 
   // two gold threads sewn round every edge; from a few steps away they are one, and never thinner on the picture than two pixels, from whatever side
   float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, slit = step(vD.x, vD.y), cuff = step(.5, vF.z), thick = mix(mix(.45+smoothstep(.006, .011, px)*.30, .25, slit), .10, cuff), band = 1.-smoothstep(thick, thick+1., (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
   rim *= mix(1., .55, cuff); s.emissive = mix(s.emissive, mix(vec3(1., .58, .17)*1.10, BONE*.70, cuff)*paper(), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
@@ -102,7 +111,7 @@ vec3 cosmos(vec3 rel, vec3 rd){ float p0, p1, p2; vec3 d = normalize(layer(rel, 
   return c + starfield(d, 34., 1., p0, .85)*1.2 + starfield(d1, 58., 2., p1, .7)*.8 + starfield(d2, 26., 3., p2, .5)*1.5 + starfield(d, 120., 4., p0, .55)*.35; }
 `;
 const INNER = /* glsl */`
-  float px = pxAt(vWP), hem = min(vD.x, vD.y), fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, m = max(hairline(abs(hem-.004), .0010, px), (1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw))*smoothstep(.0028, .0066, px)); s.model = M_UNLIT; s.albedo = vec3(0); vec3 rd = normalize(vWP-uCam), night = vec3(0); float open_ = smoothstep(.02, .45, uLive.x); vec3 ink = vec3(.0012, .0012, .0016); if (open_ > 0.) night = cosmos(vWP-uOrg, rd)*(.50+.35*uGlow.w+.9*uLive.x);
+  float px = pxAt(vWP), hem = min(vD.x, vD.y), fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, m = max(hairline(abs(hem-.004), .0010, px), (1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw))*smoothstep(.0028, .0066, px)); s.model = M_UNLIT; s.albedo = vec3(0); vec3 rd = normalize(vWP-uCam), night = vec3(0); float open_ = smoothstep(.02, .45, uLive.x); vec3 ink = vec3(.0012, .0012, .0016); if (open_ > 0.) night = cosmos(vWP-uOrg, rd)*(.50+.35*uGlow.w+.9*uLive.x)*(1.-.94*smoothstep(.0024, .0055, px)); /* from further away stars would be confetti */
   s.emissive = mix(mix(ink, night, open_), mix(FIRE, LIGHT, .4)*uGlow.x*.40*open_, m)*mix(.30, 1., smoothstep(0., .16, vF.w));
   unfurl(vF, s);
 `;

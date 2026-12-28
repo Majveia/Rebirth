@@ -13,12 +13,14 @@ float strokes(float x, float y, float tone){ return strokes(x, y, tone, 5.6); }
 float paper(){ return .30+min(max(lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient), lum(uSunColor)*.36)*.62, .95); }
 /** the nib: one line is the same share of the picture on every screen */
 float nib(){ return max(1., uRes.y/760.); }
-/** lines of a pen. x across them, y along them (metres), tone: how many of its strokes are really drawn, gap: pixels from line to line. They keep that distance from wherever one looks: as cloth
-    comes closer new ones appear between the old. Every stroke is set down, swells, and is lifted again; neighbours begin and end together, like the teeth of a comb. least: no line between two that are 2^least apart; comb: how fast that changes across */
-float penned(float x, float y, float tone, float gap, float least, float comb){
-  float n = nib(), w = max(length(vec2(dFdx(x), dFdy(x))), 1e-6), l = max(log2(w*gap*n), least), k = floor(l), f = l-k, s = exp2(k), i = floor(x/s+.5), at = i*s, id = hash12(vec2(at*811.7, 3.1)), d = abs(x-at)/w;
-  float ph = 3.1*vnoise(vec2(at*comb+7.3, 5.)), v = y/mix(.44, .74, vnoise(vec2(at*comb*.6, 9.)))+ph+.30*id, c = floor(v), t = (v-c)*mix(1., 1.35, id), h = mix(hash12(vec2(c, at*977.3+5.)), vnoise(vec2(at*comb*1.7, c*3.7+1.)), .55), a = smoothstep(0., .34, t)*smoothstep(1., .42, t), hw = (.22+.60*a)*n;
-  return smoothstep(h-.05, h+.02, tone)*smoothstep(.02, .16, a)*(mod(i, 2.) > .5 ? 1.-smoothstep(.10, .90, f) : 1.)*(1.-smoothstep(hw-.5, hw+.5, d)); }
+/** what the pen does in one movement of the wrist: up to five hairlines side by side, one of them heavier. x: metres across (or pleats).
+    gives x: pixels to the nearest line · y: number of the bundle, 0..1 · z: number of the line in it, 0..1 · w: how much of the bundle is here (every other one goes as the cloth recedes) */
+vec4 comb(float x, float least){ float n = nib(), w = max(length(vec2(dFdx(x), dFdy(x))), 1e-6), l = max(log2(w*30.*n), least), k = floor(l), f = l-k, s = exp2(k), i = floor(x/s+.5), at = i*s, id = hash12(vec2(at*811.7, 3.1)), q = (x-at)/w+(id-.5)*7.*n, gap = 3.3*n, j = clamp(floor(q/gap+.5), -2., 2.);
+  return vec4(abs(q-j*gap-(hash12(vec2(j, at*37.1))-.5)*1.1*n), id, hash12(vec2(j+5., at*513.3)), mod(i, 2.) > .5 ? 1.-smoothstep(.10, .90, f) : 1.); }
+/** one line of a comb with the pressure a (0 lifted … 1 pressed). the picture is put together from many frames: lines may be finer than a pixel of one of them */
+float drawn(vec4 c, float a){ float hw = (.13+.36*a+(fract(c.z*7.7) > .80 ? .42*a : 0.))*nib(); return smoothstep(.0, .10, a)*c.w*(1.-smoothstep(hw-.34, hw+.38, c.x)); }
+/** a stroke from y0 to y1 (y0 < y1): set down, pressed in the middle, lifted; every line of the comb begins and ends a little elsewhere */
+float stroke(vec4 c, float y, float y0, float y1){ float L = y1-y0; y0 += L*.22*c.z; y1 -= L*.38*fract(c.z*5.3); return smoothstep(y0, mix(y0, y1, .36), y)*smoothstep(y1, mix(y0, y1, .55), y); }
 /** how light a spot would be if all this were a drawing: 0 shadow … 1 light. independent of exposure */
 float lightness(vec3 P, vec3 N, float ao){ float sun = lum(uSunColor), sky = lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient)*3.+.0015; vec3 L = uHalo.xyz-P; float d2 = dot(L, L), h = uHalo.w*.16/(.16+d2);
   return saturate((sun*saturate(dot(N, uSunDir)*.92+.08)*mix(.6, 1., ao)+sky*(.5+.5*N.y)*ao+h*saturate(dot(N, L)*inversesqrt(d2+1e-5)*.8+.2))/(sun*.85+sky+h*.6)); }
@@ -49,11 +51,11 @@ float inkTone(vec2 q, vec3 V, float open_){ vec3 big = normalize(vN); if (dot(bi
 // q: metres across and along the fall. web: how much of the web. crest: the lines on the folds if the cloth knows its folds (0..1), below 0: draw some
 void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V){
   float open_ = s.ao, white = paper(), tone = inkTone(q, V, open_); matt(s, V); blot(s);
-  float a = crest >= 0. ? crest : penned(q.x+.004*sin(q.y*9.), q.y, tone, 10., -14., 7.), b = penned(q.x*.89+q.y*.454, q.y*.89-q.x*.454, (tone-.62)*.9, 8., -14., 7.)*step(crest, -.5), c = 0.;
+  float a = crest, c = 0.; if (crest < 0.){ vec4 k = comb(q.x+.004*sin(q.y*9.), -14.); float v = q.y/.40+3.1*k.y, h = floor(v), t = v-h, r = hash12(vec2(h, k.y*977.)); a = r < tone ? drawn(k, stroke(k, t, .06+.20*fract(r*9.), .62+.34*fract(r*17.))) : 0.; }
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); c = hairline(w.x*.086, .00034*(.7+.9*fract(w.y*7.)), px)*web*(1.-smoothstep(.0035, .0090, px)); float heat = uLive.x*1.6+uLive.y; s.albedo = mix(s.albedo, GOLD*.8, saturate(heat)*c*.85); s.emissive += FIRE*c*uGlow.x*heat; }
   // in a black world a contour parts them from the night: drawn, lifted, and set down again. by day they are the darkest thing there is, and need none
   float turn = contour(normalize(vN), V, 1.2*nib())*(1.-smoothstep(.36, .60, white))*smoothstep(.22, .62, vnoise(vWP*7.)+.16);
-  s.emissive += BONE*white*max(max(a, b*.75)*.85*mix(.55, 1., open_), max(turn*.80, c*.17))+rimLight(vWP, s.N, V, 12., 0., .16)*open_;
+  vec3 Lh = uHalo.xyz-vWP; float sun_ = smoothstep(.10, .80, dot(normalize(vN), normalize(Lh)))*exp(-dot(Lh, Lh)*7.); s.emissive += mix(BONE, vec3(1., .60, .20), sun_*.85)*white*max(a*.92*mix(.55, 1., open_), max(turn*.80, c*.10))+rimLight(vWP, s.N, V, 12., 0., .16)*open_;
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
 void silk(vec2 q, float px, inout Surface s, vec3 V){
