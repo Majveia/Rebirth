@@ -66,11 +66,10 @@ vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.
   // walls between great voids: where the two nearest of a scattered crowd of centres are equally far away. Three equally far: a knot
   vec3 p = W*3.9, g = floor(p), ia, ib; float a = 9., b = 9., c = 9.; for (int z=-1;z<=1;z++) for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec3 i = g+vec3(x,y,z); float d = distance(p, i+.5+.48*h3(ivec3(i)+31)); if (d < a){ c = b; b = a; a = d; ib = ia; ia = i; } else if (d < b){ c = b; b = d; ib = i; } else if (d < c) c = d; }
   float gas = fil(W*7.+4., 7), fine = gn(q*41.)*.6+gn(q*89.)*.4, big = smoothstep(-.55, .75, w0.z+.6*gn(q*3.1+8.)), wall = b-a, thread = exp(-sq(wall/.072))*exp2(1.9*gas+1.7*fine), veil = exp(-wall/.21)*exp2(1.7*gas), node = exp(-sq((c-a)/.095))*exp2(1.7*gas+1.3*fine);   // ropes of gas with a rounded back: a sharp spine reads as lightning
-  // inside the rope five threads of light, two texels wide, that wander, cross and go out; where ropes meet, a small gold knot
-  float s = dot(ia-ib, vec3(1.,7.1,43.)) > 0. ? wall : -wall, braid = 0., rope = exp(-sq(wall/.13))*smoothstep(.0, .05, c-b);
-  for (int k=0;k<5;k++){ float n = float(k), x = s-.26*gn(q*(8.+1.7*n)+n*17.3)-.022*(n-2.), w = length(vec2(dFdx(x), dFdy(x))); if (w < .05) braid += exp(-sq(x/max(w*1.1, 1e-5)))*smoothstep(-.02, .34, gn(q*(6.5+n)+n*5.9+40.))*(1.-.14*n); }
-  float knot = exp(-sq((c-a)/.022))*smoothstep(-.35, .30, gn(q*4.7+61.));
-  return vec4(.0010+.012*thread*big+.050*node, .16*braid*rope*(.25+.75*big), .012*node+.0022*thread*big*big+.42*knot, .0040*veil*big+.017*thread*(.10+big)+.030*node); }`;
+  // inside the rope five threads of light, two texels wide, that wander beside its spine, cross and go out. x = distance to the spine in texels
+  float s = dot(ia-ib, vec3(1.,7.1,43.)) > 0. ? wall : -wall, x = s/clamp(length(vec2(dFdx(s), dFdy(s))), 1e-4, .05), braid = 0., rope = exp(-sq(x/17.))*smoothstep(.0, .05, c-b)*smoothstep(.30, .10, wall);
+  for (int k=0;k<5;k++){ float n = float(k); braid += exp(-sq((x-24.*gn(q*(5.2+1.3*n)+n*17.3)-1.6*(n-2.))/1.15))*smoothstep(-.06, .30, gn(q*(5.5+n)+n*5.9+40.))*(1.-.15*n); }
+  return vec4(.0010+.012*thread*big+.050*node, .42*braid*rope*(.15+.85*big), .012*node+.0022*thread*big*big+.045*exp(-sq((c-a)/.030)), .0040*veil*big+.017*thread*(.10+big)+.030*node); }`;
 
 // Stars. Three times as many with every fainter magnitude, in one unbroken law over the three layers, and as many as there is light left after the dust.
 export const CATALOGUE = /* glsl */`

@@ -40,6 +40,8 @@ vec3 skAir(vec3 rd){ vec2 h = rd.xz/max(length(rd.xz), 1e-5), s = uSunDir.xz/max
 vec3 skSunT(){ return texelFetch(tAir, ivec2(0), 0).rgb; }   // colour of the sun seen through the air
 // the glow around a sun of angular radius R, too bright to look at: forward scatter. mu = cosine of the angle to it
 float skHalo(float mu, float R){ if (mu < .7) return 0.; float r = sqrt(max(1.-mu*mu, 0.))/R, q = max(r-1., 0.); return .60*exp(-q*1.5)+.24*exp(-q*.32)+.045*exp(-r*.085)*smoothstep(.70, .90, mu); }
+// the air around such a sun holds its breath: what it gives back there is taken down by k, or the disc would drown in it
+float skHold(float mu, float k){ return 1.-.78*k*exp(-(1.-mu)*10.); }
 // a sun that burns in a dark sky: half its light within one more width of it, pale, then a wide breath of orange at a tenth. Times the colour of the sun
 vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float q = max(sqrt(max(1.-mu*mu, 0.))/R-1., 0.); return vec3(1.,.95,.74)*.115*exp(-q*1.05)+vec3(1.,.56,.24)*.052*exp(-q*.17)*smoothstep(.70, .90, mu); }
 // sheets of fine dust or ice combed out by the wind, very high. 0..1. more = how much further they spread
