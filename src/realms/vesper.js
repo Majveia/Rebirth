@@ -13,6 +13,7 @@ import { People } from './vesper/people.js';
 import { Places } from './vesper/places.js';
 import { Skyway } from './vesper/skyway.js';
 import { Weather } from './vesper/weather.js';
+import { Dragon } from './vesper/dragon.js';
 import { Bell } from './parts/bell.js';
 const v = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, l) => a + (b - a) * l;
 const BELLS = [v(ARCADE.court[0], 4.6, ARCADE.court[1]), v(STATION.x, 4.8, STATION.z), v(GARDEN.x, GARDEN.y + 5.6, GARDEN.z), v(0, 104, -192)];
@@ -51,16 +52,16 @@ export default {
     shell(plan).forEach(([g, hue]) => { const c = HUES[hue]; world.solids.add(new THREE.Mesh(g), { albedo: [.09, .085, .085], emissive: c.map(x => .06 + x * .12), rough: .5 }); });
     const bells = BELLS.map((pos, i) => new Bell({ ...k, pos, size: [2.4, 3.2, 3, 4][i], skin: 4, note: [0, 3, 5, 7][i], hue: [[1, .22, .5], [.2, .6, 1], [.4, 1, .6], [1, .6, .3]][i] }));
     story.bells = bells.map((b, i) => b.spec({ note: [0, 3, 5, 7][i], reach: [20, 26, 26, 30][i], wave: { max: [120, 150, 170, 220][i], speed: 42, glow: 1.2 }, onRing: () => b.ring() })); story.eye = { pos: v(NAVE.x, .4, NAVE.eye), radius: 13, to: 'omega' };
-    const mirror = engine.passes.mirror; let beat = 0;
+    const wyrm = new Dragon(k), mirror = engine.passes.mirror; let beat = 0;
     return {
-      plan, towers, signs, nave, people, places, sky, air, bells, light, blocks, rails: sky.rails, updraft: p => air.updraft(plan, p),
+      plan, towers, signs, nave, people, places, sky, air, bells, light, blocks, dragon: wyrm, rails: sky.rails, updraft: p => air.updraft(plan, p),
       groundAt(x, z, y, h, info) { const r = y > 60 ? sky.ground(x, z, y, info) : null; if (r !== null) return Math.max(r, h > r ? h : r); const s = Math.max(street(x, z), 0); if (h < s + .35 && h > s - 1.2) { if (info) { info.kind = s > .03 ? 'solid' : 'water'; info.surface = 'stone'; } return s; } return h; },
       update(dt, t) {
-        blocks.update(engine.camera, 0); signs.update(world, t); nave.update(dt, world, story, t); people.update(engine.camera, G.uTime.value); places.update(world, t); air.update(dt, story, 0); for (const b of bells) b.update(dt, t);
+        blocks.update(engine.camera, 0); signs.update(world, t); nave.update(dt, world, story, t); people.update(engine.camera, G.uTime.value); places.update(world, t); air.update(dt, story, 0); wyrm.update(dt, t); for (const b of bells) b.update(dt, t);
         streetU.tMir.value = mirror.coming; streetU.tMirV.value = mirror.target?.textures[1] || null; streetU.uMPad.value = mirror.pad; streetU.tMirSky.value = engine.passes.water.u.tEnvM.value || G.tEnv.value;
         beat += (G.uAudio.value.w - beat) * Math.min(1, dt * 9); neonU.uNeon.value.set(.92 + .22 * beat, .20, 0, 0); streetU.uRain.value = story.state === 'silence' ? 0 : 1;
       },
-      dispose() { engine.passes.volumetric.beams = []; for (const o of [towers, signs, nave, people, places, sky, air, ...bells]) o.dispose(); neonU.tNeon.value?.dispose(); neonU.tNeonD.value?.dispose(); neonU.tNeon.value = neonU.tNeonD.value = null; },
+      dispose() { engine.passes.volumetric.beams = []; for (const o of [towers, signs, nave, people, places, sky, air, wyrm, ...bells]) o.dispose(); neonU.tNeon.value?.dispose(); neonU.tNeonD.value?.dispose(); neonU.tNeon.value = neonU.tNeonD.value = null; },
     };
   },
 };
