@@ -10,7 +10,7 @@ import { clamp, mix, ss, qaxis } from './anim.js';
 import { INK, CLOTH } from './ink.js';
 
 /** uniforms shared by everything the Pilgrim is made of. uHalo: position + strength of the light behind the head. uGlow: gold · seam · how far the gold has run · energy. uLive: call · mending · gaze (yaw, pitch). uHair: how closely the hair lies round the face. uStain: the sun comes through stained glass here */
-export const hero = { uOrg: { value: new THREE.Vector3() }, uOrgPrev: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() }, uLid: { value: new THREE.Vector2(1, 1) }, uHair: { value: 1 }, uStain: { value: 0 } };
+export const hero = { uOrg: { value: new THREE.Vector3() }, uOrgPrev: { value: new THREE.Vector3() }, uHalo: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector4(1, 1, 1, 1) }, uLive: { value: new THREE.Vector4() }, uLid: { value: new THREE.Vector2(1, 1) }, uHair: { value: 1 }, uStain: { value: 0 }, uShade: { value: 1 } };
 export const dataTex = (w, h) => { const t = new THREE.DataTexture(new Float32Array(w * h * 4), w, h, THREE.RGBAFormat, THREE.FloatType); Object.assign(t, NEAREST, { generateMipmaps: false }); t.needsUpdate = true; return t; };
 export const VPARS = /* glsl */`uniform vec3 uOrg, uOrgPrev;
 vec3 qr(vec4 q, vec3 v){ vec3 t = 2.*cross(q.xyz, v); return v + q.w*t + cross(q.xyz, t); }
@@ -23,7 +23,7 @@ float pxAt(vec3 p){ return max(distance(uCam, p), .05)*uProjInfo.y*2.*uRes.w; } 
 void gild(inout Surface s, float g, vec3 N, float rough){ if (g < .004) return; if (g > .5){ s.model = M_LIT; s.N = N; } s.albedo = mix(s.albedo, GOLD, g); s.metal = g; s.rough = mix(s.rough, rough, g); }
 float hairline(float d, float hw, float a){ float w = max(hw, a*.55); return (1.-smoothstep(w-a*.45, w+a*.55, d))*min(1., hw/(a*.32)); }
 vec3 rimLight(vec3 P, vec3 N, vec3 V, float gl, float halo, float star){ vec3 L = uHalo.xyz-P; float d2 = dot(L, L); L *= inversesqrt(d2+1e-6); float nl = dot(N, L), e = 1.-saturate(dot(N, V)), f = pow5(e);
-  return halo*vec3(1., .64, .30)*uHalo.w*(saturate(nl*.85+.12)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + star*vec3(.42, .60, 1.)*pow(e, mix(5., 2.3, saturate(pxAt(P)/.008)))*saturate(.55+.45*N.y)*(1.-.94*smoothstep(.50, .92, N.y))*.36/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark, a pixel wide at any distance
+  return halo*vec3(1., .64, .30)*uHalo.w*(saturate(nl*.85+.12)*(.010+f*.42) + pow(saturate(dot(N, normalize(L+V))), gl)*saturate(nl*3.)*.30)/(.22+d2*4.5) + star*vec3(.80, .86, .95)*pow(e, mix(5., 2.3, saturate(pxAt(P)/.008)))*saturate(.55+.45*N.y)*(1.-.94*smoothstep(.50, .92, N.y))*.36/(1.+26.*lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient)); } // the second term: starlight, only where the world is dark, a pixel wide at any distance
 `;
 const FU = glf(FACE.u), TO_FACE = `vec3 toFace(vec3 p){ return vec3(p.x, p.y-${glf(FACE.y)}, -p.z-${glf(FACE.z)})/${FU}; }`;
 const SKIN = /* glsl */`${VPARS}${lidGLSL(EYE)}
@@ -46,7 +46,7 @@ const VERT = /* glsl */`
 #endif
 `;
 const PAINT = /* glsl */`${HERO}${INK}${CLOTH}${TO_FACE}
-uniform vec2 uLid; uniform float uHair, uStain; const vec3 EC = ${glv(EYE.C)}, EE = ${glv(EYE.e)}, EF = ${glv(EYE.f)}, EU = ${glv(EYE.u)};
+uniform vec2 uLid; uniform float uHair, uStain, uShade; const vec3 EC = ${glv(EYE.C)}, EE = ${glv(EYE.e)}, EF = ${glv(EYE.f)}, EU = ${glv(EYE.u)};
 vec2 lidLine(float s, float o){ float g = pow(max(0., 1.-s*s*${glf(1 / EYE.half ** 2)}), .8), c = ${glf(EYE.shut * Math.PI / 180)}; return c+vec2(${glf((EYE.up - EYE.shut) * Math.PI / 180)}, ${glf((EYE.low - EYE.shut) * Math.PI / 180)})*g*o; }
 float seg(vec2 p, vec2 a, vec2 b){ p -= a; b -= a; return length(p-b*saturate(dot(p, b)/dot(b, b))); }
 const vec2 TEAR[11] = vec2[11](vec2(1.52, -.30), vec2(1.70, -.95), vec2(1.58, -1.75), vec2(2.02, -2.65), vec2(2.12, -3.75), vec2(2.72, -4.75), vec2(2.78, -5.95), vec2(3.30, -7.15), vec2(3.26, -8.35), vec2(3.72, -9.75), vec2(3.60, -11.4));
@@ -56,13 +56,14 @@ vec3 lipRims(float t){ float s = min(t, 1.), m = -6.95-.04*(1.-min(1., sq(t*1.6)
 void face(vec3 q, float a, inout Surface s, vec3 V){
   float ax = abs(q.x), front = smoothstep(2., 5., q.z), e = max(a, .035); vec3 l = lipRims(ax/1.90); float soft = max(e, .085), lip = front*smoothstep(soft, -soft*1.4, max(q.y-l.x, l.z-q.y))*smoothstep(1.92+e, 1.68, ax), seam = exp(-sq((q.y-l.y)/max(.070, a*.6)))*step(ax, 2.1)*front;
   vec2 o = vec2(ax-3.25, q.y-.05); float pit = exp(-dot(o/vec2(2.9, 1.75), o/vec2(2.9, 1.75))*1.5)*front, under = exp(-sq((q.y+1.35+.10*(ax-3.)*(ax-3.))/.75))*smoothstep(1.2, 2.2, ax)*smoothstep(5.8, 4.2, ax)*front; // tired, not made up
-  s.albedo *= mix(vec3(1), vec3(.62, .50, .43), pit*.60)*mix(vec3(1), vec3(.84, .72, .64), under*.42);
+  s.albedo *= mix(vec3(1), vec3(.62, .50, .45), pit*.22)*mix(vec3(1), vec3(.84, .72, .66), under*.18);
+  { float d = abs(q.x-(.62+.10*smoothstep(1., -4., q.y))*uShade), l_ = smoothstep(2.1, .6, q.y)*smoothstep(-4.4, -3.2, q.y), w_ = .035+.055*smoothstep(1.6, -3.6, q.y); s.albedo *= 1.-.80*(1.-smoothstep(w_, w_+max(.05, a), d))*l_*front; } // one drawn line for the nose
   s.albedo = mix(s.albedo, q.y > l.y ? vec3(.034, .0095, .0170) : vec3(.066, .0190, .0300), lip*.96); s.rough = mix(s.rough, .52, lip); s.ao *= 1.-.35*lip; { float k = seam*max(lip, .55*front)*smoothstep(1.98, 1.70, ax); s.albedo *= 1.-.85*k; s.ao *= 1.-.9*k; s.N = normalize(mix(s.N, V, .9*k)); } s.param *= 1.-.7*lip;
   { float t = (ax-1.25)/4.75, yc = 2.38+.13*(ax-1.25)-.036*sq(ax-1.25), h = (.35-.09*t)*smoothstep(1.05, .55, t)*smoothstep(-.03, .05, t), v = (q.y-yc)/max(h, .02), near = saturate(1.4-a*14.), hr = strokes(ax*.92-q.y*(.85-1.2*t)+.12*v*v, q.y+ax*.8, .92); float k = 1.-smoothstep(mix(.7, .35, near), 1.25+e/max(h, .05), abs(v)); k *= mix(1., .25+.75*hr, near*smoothstep(.15, .85, abs(v)+.35*abs(t-.4))); s.albedo = mix(s.albedo, vec3(.0085, .007, .0075), saturate(k)*front*step(-.05, t)*step(t, 1.05)); } // brows: two straight strokes of a broad pen
   { vec3 r = vec3(ax, q.yz)-EC; float S = dot(r, EE), F = dot(r, EF), U = dot(r, EU), rho = length(vec2(F, U)); if (F > 0. && rho > 1.36 && rho < 2.1 && abs(S) < 2.25){ float ph = atan(U, F); vec2 ed = lidLine(clamp(S, -1.955, 1.955), ${glf(EYE.open)}); float up = (ph-ed.x)*rho+.05, lo = (ed.y-ph)*rho, th = mix(.17, .52, smoothstep(-1.6, 1.7, S)), k = (1.-smoothstep(th, th+max(.07, a), up))*smoothstep(-2.0, -1.7, S); if (ph < (ed.x+ed.y)*.5) k = (1.-smoothstep(.01, .01+max(.05, a), lo))*mix(.25, .70, smoothstep(-.6, 1.9, S)); if (S > 1.93) k = max(k, (1.-smoothstep(.05, .05+max(.05, a), abs(up-.16-.55*(S-1.93))))*smoothstep(2.25, 2.0, S)); s.albedo = mix(s.albedo, vec3(.010, .007, .009), k); s.ao *= 1.-.9*k; s.N = normalize(mix(s.N, V, .9*k)); } } // the line of the lashes
   { vec3 n = (vec3(ax, q.yz)-vec3(.42, -4.74, 10.1))/vec3(.21, .30, .52); float k = 1.-smoothstep(.75, 1.2, length(n)); s.albedo *= 1.-.94*k; s.ao *= 1.-k; s.N = normalize(mix(s.N, V, k)); } // nostrils
   { float roof = smoothstep(2.35, 3.7, q.y+.10*vnoise(vec2(q.x*3.1, 2.))), side = smoothstep(5.75, 6.75, ax+.012*sq(q.y+3.))*smoothstep(9., 5., q.z)*smoothstep(-9., -7., q.y)*uHair, k = max(roof, side)*(1.-uLive.y); s.albedo *= mix(vec3(1.), vec3(.030, .029, .034), k); s.ao *= 1.-.85*k; s.param *= 1.-k; s.N = normalize(mix(s.N, V, .92*k)); } // turned towards the eye, it has no edge the light behind the head could catch
-  { float under_ = smoothstep(.10, -.45, s.N.y)*smoothstep(-8.2, -9.6, q.y), neck = smoothstep(-10.6, -12.4, q.y+.10*ax), t_ = strokes(q.x*.42+q.y*.90, q.y*.42-q.x*.90, .95, 7.), k = saturate(max(under_, neck)*1.5-.45*(1.-t_)*(1.-smoothstep(.55, .95, max(under_, neck)))); s.albedo *= mix(vec3(1.), vec3(.018, .017, .020), k); s.ao *= 1.-.9*k; s.param *= 1.-k; s.N = normalize(mix(s.N, V, .9*k)); }
+  { float side_ = q.x*uShade, edge_ = max(a*1.2, .05), under_ = smoothstep(-.12-.10, -.12+.0, -s.N.y-.30)*smoothstep(-8.6, -9.4, q.y), neck = smoothstep(-10.3-edge_, -10.3+edge_, -q.y-20.6)*smoothstep(-edge_, edge_, side_+.55+.16*(q.y+13.)), k = saturate(max(under_*smoothstep(-2.6-edge_, -2.6+edge_, side_+.22*(q.y+10.)), neck)); s.albedo *= mix(vec3(1.), vec3(.018, .017, .020), k); s.ao *= 1.-.9*k; s.param *= 1.-k; s.N = normalize(mix(s.N, V, .9*k)); }
   float scalp = max(smoothstep(7.5, 8.9, q.y+.045*ax*ax*step(q.z, 9.9)), smoothstep(1.7, .5, q.z)*smoothstep(-6.4, -5., q.y)); s.albedo = mix(s.albedo, vec3(.008), scalp); s.param *= 1.-scalp;
   if (q.x < .8 && q.z > 1.){ float d = tear(vec2(-q.x, q.y)), g = hairline(d, .036, a)*uGlow.y; if (g > .002){ gild(s, min(g, 1.), s.N, .22); s.emissive += FIRE*g*uGlow.x*(.16+1.5*uLive.x+2.*uLive.y); } }
 }
@@ -107,7 +108,7 @@ const FRAG = /* glsl */`
     // skin takes coloured light from below only softly, or it turns into a mask: most of its soft light is its own, two thirds of the way to grey
     { vec3 c = textureLod(tEnv, normalize(s.N+vec3(0., .30, 0.)), 5.5).rgb*uAmbient; c = mix(vec3(lum(c)), c, .36)*vec3(1.03, 1., .95)*min(1., .50/max(lum(c), 1e-4)); s.emissive += s.albedo*c*s.ao*.66; s.ao *= .40; }
     // and it stays the white of the page where a world has no light for it: the sun behind the head would leave only a black shape
-    { float form = .42+.58*smoothstep(-.45, .75, dot(s.N, normalize(uCamUp*.55-uCamRight*.65+V*.55))); s.emissive += s.albedo*vec3(1.02, 1., .965)*max(around(V)*1.25, .185)*form*smoothstep(.0, .35, vL.z); }
+    { float form = .42+.58*smoothstep(-.45, .75, dot(s.N, normalize(uCamUp*.55-uCamRight*.65+V*.55))); s.emissive += s.albedo*vec3(1.02, 1., .975)*max(around(V)*1.35, .30)*form*smoothstep(.0, .35, vL.z); }
     // nor may a pane of coloured glass cut the face in two: there most of the sun reaches skin as plain light
     if (uStain > 0.){ s.emissive += s.albedo*uSunColor*(saturate((dot(s.N, uSunDir)+.135)/1.29)*keySeen(vWP)*uStain*.40); s.albedo *= 1.-.68*uStain; } } // the last: the sun behind the head shows through a little
   else if (m == ${MAT.EYE}) eyes(toFace(p), px/${FU}, s);

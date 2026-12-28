@@ -40,7 +40,7 @@ function plumage(q) {
 // black drinks light: a trace everywhere, a dull gloss, and across the barbs of every vane a sheen that is blue where it faces you and violet where it turns away
 const PLUME = /* glsl */`uniform vec4 uLamp[4];
 vec3 plume(vec3 N, vec3 T, vec3 V, vec3 alb, float gloss, float sheen, float ao){
-  const vec3 blue = vec3(.10, .27, 1.), plum = vec3(.34, .13, .80); float nv = saturate(dot(N, V)), nl = dot(N, uSunDir)*.9+.1; vec3 c = vec3(0), R = reflect(-V, N), t = mix(plum, blue, smoothstep(.15, .75, nv));
+  const vec3 blue = vec3(.075, .125, .34), plum = vec3(.15, .080, .28); /* as black as the hair; a trace of colour where it turns */ float nv = saturate(dot(N, V)), nl = dot(N, uSunDir)*.9+.1; vec3 c = vec3(0), R = reflect(-V, N), t = mix(plum, blue, smoothstep(.15, .75, nv));
   if (nl > .001){ vec3 H = normalize(uSunDir+V); float th = dot(T, H), nh = saturate(dot(N, H)); c += uSunColor*sunSeen(vWP)*nl*(alb+gloss*pow(nh, 34.)*.026+sheen*pow(max(1.-th*th, 0.), 44.)*mix(plum, blue, smoothstep(.55, .95, nh))*.022)*ao; }
   c += uAmbient*ao*(textureLod(tEnv, N, 5.).rgb*alb*1.3+textureLod(tEnv, normalize(R+vec3(0., .2, 0.)), 3.4).rgb*(gloss*vec3(.7, .82, 1.)*(.006+.050*pow(1.-nv, 4.))+sheen*t*(.007+.022*pow(1.-nv, 2.))));
   { // the same soft light from above that rings the crown of the hair
@@ -88,10 +88,10 @@ export class Raven {
   get perched() { return this.state === 'perch'; }
   /** the room it takes while it sits on them, for the hair: two points relative to the hero */
   lap(a) { if (this.state !== 'perch' || this.kind === 'ground' || !this.face) return null; const f = this.face, o = a.org, p = [this.p.x - o.x, this.p.y - o.y + .13, this.p.z - o.z]; return [add(p, f, -.05), add(add(p, f, .07), UP, .12)]; }
-  /** where it can sit: on the forearm if that is held out, on the ground beside them while they are busy with another picture, else on the shoulder */
+  /** where it can sit: on the forearm if that is held out, else on the ground beside them, black on whatever is there: beside the head it would only blur their outline. On the shoulder where there is no ground */
   seat(a) {
     const L = v => [-v[0], v[1], v[2]], yaw = a.yaw || 0, R = [cos(yaw), 0, -sin(yaw)], f = [-sin(yaw), 0, -cos(yaw)], o = a.org, V = a.vignette, j = this.hop.x;
-    if (V && V.name !== 'raven') { const x = o.x + f[0] * 1.02 - R[0] * (.92 + j * 2), z = o.z + f[2] * 1.02 - R[2] * (.92 + j * 2), y = F.world?.groundAt?.(x, z, o.y + .7) ?? o.y; if (abs(y - o.y) < .7 && y > G.uWaterY.value + .02) return { kind: 'ground', p: [x, y + .004, z], f: unit([o.x - x + f[0] * .5, 0, o.z - z + f[2] * .5]), across: unit(cross(UP, [o.x - x, 0, o.z - z])) }; }
+    if (V?.name !== 'raven') { const x = o.x + f[0] * 1.02 - R[0] * (.92 + j * 2), z = o.z + f[2] * 1.02 - R[2] * (.92 + j * 2), y = F.world?.groundAt?.(x, z, o.y + .7) ?? o.y; if (abs(y - o.y) < .7 && (y > G.uWaterY.value + .02 || F.world?.realm?.walkWater)) return { kind: 'ground', p: [x, y + .004, z], f: unit([o.x - x + f[0] * .5, 0, o.z - z + f[2] * .5]), across: unit(cross(UP, [o.x - x, 0, o.z - z])) }; }
     const e = a.at(B.foreL, L(ARM.e)), w = a.at(B.foreL, L(ARM.w)), d = unit(sub(w, e));
     if (V?.name === 'raven' && abs(d[1]) < .62) { const up = unit(sub(UP, d.map(v => v * d[1]))), p = add(mix3(e, w, .15 + j * .3), up, .046), g = unit(add([d[0], 0, d[2]], f, .45)); return { kind: 'arm', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: g, across: unit(cross(UP, g)) }; } // along the arm, its head beside theirs
     const p = a.at(B.chest, [-.176 - j * .08, 1.532, .012]); return { kind: 'shoulder', p: [p[0] + o.x, p[1] + o.y, p[2] + o.z], f: unit(add(f, R, -.34)), across: R };

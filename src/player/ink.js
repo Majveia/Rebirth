@@ -33,23 +33,23 @@ float hatch = 1.;
 // black cloth, drawn by three hands: fine lines along its fall, finer ones across them towards the shadow, long ones on the crests of the folds; a web of thread over all of it.
 // q: metres across and along the fall. web: how much of the web. crest: the line on a fold if the cloth knows its folds (0..1), below 0: draw some
 void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V){
-  matt(s, V); s.model = M_LIT; s.rough = .84; s.metal = .72; s.albedo = INKED; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), far = smoothstep(.0036, .0078, px), play = smoothstep(.0045, .0100, px), lit = smoothstep(.22, .95, l), dry = vnoise(vec2(q.x*46., q.y*5.));
+  matt(s, V); s.model = M_LIT; s.rough = .84; s.metal = .72; s.albedo = INKED; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), far = smoothstep(.0050, .0098, px), play = smoothstep(.0045, .0100, px), lit = smoothstep(.22, .95, l), dry = vnoise(vec2(q.x*46., q.y*5.));
   float a = strokes(q.x, q.y, max(lit*.85, mix(.66, .38, l))*mix(mix(.36, .95, smoothstep(.22, .72, dry)), .80, play)*(1.-far)*hatch, 7.4), b = strokes(q.x*.62+q.y*.78, q.y*.62-q.x*.78, max(smoothstep(.55, .08, l)*.60, smoothstep(.60, 1., l)*.8*near)*(1.-far)*sq(hatch), 6.6), c = 0.; web *= mix(.30, 1., hatch);
   if (crest < 0.) crest = strokes(q.x+.004*sin(q.y*9.), q.y, mix(mix(.45, 1., dry), .9, play)*hatch, 19.); crest *= 1.-far;
   s.albedo = mix(s.albedo, CHALK, max(max(a, b*.7)*mix(.24, .78, near), crest*.6)*(.45+.55*lit));
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near); float heat = uLive.x*1.6+uLive.y; s.albedo = mix(s.albedo, mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)), c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
   s.ao *= mix(.28, .62, max(a, b)); // between the lines there is nothing for a glow to fall on: ink answers no light
-  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.42, b*.28), crest*mix(.85, 1.35, play))*mix(form, max(form, .75), play)+c*.27*mix(.5, 1., form))*mix(1., .34, lit)*mix(1.20, .30, smoothstep(.0080, .0032, px))+turn*mix(1.25, .60, near);
+  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.42, b*.28), crest*mix(.85, 1.35, play))*mix(form, max(form, .75), play)+c*.27*mix(.5, 1., form))*mix(1., .34, lit)*mix(1.20, .30, smoothstep(.0080, .0032, px))+turn*mix(1.25, .60, near)*smoothstep(.22, .62, vnoise(vWP*7.)+.12); /* a contour is drawn, lifted, and set down again */
   // the big folds, washed in with a broad brush, as if from a lamp over the left shoulder of whoever looks: this is what one sees of them from afar and in motion
   vec3 big = normalize(vN); if (dot(big, V) < 0.) big = -big; float wash = pow(saturate(dot(big, normalize(uCamUp*.75-uCamRight*.85+V*.35))*.72+.28), 2.2)*mix(.30, 1., open_)*mix(.018, .050, play);
-  s.emissive += around(V)*(BONE*own+vec3(.66, .76, 1.)*wash)+rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)*mix(1., .30+1.5*a, near);
+  s.emissive += max(around(V), .055)*(BONE*own+vec3(.86, .90, 1.)*wash*.6)+rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)*mix(1., .30+1.5*a, near);
 #ifdef GBUFFER_PASS
   s.param = -10.; // see own() in lighting.js
 #endif
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
 void silk(vec2 q, float px, inout Surface s, vec3 V){
-  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = around(V)*.80;
+  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = around(V)*.80+min(lum(uSunColor)*.11, .42); // the one colour of the drawing: red by day, too, when the sun stands behind it
   s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); s.ao *= .42;
   s.emissive += BLOOD*(A*1.0*mix(.30, 1.15, smoothstep(.10, .85, nv))*mix(.35, 1., open_)*(1.-.60*pen)*mix(1., .45, smoothstep(.3, .9, l)))+vec3(1., .20, .13)*(A*.75*contour(normalize(vN), V, 1.1))+rimLight(vWP, s.N, V, 14., .22, .25)*open_;
 #ifdef GBUFFER_PASS
