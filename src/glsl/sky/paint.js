@@ -64,16 +64,20 @@ vec4 skyPaint(vec3 q){
 export const WEB_PAINT = /* glsl */`
 vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.7+2.); W += .034*vn3(W*8.9+5.); W += .014*vn3(W*21.+1.);
   // walls between great voids: where the two nearest of a scattered crowd of centres are equally far away. Three equally far: a knot
-  vec3 p = W*3.9, g = floor(p); float a = 9., b = 9., c = 9.; for (int z=-1;z<=1;z++) for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec3 i = g+vec3(x,y,z); float d = distance(p, i+.5+.48*h3(ivec3(i)+31)); if (d < a){ c = b; b = a; a = d; } else if (d < b){ c = b; b = d; } else if (d < c) c = d; }
+  vec3 p = W*3.9, g = floor(p), ia, ib; float a = 9., b = 9., c = 9.; for (int z=-1;z<=1;z++) for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ vec3 i = g+vec3(x,y,z); float d = distance(p, i+.5+.48*h3(ivec3(i)+31)); if (d < a){ c = b; b = a; a = d; ib = ia; ia = i; } else if (d < b){ c = b; b = d; ib = i; } else if (d < c) c = d; }
   float gas = fil(W*7.+4., 7), fine = gn(q*41.)*.6+gn(q*89.)*.4, big = smoothstep(-.55, .75, w0.z+.6*gn(q*3.1+8.)), wall = b-a, thread = exp(-sq(wall/.072))*exp2(1.9*gas+1.7*fine), veil = exp(-wall/.21)*exp2(1.7*gas), node = exp(-sq((c-a)/.095))*exp2(1.7*gas+1.3*fine);   // ropes of gas with a rounded back: a sharp spine reads as lightning
-  return vec4(.0010+.012*thread*big+.050*node, 0., .012*node+.0022*thread*big*big, .0040*veil*big+.017*thread*(.10+big)+.030*node); }`;
+  // inside the rope five threads of light, two texels wide, that wander, cross and go out; where ropes meet, a small gold knot
+  float s = dot(ia-ib, vec3(1.,7.1,43.)) > 0. ? wall : -wall, braid = 0., rope = exp(-sq(wall/.13))*smoothstep(.0, .05, c-b);
+  for (int k=0;k<5;k++){ float n = float(k), x = s-.26*gn(q*(8.+1.7*n)+n*17.3)-.022*(n-2.), w = length(vec2(dFdx(x), dFdy(x))); if (w < .05) braid += exp(-sq(x/max(w*1.1, 1e-5)))*smoothstep(-.02, .34, gn(q*(6.5+n)+n*5.9+40.))*(1.-.14*n); }
+  float knot = exp(-sq((c-a)/.022))*smoothstep(-.35, .30, gn(q*4.7+61.));
+  return vec4(.0010+.012*thread*big+.050*node, .16*braid*rope*(.25+.75*big), .012*node+.0022*thread*big*big+.42*knot, .0040*veil*big+.017*thread*(.10+big)+.030*node); }`;
 
 // Stars. Three times as many with every fainter magnitude, in one unbroken law over the three layers, and as many as there is light left after the dust.
 export const CATALOGUE = /* glsl */`
 void main(){ ivec2 px = ivec2(gl_FragCoord.xy); bool A = px.y < ${STAR_GRID.A}, B = !A && px.y < ${STAR_GRID.A + STAR_GRID.B}; float N = A ? SK_A : B ? SK_B : SK_C, row = A ? 0. : B ? SK_A : SK_A+SK_B; if (float(px.x) >= 6.*N){ o = vec4(0); return; }
   float f = floor(float(px.x)/N); vec2 c = vec2(float(px.x)-f*N, float(px.y)-row); vec3 h = vec3(pcg3(uvec3(px, 5)))*U2F, g = vec3(pcg3(uvec3(px, 91)))*U2F;
   vec2 q = A || B ? .3+.4*h.xy : clamp(h.xy, c.x < .5 || c.y < .5 ? .3 : 0., c.x > N-1.5 || c.y > N-1.5 ? .7 : 1.); vec3 d = skDir((c+q)/N, f); vec4 m = skyPaint(d);
-  float crowd = .36*exp2(gn(d*2.1+4.)*2.2+gn(d*5.3)*2.+gn(d*13.)*1.4)*(.06+.94*exp(-m.y*.8)) + 6.5*pow(m.x*exp(-m.y), .75);
+  float crowd = .36*exp2(gn(d*2.1+4.)*2.2+gn(d*5.3)*2.+gn(d*13.)*1.4)*(.06+.94*exp(-m.y*.8)) + 4.4*pow(m.x*exp(-m.y), .75)*exp2(2.6*gn(d*23.+9.)+2.*gn(d*57.));   // even in the thick of it they stand in clusters, with gaps between
   for (int j=0;j<36;j++){ vec3 q = normalize(h3(ivec3(j, 17, 3))), z = h3(ivec3(j, 5, 77))*.5+.5; float r = distance(q, d)/mix(.012, .05, z.x*z.x); crowd += mix(3., 12., z.y)*exp(-r*r); } // open clusters
   for (int j=0;j<11;j++) crowd += 12.*exp(-sq(distance(d, lonlat(PLACED[j].x, PLACED[j].y))/(PLACED[j].z*.45)));
   float lo = A ? 14. : B ? 2.2 : .012, hi = A ? 700. : B ? 14. : 2.2, p = A ? .055*clamp(crowd, .7, 1.7) : (B ? .018 : .40)*crowd, al = 1.2;

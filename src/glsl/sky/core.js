@@ -53,8 +53,8 @@ vec3 skTint(float t){ return t < .25 ? mix(vec3(2.05,.76,.16), vec3(1.42,.93,.50
 // Stars of the catalogue. A star is a fixed amount of light: the finer the pixels, the smaller and fiercer the point.
 // The film would print everything above the third magnitude the same white, so light enters it through a softer law: each class keeps its own grey, and only the rare first may blind or grow.
 // gain multiplies their light (crowded regions), sc = scintillation
-#define SK_POINT 3.0
-#define SK_LAW(m) (exp2((m)*.66)*.20)
+#define SK_POINT 2.3
+#define SK_LAW(m) (exp2((m)*.66)*.165)
 vec3 skStars(vec3 d, SkPix k, float gain, float sc){
   vec3 F = skFace(d), c = vec3(0); float e = gain*SK_REF/k.sr;
   vec2 g = floor(F.xy*SK_C-.5), q;   // the many: 2×2 cells, no star is ever cut
@@ -84,6 +84,6 @@ float sunDisc(vec3 rd, vec3 d, float cosR){ return smoothstep(cosR, cosR+(1.-cos
 vec3 skGrain(vec3 q, SkPix k){ float px = 2.*uProjInfo.y*uRes.w, lv = log2(PI*.5/(2.2*px)), L = floor(lv), fr = lv-L; vec3 F = skFace(q), s = vec3(0);
   for (int o_=0;o_<2;o_++){ float N = exp2(L-float(o_)), w = o_==0 ? fr : 1.-fr; vec2 u = F.xy*N, g = floor(u-.5); float gain = w*sq(PI*.5/N)/k.sr*.70;
     for (int i=0;i<4;i++){ vec2 c = g+vec2(i&1,i>>1); vec3 h = vec3(pcg3(uvec3(ivec3(c, int(F.z)*31+int(N)))))*U2F; if (any(lessThan(c, vec2(0)))||any(greaterThanEqual(c, vec2(N)))) continue;
-      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.392*pow(h.z+.03, -.8)*exp(-dot(p,p)*2.2)*mix(vec3(1.22,.97,.70), vec3(.80,1.,1.22), fract(h.z*57.)); } }
+      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.1496*pow(h.z+.006, -1.1)*exp(-dot(p,p)*2.2)*mix(vec3(1.22,.97,.70), vec3(.80,1.,1.22), fract(h.z*57.)); } }
   return s; }
 `;

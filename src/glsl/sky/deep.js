@@ -20,7 +20,8 @@ vec3 skGalaxy(vec3 q, SkPix k, vec3 warm, vec2 wake, float detail){
   vec3 m = q+.0030*sin(q.yzx*5.+vec3(.0,2.1,4.2)+uTime*vec3(.050,.041,.033)); 
   vec3 z = m*6.5+vec3(uTime*.0009, 0., uTime*.0006); float fine = saturate(1.6-k.px*500.)*smoothstep(.62, .46, abs(q.y)); vec4 nz = vec4(.5); vec2 n = vec2(0); if (fine > 0.){ nz = textureLod(tNoise3, z*3.7+.3, 0.); n = vec2(textureLod(tNoise3, z, 0.).w, nz.w)-.5; }
   vec4 f = skFields(m+fine*.0036*(nz.xzw-.5), k.px); float tau = max(0., f.y+min(f.y, 1.4)*fine*(n.x*1.1+n.y*1.5));   // the painter's texels never show: dust is carved again at pixel scale
-  skTau = tau; vec3 ext = exp(-tau*vec3(.70,1.,1.50)); float S = f.x, V = S*ext.y, lit = V*wake.x, con = .36*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0012, .006, lit);   // the heart is too crowded to resolve, the rim dissolves into stars
+  float S = f.x, hot = smoothstep(.07, .55, S); tau *= 1.+.45*hot; S *= 1.+3.*hot; star = mix(star, vec3(1.05,1.,.95), hot*.85);   // the heart burns behind its dust: cream, then gold at the rim, and the lanes before it stay black
+  skTau = tau; vec3 ext = exp(-tau*vec3(.70,1.,1.50)); float V = S*ext.y, lit = V*wake.x, con = .36*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0012, .006, lit)*mix(1., .30+1.4*smoothstep(.40, .62, nz.y), fine);   // the heart is too crowded to resolve, the rim dissolves into stars
   vec3 grain = con > .001 ? skGrain(q, k) : vec3(1), c = S*star*ext*mix(vec3(1), grain, con);
   float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(1.,.15,.12), vec3(1.,.60,.46), smoothstep(.05, .8, h)) + u*mix(vec3(.24,.46,1.), vec3(.80,.94,1.04), smoothstep(.02, .35, u)))*exp(-tau*vec3(.26,.40,.62));   // colour lives at the rims, hearts burn pale
   c += vec3(.62,.78,1.28)*exp(-sq((q.y-.135)/.14))*smoothstep(-.5, .7, q.z)*(.014+min(S*4.2, .040))*ext;   // on the far side of the rift the disc is only a breath of light: enough to cut the dust out of the night
@@ -43,6 +44,6 @@ vec3 beads(vec3 rd, SkPix k, float gas){ if (gas < .003) return vec3(0); const f
 /** the web of all galaxies, for realms whose skyPaint is WEB_PAINT. wake from skWake: a third of it glows before the light has passed; gas = how strongly the threads shine here */
 vec3 web(vec3 rd, vec2 wake, float detail, float gas){ vec4 f; float hue = .5+.5*sin(dot(rd, vec3(3.7,-2.7,1.8))+.8), g = .32+.68*wake.x; vec3 thin = mix(vec3(.08,.24,1.), vec3(.46,.12,1.), hue);
   if (detail < .5){ f = textureLod(tSkyLow, rd, 2.); f *= f*${FIELD_MAX}; return (f.w*thin*1.9+f.z*vec3(1.,.40,.30)+f.x*vec3(.50,.30,.50))*g*gas; }
-  SkPix k = skPix(rd); f = skFields(rd, k.px); float dens = 1.6+90.*f.w; vec3 c = (f.w*1.9*mix(thin, vec3(.42,.40,1.), smoothstep(.010, .12, f.w)) + f.z*vec3(1.,.40,.30) + f.x*vec3(.50,.30,.50))*gas;   // violet to the core: gas and the light of unseen stars must not add up to grey
+  SkPix k = skPix(rd); f = skFields(rd, k.px); float dens = 1.6+90.*f.w; vec3 c = (f.w*1.9*mix(thin, vec3(.42,.40,1.), smoothstep(.010, .12, f.w)) + f.z*mix(vec3(1.,.40,.30), vec3(1.,.66,.26), smoothstep(.02, .09, f.z)) + f.x*vec3(.50,.30,.50) + f.y*vec3(.80,.71,1.))*gas;   // violet to the core: gas and the light of unseen stars must not add up to grey
   float on = 1.+2.5*smoothstep(.0025, .020, f.w); c += beads(rd, k, f.w) + deepField(rd, k, dens)*on; c += deepField(rd.yzx*vec3(1,-1,1), k, dens)*.8*on; return c*g + (vec3(1.,.66,.30)*f.w*4.+vec3(1.,.45,.12)*f.z*6.)*wake.y; }
 `;
