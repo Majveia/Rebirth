@@ -124,9 +124,9 @@ export class LightingPass {
       float touch(ivec2 px, vec3 P, vec3 N, float z){ float m = z*2.*uProjInfo.y*uRes.w, R = clamp(.13/m, 2.6, 9.), rw = R*m, occ = 0.; if (rw > .6) return 1.; ivec2 hi = ivec2(uRes.xy)-1;
         for (int i=0;i<8;i++){ float a = float(i)*2.3561945+.4, r = R*(.36+.64*float(i)/7.); ivec2 q = clamp(px+ivec2(round(vec2(cos(a), sin(a))*r)), ivec2(0), hi); vec3 v = worldFrom((vec2(q)+.5)*uRes.zw, texelFetch(tDepth, q, 0).x)-P; float d2 = dot(v, v); occ += max(dot(N, v)*inversesqrt(d2+1e-8)-.22, 0.)*saturate(1.6-d2/(rw*rw*2.5)); }
         return 1.-min(occ*.36, .62)*(1.-smoothstep(.2, .6, rw)); }
-      // a light has a heart: the middle of a strong stroke burns, its rim keeps the colour. Gold turns white with heat, neon stays what it is, and where much glows close together all of it is calmer. Lines too fine to have a middle keep out, or they would break into beads
+      // a light has a heart: the middle of a strong stroke burns, its rim keeps the colour. Gold turns white with heat, neon and orange glass stay what they are, and where much glows close together all of it is calmer. Lines too fine to have a middle keep out, or they would break into beads
       vec3 heart(vec3 e){ float m = max3(e), top = m, n = 0.; if (m < .12) return e; float big = max(uRes.y/540., 1.); vec2 s = uRes.zw*big*1.2, at; for (int i=0;i<4;i++){ float v = max3(textureLod(gC, vUV+(i < 2 ? vec2(i*2-1, 0) : vec2(0, i*2-5))*s, 0.).rgb); top = max(top, v); n += min(v/m, 1.); }
-        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), much = smoothstep(.22, .60, max3(glowAt(int(2.5+log2(big)), at).rgb)*q), rim = m/top, warm = saturate(6.7*e.r/m-5.7)*saturate((e.g-e.b)/m*2.2);
+        float q = (1.+.06*m)/m, body = saturate(max3(textureLod(tGlow, vUV, 0.).rgb)*q), much = smoothstep(.22, .60, max3(glowAt(int(2.5+log2(big)), at).rgb)*q), rim = m/top, warm = saturate(6.7*e.r/m-5.7)*saturate((e.g-e.b)/m*2.2)*smoothstep(.50, .56, e.g/m);
         return mix(e*(.7+.3*rim), mix(e, m*vec3(1., .94, .84), (.54-.28*much)*(.3+.7*warm))*(1.35-.25*much), smoothstep(.74, .97, rim*n*.25)*smoothstep(.25, 1., m))*(.86+.30*body); }
       void main(){
         ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4){ o = vec4(0); return; }
