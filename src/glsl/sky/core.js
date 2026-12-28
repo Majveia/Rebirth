@@ -7,6 +7,8 @@ G.tSkyMap ||= { value: null };                    // painted deep sky, sharp: cu
 G.tSkyLow ||= { value: null };                    // the same, tiny, with mips: light probes and very rough water
 G.tStars ||= { value: null };                     // star catalogue, one texel per cell
 G.tGiant ||= { value: null };                    // a ringed giant (see giant.js)
+G.tCirrus ||= { value: null };                   // high ice clouds, one square that repeats (see cirrus.js)
+G.tLuna ||= { value: null };                      // the near side of the moon (see luna.js)
 G.tAir ||= { value: null };                       // sky-view table of the atmosphere (see air.js)
 G.uAir ||= { value: new THREE.Vector4(0, 1, 1, 0) };
 
@@ -18,7 +20,7 @@ export const SKY_CORE = /* glsl */`
 #define SK_B ${STAR_GRID.B}.
 #define SK_C ${STAR_GRID.C}.
 #define SK_REF 3.05e-6
-uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir, tGiant; uniform vec4 uAir;
+uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir, tGiant, tCirrus, tLuna; uniform vec4 uAir;
 float skReact = 0.;      // how fast this sky pixel moves by itself (meteors): tells TAA to trust history less
 float skHG(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 
@@ -82,8 +84,8 @@ float sunDisc(vec3 rd, vec3 d, float cosR){ return smoothstep(cosR, cosR+(1.-cos
 
 // Light that arrives as countless stars too faint to name: points whose mean is 1, at any resolution or zoom.
 vec3 skGrain(vec3 q, SkPix k){ float px = 2.*uProjInfo.y*uRes.w, lv = log2(PI*.5/(2.2*px)), L = floor(lv), fr = lv-L; vec3 F = skFace(q), s = vec3(0);
-  for (int o_=0;o_<2;o_++){ float N = exp2(L-float(o_)), w = o_==0 ? fr : 1.-fr; vec2 u = F.xy*N, g = floor(u-.5); float gain = w*sq(PI*.5/N)/k.sr*.70;
+  for (int o_=0;o_<2;o_++){ float N = exp2(L-float(o_)), w = o_==0 ? fr : 1.-fr; vec2 u = F.xy*N, g = floor(u-.5); float gain = w*sq(PI*.5/N)/k.sr*.95;
     for (int i=0;i<4;i++){ vec2 c = g+vec2(i&1,i>>1); vec3 h = vec3(pcg3(uvec3(ivec3(c, int(F.z)*31+int(N)))))*U2F; if (any(lessThan(c, vec2(0)))||any(greaterThanEqual(c, vec2(N)))) continue;
-      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.1496*pow(h.z+.006, -1.1)*exp(-dot(p,p)*2.2)*mix(vec3(1.22,.97,.70), vec3(.80,1.,1.22), fract(h.z*57.)); } }
+      vec2 p = skPx(k, skDir((c+h.xy)/N, F.z)-q); s += gain*.1496*pow(h.z+.006, -1.1)*exp(-dot(p,p)*3.)*mix(vec3(1.22,.97,.70), vec3(.80,1.,1.22), fract(h.z*57.)); } }
   return s; }
 `;

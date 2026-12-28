@@ -42,13 +42,13 @@ float cloudVeil(vec3 P){ vec2 u = gl_FragCoord.xy*uRes.zw; float T = textureLod(
 `;
 
 export const CLOUD_TRACE = /* glsl */`${VOLUME}${SKY_CORE}${SKY_AIR}
-layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uCloudA, uBolt, uSub, uHaze;   // uHaze: does the realm have air, radius of the sun's disc, its road
+layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uCloudA, uBolt, uSub, uHaze;   // uHaze: does the realm have air, radius of the sun's disc, its road, how bright the lining burns
 #define SOFT .085
 float hgc(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 // metres inside the cloud. f = depth from the volume. det 1 billows and cauliflower, 2 + crumbs, 3 + threads close to the eye. clLod: how much noise fits into a pixel here
-// clBulge: on the back of a billow (> 0) or in the crease between two (< 0). clCrumb: finer grain of the same look. clAhead: how deep the great form is 48 m nearer to the sun
-float clLod = 0., clBulge = 0., clCrumb = 0., clAhead = 0.;
-float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; vec4 h = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)); float b = h.y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.; clBulge = b; clCrumb = h.z;
+// clBulge: on the back of a billow (> 0) or in the crease between two (< 0). clAhead: how deep the great form is 48 m nearer to the sun
+float clLod = 0., clBulge = 0., clAhead = 0.;
+float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float b = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)).y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.; clBulge = b;
   if (det > 1.) d += (textureLod(tNoise3, k*8.1+.17, max(clLod+3., 0.)).y-.52)*uCloudS.z*17.*min(det-1., 1.); if (det > 2.) d += (textureLod(tNoise3, k*25.3+.07+uTime*.002, max(clLod+4.7, 0.)).z-.45)*uCloudS.z*7.*(det-2.); return d; }
 // metres of cloud between p and the sun: three close steps for the relief, the volume for the rest
 float clSun(vec3 p, float det){ vec3 q = p+uSunDir*5.; float od = saturate(clBody(q, clVol(q).x, min(det, 2.))*SOFT)*10.; q = p+uSunDir*18.; od += saturate(clBody(q, clVol(q).x, 1.)*SOFT)*20.; q = p+uSunDir*48.; vec4 V = clVol(q); clAhead = V.x; return od+saturate(clBody(q, V.x, 1.)*SOFT)*36.+V.y*1000.; }
@@ -57,15 +57,16 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
   if (uCam.y > C){ if (rd.y >= -1e-4) return; t = (C-uCam.y)/rd.y; } else if (rd.y > 1e-4) t1 = min(t1, (C-uCam.y)/rd.y); if (t >= t1) return;
   float mu = dot(rd, uSunDir), reach = .27*uCloudL.w*uCloudS.w+uCloudS.z*40., T = 1., dm = 0., dw = 0., last = 0., d0 = -1., od = 0., high = .5; vec3 L = vec3(0), low = normalize(vec3(uSunDir.x, .20, uSunDir.z)), tint = vec3(.54,.76,1.32)*uAmbient*uCloudA.x, up = textureLod(tEnv, vec3(0,1,0), 3.5).rgb*tint, dawn = textureLod(tEnv, low, 4.5).rgb*uAmbient*uCloudA.x*.30, dusk = textureLod(tEnv, low*vec3(-1,1,-1), 4.5).rgb*tint*vec3(.80,.90,1.10)*.24, shade = up*.55+dusk*.3;
   // two lobes: silver towards the sun, a soft glow away from it; then what is scattered twice, and many times
-  float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.7), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .35); vec3 sun = uSunColor*uCloudA.y*10., ray = uSunColor*mix(vec3(1), vec3(1.,.66,.36), smoothstep(.7, .98, mu))*uCloudA.w*(min(hgc(mu, .74)*.85, .25)+.012);
-  float edge = 0., above = smoothstep(-.05, .03, rd.y), road = uHaze.z > 0. && rd.y < .06 ? exp(-(1.-dot(normalize(rd.xz), normalize(uSunDir.xz)))/.006)*smoothstep(.06, -.02, rd.y) : 0.; sun *= 1.+uHaze.z*road*(.55+1.6*exp(rd.y*9.));   // the road of a low sun over the crests, brightest where it begins
-  float skin = mix(1., .15, above), rim = min(p1, .22)*10.*above; bool in_ = false; t += (3.+t*.008)*n; int i = 0; float fine = 2.*uProjInfo.y*uRes.w*64./uCloudS.x*uSub.z*.7;
+  float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.7), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .35); vec3 sun = uSunColor*uCloudA.y*10., ray = uSunColor*uCloudA.w*(min(hgc(mu, .74)*.85, .8)+.012);
+  float road = uHaze.z > 0. && rd.y < .06 ? exp(-(1.-dot(normalize(rd.xz), normalize(uSunDir.xz)))/.006)*smoothstep(.06, -.02, rd.y) : 0.; sun *= 1.+uHaze.z*road*(.55+1.6*exp(rd.y*9.));   // the road of a low sun over the crests, brightest where it begins
+  bool in_ = false; t += (3.+t*.008)*n; int i = 0; float fine = 2.*uProjInfo.y*uRes.w*64./uCloudS.x*uSub.z*.7;
   for (;i<STEPS;i++){ if (t >= t1 || T < .016) break; vec3 p = uCam+rd*t; vec4 V = clVol(p); float f = V.x; clLod = log2(t*fine+1e-4);
     if (f < -reach){ last = max((-f-reach)*.85, 6.+t*mix(.018, .045, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = f; in_ = false; continue; }
     float det = 1.+smoothstep(5200., 1400., t)+smoothstep(700., 120., t), d = clBody(p, f, det);
     if (d <= 0.){ last = max(-d*.75, 2.2+t*mix(.011, .026, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = d; in_ = false; continue; }
-    if (!in_ && last > 0.){ edge = above > 0. && T > .3 ? sq(smoothstep(6., -14., clVol(p+rd*42.).x))*saturate(1.6-1.4*(d-min(d0, 0.))/last) : 0.; float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
-    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, crumb = clCrumb, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y;
+    if (!in_ && last > 0.){ float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
+    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y*smoothstep(-36., -17., V.x);   // what the noise throws far outside the great form is only breath: no loose flakes
+   
     // far behind the light three looks at the sun would tell nothing: one look upwards shows the billows, light backs and dark bellies
     if (T <= .22) od += dt*.6; else { vec3 u = p+vec3(0., 30., 0.); float fu = clVol(u).x, deep = smoothstep(3.6, 6.4, V.y*1000.*uCloudS.y);   // where both views meet they are blended: chosen by noise they would sparkle
       if (deep < 1.){ od = clSun(p, det); high = saturate((f-fu)*.018+.5); }
@@ -73,9 +74,8 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     float q = od*uCloudS.y;
     // the great form decides where the sun reaches: a rim on its side, a blush around the corner, none behind. Folds and creases see less of the sky
     float face = clamp((f-clAhead)*.024, -1., 1.), lit = mix(.14, 1., smoothstep(-.20, .45, face)), fold = mix(.50, 1.40, saturate(.5-f*.022))*mix(.74, 1.20, smoothstep(-.26, .24, bulge));
-    float turn = face*.5+.5, deep2 = exp(-q*.36), silver = 0.; if (edge > 0.){ silver = rim*edge*smoothstep(-.10, .22, face)*smoothstep(-.14, .08, bulge)*smoothstep(.36, .60, crumb)*deep2; edge *= .86; }
-    vec3 c = sun*(p1*lit*exp(-q)*skin + vec3(1.,1.22,1.50)*silver   // where the cloud ends 42 m further on the light comes through: a silver lining, torn into strokes and broken wherever the billow folds
-      + (p2*.42*mix(.45, 1., lit)*deep2+.0070*exp(-q*.09))*mix(vec3(.40,.58,1.40), vec3(1), lit*lit)) + (up*(.12+.62*high*high)+mix(dusk, dawn, turn*turn*turn)*(1.15-.75*high))*V.z*(.45+.55*exp(-d*.06))*fold;
+    float turn = face*.5+.5; vec3 c = sun*(p1*lit*exp(-q) + (p2*.42*mix(.45, 1., lit)*exp(-q*.36)+.0070*exp(-q*.09))*mix(vec3(.30,.185,.66), vec3(1), smoothstep(17., 6., q)))   // what light is left deep in the shade has wandered long: it comes out the colour of wine
+      + (up*(.12+.62*high*high)+mix(dusk, dawn*mix(vec3(.50,.36,.86), vec3(1), high), turn*turn)*(1.15-.75*high))*V.z*(.45+.55*exp(-d*.06))*fold;
     if (uBolt.w > 0.){ float r = distance(p, uBolt.xyz); c += vec3(.60,.70,1.)*uBolt.w*(70.*exp(-r/170.)/(1.+sq(r/60.))+.55*exp(-r/480.)); }
     float a = exp(-k*dt); L += T*(1.-a)*c; dm += t*T*(1.-a); dw += T*(1.-a); T *= a; t += dt*(.85+.3*n2); }
   if (T > .03 && rd.y < 0. && z > 9e4){   // beyond the reach of the march the sea is a lit sheet: three looks along the pixel's long footprint
@@ -83,8 +83,8 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     for (int j=0;j<3;j++){ vec3 p = uCam+rd*(s+w*((float(j)+n2)/3.-.5)); p.y = Y; p.y += clVol(p).x*1.16+6.; vec4 V = clVol(p); float q = V.y*1000.*uCloudS.y; c += sun*(p1*.42*exp(-q)+p2*.42*exp(-q*.36)+.0070*exp(-q*.09))+shade*V.z*.8; }
     L += T*c/3.; dm += s*T; dw += T; T = 0.; }
   if (T < .03){ L /= max(1.-T, .5); T = 0.; } float D = dw > 1e-4 ? dm/dw : min(t1, far), hz = (1.-exp(-sq(D/uCloudA.z)*1.2-D/uCloudA.z*.35))*(1.-.35*road); L *= 1.-hz;
-  if (T < 1.){ vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air; if (uHaze.x > .5){ float m = dot(a, uSunDir); vec3 blaze = uSunColor*skBlaze(m, uHaze.y); air = skAir(a)*skHold(m, min(uHaze.z*.5, 1.))+blaze;
-      L += blaze*.7*(1.-T)*(1.-hz)*exp(-clVol(uCam).y*1000.*uCloudS.y); } else air = textureLod(tEnv, a, 2.).rgb; L += air*(1.-T)*hz; }   // the light of the sun spills over whatever stands beside it, as long as the eye can see the sun
+  if (T < 1.){ vec3 a = normalize(vec3(rd.x, max(rd.y, .002), rd.z)), air; if (uHaze.x > .5){ float m = dot(a, uSunDir); vec3 blaze = uSunColor*skBlaze(m, uHaze.y); air = skAir(a)+blaze;
+      L += blaze*.45*(1.-T)*(1.-hz)*exp(-clVol(uCam).y*1000.*uCloudS.y); } else air = textureLod(tEnv, a, 2.).rgb; L += air*(1.-T)*hz; }   // the light of the sun spills over whatever stands beside it, as long as the eye can see the sun
   o = vec4(max(L, vec3(0)), T); oFar = vec4(D, z, 0., 0.); }
 `;
 
@@ -99,6 +99,10 @@ void main(){ ivec2 P = ivec2(gl_FragCoord.xy); int n = int(uSub.z); ivec2 q = P/
   if (uSub.w < 0. || !(g.w > .01) || any(lessThan(p, vec2(0))) || any(greaterThan(p, vec2(1)))){ o = a; return; }
   h = clamp(textureLod(tHist, p, 0.), m-v*1.6-.002, m+v*1.6+.002); o = mix(h, a, mine ? uSub.w : .03); }`;
 
-export const CLOUD_LAY = /* glsl */`uniform sampler2D tCur;
+export const CLOUD_LAY = /* glsl */`uniform sampler2D tCur; uniform vec4 uHaze;
 void main(){ float z = min(linZ(vUV), 3e4), W = 0.; vec2 f = (vUV-uJitter)*uRes.xy-.5, r = fract(f); ivec2 b = ivec2(floor(f)), R = ivec2(uRes.xy)-1, J = ivec2(floor(uJitter*uRes.xy+.5)); vec4 s = vec4(0);
-  for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1, i>>1), ivec2(0), R); float e = (min(texelFetch(tDepth, clamp(q+J, ivec2(0), R), 0).x, 3e4)-z)/(.3+z*.02), w = (((i&1) == 1 ? r.x : 1.-r.x)*((i>>1) == 1 ? r.y : 1.-r.y)+.002)/(1.+e*e); s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; }`;
+  for (int i=0;i<4;i++){ ivec2 q = clamp(b+ivec2(i&1, i>>1), ivec2(0), R); float e = (min(texelFetch(tDepth, clamp(q+J, ivec2(0), R), 0).x, 3e4)-z)/(.3+z*.02), w = (((i&1) == 1 ? r.x : 1.-r.x)*((i>>1) == 1 ? r.y : 1.-r.y)+.002)/(1.+e*e); s += texelFetch(tCur, q, 0)*w; W += w; } o = s/W; if (uHaze.z > 0.) o.rgb *= min(1., 8.5/max(lum(o.rgb), 1e-3));   // where a sun stands over the sea no cloud, and no road on it, outshines a quarter of it
+  // a gold-white line where a cloud ends against the sky on the side of the sun: 14 thousandths of a radian wide, only where the sun has reached that flank, torn where a billow folds
+  if (uHaze.w <= 0. || o.a > .9 || z < 2.9e4) return; vec3 rd = viewRay(vUV); if (rd.y < -.02) return; float dx = dot(normalize(cross(rd, vec3(0,1,0))+1e-6), uSunDir), sx = dx/(abs(dx)+.03), px = 2.*uProjInfo.y*uRes.w, open = 0.; vec2 dir = vec2(sign(dx), -.12)*uRes.zw/px;
+  for (int i=1;i<4;i++){ vec2 u = vUV+dir*(.0042*float(i)); if (u.x > 0. && u.x < 1. && linZ(u) > 9e4) open = max(open, textureLod(tCur, u-uJitter, 0.).a*(1.22-.30*float(i))); }
+  float day = smoothstep(.10, .27, lum(o.rgb)/max(1.-o.a, .05)/max(lum(uSunColor), 1e-3)); o.rgb += uSunColor*vec3(1.,1.24,1.52)*uHaze.w*min(1.-o.a, .8)*open*open*day*abs(sx)*smoothstep(.43, .55, textureLod(tNoise2, rd.xy*vec2(3.1, 4.3)+rd.z, 0.).x)*smoothstep(-.02, .05, rd.y); }`;
