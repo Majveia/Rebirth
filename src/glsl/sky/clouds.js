@@ -46,9 +46,9 @@ layout(location=0) out vec4 o; layout(location=1) out vec4 oFar; uniform vec4 uC
 #define SOFT .085
 float hgc(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 // metres inside the cloud. f = depth from the volume. det 1 billows and cauliflower, 2 + crumbs, 3 + threads close to the eye. clLod: how much noise fits into a pixel here
-// clBulge: on the back of a billow (> 0) or in the crease between two (< 0). clAhead: how deep the great form is 48 m nearer to the sun
-float clLod = 0., clBulge = 0., clAhead = 0.;
-float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; float b = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)).y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.; clBulge = b;
+// clBulge: on the back of a billow (> 0) or in the crease between two (< 0). clCrumb: finer grain of the same look. clAhead: how deep the great form is 48 m nearer to the sun
+float clLod = 0., clBulge = 0., clCrumb = 0., clAhead = 0.;
+float clBody(vec3 p, float f, float det){ vec3 k = (p+uCloudW.xyz)/uCloudS.x; vec4 h = textureLod(tNoise3, k*2.3+.31, max(clLod+1.2, 0.)); float b = h.y-.52, d = f+(textureLod(tNoise3, k, max(clLod, 0.)).x-.56)*uCloudL.w*uCloudS.w*.62+b*uCloudS.z*56.; clBulge = b; clCrumb = h.z;
   if (det > 1.) d += (textureLod(tNoise3, k*8.1+.17, max(clLod+3., 0.)).y-.52)*uCloudS.z*17.*min(det-1., 1.); if (det > 2.) d += (textureLod(tNoise3, k*25.3+.07+uTime*.002, max(clLod+4.7, 0.)).z-.45)*uCloudS.z*7.*(det-2.); return d; }
 // metres of cloud between p and the sun: three close steps for the relief, the volume for the rest
 float clSun(vec3 p, float det){ vec3 q = p+uSunDir*5.; float od = saturate(clBody(q, clVol(q).x, min(det, 2.))*SOFT)*10.; q = p+uSunDir*18.; od += saturate(clBody(q, clVol(q).x, 1.)*SOFT)*20.; q = p+uSunDir*48.; vec4 V = clVol(q); clAhead = V.x; return od+saturate(clBody(q, V.x, 1.)*SOFT)*36.+V.y*1000.; }
@@ -59,13 +59,13 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
   // two lobes: silver towards the sun, a soft glow away from it; then what is scattered twice, and many times
   float p1 = min(mix(hgc(mu, -.2), hgc(mu, .8), .68), 1.7), p2 = mix(hgc(mu, -.12), hgc(mu, .45), .35); vec3 sun = uSunColor*uCloudA.y*10., ray = uSunColor*mix(vec3(1), vec3(1.,.66,.36), smoothstep(.7, .98, mu))*uCloudA.w*(min(hgc(mu, .74)*.85, .25)+.012);
   float edge = 0., above = smoothstep(-.05, .03, rd.y), road = uHaze.z > 0. && rd.y < .06 ? exp(-(1.-dot(normalize(rd.xz), normalize(uSunDir.xz)))/.006)*smoothstep(.06, -.02, rd.y) : 0.; sun *= 1.+uHaze.z*road*(.55+1.6*exp(rd.y*9.));   // the road of a low sun over the crests, brightest where it begins
-  float skin = mix(1., .34, above), rim = min(p1, .22)*8.*above; bool in_ = false; t += (3.+t*.008)*n; int i = 0; float fine = 2.*uProjInfo.y*uRes.w*64./uCloudS.x*uSub.z*.7;
+  float skin = mix(1., .15, above), rim = min(p1, .22)*10.*above; bool in_ = false; t += (3.+t*.008)*n; int i = 0; float fine = 2.*uProjInfo.y*uRes.w*64./uCloudS.x*uSub.z*.7;
   for (;i<STEPS;i++){ if (t >= t1 || T < .016) break; vec3 p = uCam+rd*t; vec4 V = clVol(p); float f = V.x; clLod = log2(t*fine+1e-4);
     if (f < -reach){ last = max((-f-reach)*.85, 6.+t*mix(.018, .045, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = f; in_ = false; continue; }
     float det = 1.+smoothstep(5200., 1400., t)+smoothstep(700., 120., t), d = clBody(p, f, det);
     if (d <= 0.){ last = max(-d*.75, 2.2+t*mix(.011, .026, smoothstep(1500., 7000., t))); if (uCloudA.w > 0.) L += T*min(last, t1-t)*ray*cloudShadow(p+rd*last*n2); t += last; d0 = d; in_ = false; continue; }
-    if (!in_ && last > 0.){ edge = above > 0. && T > .3 ? sq(smoothstep(8., -16., clVol(p+rd*55.).x))*saturate(1.6-1.4*(d-min(d0, 0.))/last) : 0.; float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
-    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y;
+    if (!in_ && last > 0.){ edge = above > 0. && T > .3 ? sq(smoothstep(6., -14., clVol(p+rd*42.).x))*saturate(1.6-1.4*(d-min(d0, 0.))/last) : 0.; float a = t-last, da = min(d0, -.5), b = t, db = d; for (int j=0;j<2;j++){ float m = mix(a, b, clamp(da/(da-db), .08, .92)); vec3 q = uCam+rd*m; float e = clBody(q, clVol(q).x, det); if (e > 0.){ b = m; db = e; } else { a = m; da = e; } } t = b; p = uCam+rd*t; V = clVol(p); d = max(db, .3); }   // land on the surface
+    in_ = true; last = 0.; float dt = (1.1+t*.0045+4.*saturate(d*.04))*(1.+1.4*(1.-T)); float bulge = clBulge, torn = smoothstep(.36, .60, clCrumb), k = saturate(d*mix(.17, SOFT, smoothstep(250., 1800., t)))*uCloudS.y;
     // far behind the light three looks at the sun would tell nothing: one look upwards shows the billows, light backs and dark bellies
     if (T <= .22) od += dt*.6; else { vec3 u = p+vec3(0., 30., 0.); float fu = clVol(u).x, deep = smoothstep(3.6, 6.4, V.y*1000.*uCloudS.y);   // where both views meet they are blended: chosen by noise they would sparkle
       if (deep < 1.){ od = clSun(p, det); high = saturate((f-fu)*.018+.5); }
@@ -73,7 +73,7 @@ void main(){ vec2 px = floor(gl_FragCoord.xy)*uSub.z+uSub.xy+.5, uv = min(px*uRe
     float q = od*uCloudS.y;
     // the great form decides where the sun reaches: a rim on its side, a blush around the corner, none behind. Folds and creases see less of the sky
     float face = clamp((f-clAhead)*.024, -1., 1.), lit = mix(.14, 1., smoothstep(-.20, .45, face)), fold = mix(.50, 1.40, saturate(.5-f*.022))*mix(.74, 1.20, smoothstep(-.26, .24, bulge));
-    float turn = face*.5+.5, deep2 = exp(-q*.36); vec3 c = sun*(p1*lit*exp(-q)*skin + vec3(1.,1.22,1.50)*(rim*edge*smoothstep(-.10, .22, face)*smoothstep(-.14, .08, bulge)*deep2)   // where the cloud ends 55 m further on the light comes through: a silver lining, broken wherever the billow folds
+    float turn = face*.5+.5, deep2 = exp(-q*.36); vec3 c = sun*(p1*lit*exp(-q)*skin + vec3(1.,1.22,1.50)*(rim*edge*smoothstep(-.10, .22, face)*smoothstep(-.14, .08, bulge)*torn*deep2)   // where the cloud ends 42 m further on the light comes through: a silver lining, torn into strokes and broken wherever the billow folds
       + (p2*.42*mix(.45, 1., lit)*deep2+.0070*exp(-q*.09))*mix(vec3(.40,.58,1.40), vec3(1), lit*lit)) + (up*(.12+.62*high*high)+mix(dusk, dawn, turn*turn*turn)*(1.15-.75*high))*V.z*(.45+.55*exp(-d*.06))*fold;
     float r = distance(p, uBolt.xyz); c += vec3(.60,.70,1.)*uBolt.w*(70.*exp(-r/170.)/(1.+sq(r/60.))+.55*exp(-r/480.));
     float a = exp(-k*dt); L += T*(1.-a)*c; dm += t*T*(1.-a); dw += T*(1.-a); T *= a; t += dt*(.85+.3*n2); edge *= .86; }
