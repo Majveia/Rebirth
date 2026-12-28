@@ -71,8 +71,8 @@ uniform float uReveal;
 void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uReveal*1.12-f.w-(vnoise(f.xy*26.)*.6+vnoise(f.xy*71.)*.4)*.10; if (q < 0.) discard; s.emissive += FIRE*exp(-q*26.)*5.; }
 `;
 const OUTER = /* glsl */`
-  float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y*(FRONT ? 1. : 1.)); deep = c.z; } }
-  float flat_ = smoothstep(.60, .94, s.N.y); s.ao *= (1.-.62*deep)*(1.-.90*flat_); // what lies on the ground looks at the sky and gives nothing back
+  float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y); deep = c.z; } }
+  float flat_ = smoothstep(.60, .94, s.N.y); s.ao *= (1.-.55*deep)*(1.-.90*flat_); // what lies on the ground looks at the sky and gives nothing back
   inkCloth(vF.xy, px, 1.-.6*deep, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6);
   float rim = hairline(abs(hem-.0045), .0009, px)*mix(.35, 1., smoothstep(.007, .0025, px)); s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive += FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   unfurl(vF, s);
