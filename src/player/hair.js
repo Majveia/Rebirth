@@ -61,12 +61,14 @@ void place(float past, float g, float more, vec2 yaw, out vec3 p, out vec3 T, ou
 `;
 const PLACE = lite => /* glsl */`
   float grow = saturate((uCut.x*1.36-iC.y*.36)), fly = step(iB.w, .0005), px0 = max(distance(uCam, uOrg+vec3(0., 1.4, 0.)), .05)*uProjInfo.y*2.*uRes.w;
-  float v = position.y, end = iB.x, keep = mix(1., saturate(1.9-(px0/.0040+.25)*(.25+iC.w*1.5)), fly); end = mix(iA.w, end, grow*mix(1., keep, fly)); float g = mix(iA.w, end, v), more = max(g-iD.z, 0.), gg = min(g, iD.z);
+  float v = position.y, end = iB.x, keep = mix(1., saturate(1.9-(px0/.0040+.25)*(.25+iC.w*1.5)), fly); { // in the wind the curtain is six pointed locks, the longest twice the shortest: the middle of each runs on where its edges have long ended
+    float q6 = (iA.x+iA.z)*.375, u6 = abs(fract(q6)-.5)*2.; end -= step(14., iD.z)*(1.-fly)*uCut.w*iD.z*((.5-.5*fract(floor(q6)*.618+.35))*.72+.27*pow(u6, 1.35)); }
+  end = mix(iA.w, end, grow*mix(1., keep, fly)); float g = mix(iA.w, end, v), more = max(g-iD.z, 0.), gg = min(g, iD.z);
   float from = (g-iA.w)*iC.z, left = (end-g)*iC.z, tip = smoothstep(.45, 1., v), rise = smoothstep(0., .050, from);
   vec3 p, T, X, O, p1, T1, X1, O1; place(0., gg, more*iC.z, uTurn.xy, p, T, X, O); place(${NG}., gg, more*iC.z, uTurn.zw, p1, T1, X1, O1);
   float a = iB.y*mix(1., (iC.w*.9+.25)*mix(1., .5, uCut.w), tip*(1.-fly)), b = mix(-.013*smoothstep(0., .5, iA.w), iB.z, rise), wob = iC.x*6.283/65536.; vec2 w = iD.y*vec2(sin(from*(17.+9.*iC.w)+wob*7.), cos(from*(13.+11.*iC.w)+wob*3.))*smoothstep(0., .20, from); float low = smoothstep(7., 16.5, g), part = low*mix(1., 1.3, uCut.w); a = a*mix(1., mix(.46, 1.25, uCut.w*(.35+.65*iC.y)), low*step(.0001, abs(iE.y)))+iE.x*part*mix(1., .35, uCut.w)+w.x*(1.+2.5*uCut.w*low); b += w.y+(iE.w-.5)*.013*low; vec3 On = normalize(O+X*iE.y*.85*smoothstep(4.5, 10., g));
   P = uOrg+p+X*a+O*b; PP = uOrgPrev+p1+X1*a+O1*b; vec3 vw = normalize(uCam-P), sd = cross(T, vw); float l = length(sd); sd = normalize(sd+X*(dot(sd, X) < 0. ? -1. : 1.)*max(.30-l, 0.)); float px = distance(uCam, P)*uProjInfo.y*2.*uRes.w;
-  float hw = iB.w*uCut.y*mix(.45, 1., smoothstep(0., .045, from))*mix(1., mix(.60, .10, max(uCut.w, smoothstep(.0011, .0024, px0))*.9), smoothstep(mix(.075, .16, uCut.w), 0., left)*(1.-fly))*smoothstep(-.002, .004+.012*(1.-grow), left+.002); hw = max(hw, px*${lite ? '.75' : '.52'})*step(.002, grow*keep);
+  float hw = iB.w*uCut.y*mix(.45, 1., smoothstep(0., .045, from))*mix(1., mix(.60, .10, max(uCut.w, smoothstep(.0011, .0024, px0))*.9), smoothstep(mix(.075, .30, uCut.w), 0., left)*(1.-fly))*smoothstep(-.002, .004+.012*(1.-grow), left+.002); hw = max(hw, px*${lite ? '.75' : '.52'})*step(.002, grow*keep);
 #ifdef SHADOW_PASS
   hw *= 1.15;
 #endif
@@ -102,8 +104,8 @@ void hair(inout Surface s, vec3 V, vec3 T0, vec3 O, vec3 f, float deep, float li
   vec3 far = (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.52)*13.*saturate(.35+.9*O.y+.35*up)+(textureLod(tEnv, up2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 12.)*12.5;
   float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) far += uSunColor*PI*sun*answer(T, V, uSunDir, b); far = mix(lum(far)*vec3(.95, 1., 1.07), far, mix(.48, 1., pow(1.-saturate(abs(up)), 1.5))); sum += far/(1.+lum(far)/(.088*(ref+lum(uSunColor)*.25)+.004)); // nearly neutral, its colour lives at the rim; and the brightest gloss on black hair is still darker than sunlit stone
   // drawn, not painted: a strand is either in the light or it is not, so the edge of every sheen breaks up into lines
-  float q = lum(sum), kn = ref*.055+.0016, k = smoothstep(f.y*1.16+.04, f.y*1.16+.22, q/(q+kn)); sum *= mix(.24, 1.55, k)*mix(.5, 1.35, f.x)*line*q/(q+kn*.12); // whatever the brightness of the world
-  sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0215, .0230, .0256)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.22+2.1*f.y*f.y*f.y)*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
+  float q = lum(sum), kn = ref*.055+.0016, k = smoothstep(f.y*1.16+.04, f.y*1.16+.22, q/(q+kn)); sum *= mix(.035, 2.1, k*k)*mix(.35, 1.5, f.x)*line*q/(q+kn*.12); sum = mix(lum(sum)*vec3(1.02, 1., .955), sum, .12); // solid ink, and out of it single white lines: whatever the brightness of the world, hardly its colour
+  sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0215, .0230, .0256)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.06+2.2*pow(f.y, 6.))*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
   s.emissive += sum*occ+rimLight(vWP, O, V, 30., 0., .40)*occ*mix(.12, 1., smoothstep(-.25, .10, up)); s.albedo = vec3(0); s.metal = 0.; s.rough = .5; s.model = M_UNLIT; s.param = 0.; s.ao = 1.; s.N = normalize(mix(O, Nc, .5)); }
 `;
 const FRAG = /* glsl */`
@@ -144,7 +146,7 @@ export class Hair {
         const start = id === 'long' ? r() ** 1.1 * 3.3 : id === 'nape' ? 0 : id === 'brow' ? r() ** 1.3 * 3.6 : r() ** 1.1 * 3.4, tail = id === 'long' ? l.end * (r() < .4 ? 1 : 0) : 0, q = id === 'long' ? tress(l.t) : null, u = q ? clamp((l.t + a * .08 - q.c) / q.h, -1.25, 1.25) : 0, end = last + (q ? l.cut * .5 + gauss() * .16 + tail + (q.cut * 1.25 - .052 * abs(u) ** 1.7 * (.5 + r())) / seg : id === 'nape' ? -(.6 + 2.6 * r()) : (l.cut * .35 + gauss() * .12) * .012 / seg);
         put(l.t + a * .08, a, deep, hw * exp(gauss() * .42) * wide * (tail > 0 ? .55 : 1), start, end, tail ? .002 : .0006, l.clump, q ? [-u * q.h * .165 * q.pull, u || .001, BUNDLE[floor(clamp(l.t, 0, .9999) * (s.n - 1))] !== BUNDLE[floor(clamp(l.t, 0, .9999) * (s.n - 1)) + 1] ? .55 + .45 * r() : .30 * r(), q.out] : undefined); }
       if (id === 'brow' && fat === 1) for (let k = 0, n = 46 * max(min(dense, 1), .45); k < n; k++) put((k + .5) / n, gauss() * .001, -.0085, .0052 / max(min(dense, 1), .45) ** .5, 1.5, last - (.0045 + .0040 * r()) / seg, .0003, r());
-      for (let k = 0; k < loose; k++) put(r(), gauss() * .004, .001 + .009 * r() ** 2.2, .00022, r() * 2.6, last + (id === 'long' ? gauss() * .8 : gauss() * .3 - (id === 'brow' ? .2 : 0)), .0012 + .0055 * r() ** 2, r()); }
+      for (let k = 0; k < loose; k++) put(r(), gauss() * .004, .001 + .009 * r() ** 2.2, .00022, r() * 2.6, last + (id === 'long' ? gauss() * .8 : gauss() * .3 - (id === 'brow' ? .2 : 0)), .0014 + .0125 * r() ** 2.6, r()); }
     for (let i = out.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } // any part of the list is a thinner head of the same hair
     const g = new THREE.InstancedBufferGeometry(), P = [], T = []; for (let i = 0; i <= rows; i++) P.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) { const a = i * 2; T.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length), 3)); g.setIndex(T);
     for (const k of 'ABCDE') g.setAttribute('i' + k, new THREE.InstancedBufferAttribute(Float32Array.from(out.flatMap(o => o[k])), 4)); g.instanceCount = out.length; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 9); return { g, n: out.length };
