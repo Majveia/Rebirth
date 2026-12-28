@@ -106,7 +106,7 @@ export class Gown {
   /** how finely the grid is drawn; the cloth behind it is the same */
   tier(q) {
     const k = q === 'low' ? .5 : 1, pos = [], F = [], E = [], T = [];
-    for (const S of SHEETS) { const U = Math.round((S.ring ? S.C * 4 : (S.C - 1) * 4) * k), V = Math.round((S.R - 1) * (S.ring ? 3 : 3.1) * k), o = pos.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const u = i / U, gx = u * (S.ring ? S.C : S.C - 1), gy = j / V * (S.R - 1); pos.push(gx, gy, S.x);
+    for (const S of SHEETS) { const U = Math.round((S.ring ? S.C * 3.4 : (S.C - 1) * 3.3) * k), V = Math.round((S.R - 1) * (S.ring ? 2.5 : 2.4) * k), o = pos.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const u = i / U, gx = u * (S.ring ? S.C : S.C - 1), gy = j / V * (S.R - 1); pos.push(gx, gy, S.x);
       if (S.ring) { const len = mix(.50, 1.12, pow((1 - cos(u * TAU)) / 2, .8)), y = gy / (S.R - 1) * len; F.push(u * 2 * deep(gy), y, 1 + S.side, gy / (S.R - 1)); E.push(9, len - y); }
       else { const f = angle(gx), L = long(f), c = min(Math.floor(gx), S.C - 2), r = min(Math.floor(gy), S.R - 2), a = gx - c, b = gy - r, w = mix(mix(far[id(S, c, r)], far[id(S, c + 1, r)], a), mix(far[id(S, c, r + 1)], far[id(S, c + 1, r + 1)], a), b), half = mix(far[id(S, S.C - 1, r)], far[id(S, S.C - 1, r + 1)], b), y = L * gy / (S.R - 1); F.push(w, y, 0, y / TRAIN); E.push(half - abs(w), L - y); } }
       for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = o + j * (U + 1) + i, c = a + U + 1; T.push(a, c, c + 1, a, c + 1, a + 1); } }

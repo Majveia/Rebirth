@@ -68,7 +68,7 @@ const POSE = {
   candle: pose({ p: [0, -.014, 0], b: [-1, -5, 0], s: [-2, -3, 0], n: [-6, 0, 0], h: [-7, 0, 3], L: place([.250, 1.250, -.300], [.7, -.8, .2], [-.12, .16, -.98], [-.99, -.05, .10], .92, .9), R: place([.140, 1.165, -.415], [.75, -.65, .3], [.06, .02, -1], [0, 1, .03], .14, .10) }),
   call: pose({ p: [0, .002, -.02], b: [4, 0, 0], s: [16, 0, 0], n: [8, 0, 0], h: [21, 0, 0], R: { c: [.08, -.08], u: [.86, .32, .06], w: [.72, .68, -.10], h: [72, -16, 0], f: .02, t: 0 }, L: { u: [.90, .22, .08], w: [.80, .56, -.10] } }),
   blade: pose({ R: { c: [.10, -.02], u: [.42, .89, -.16], w: [.20, .96, -.20], h: [4, 4, 0], f: 1, t: .9 } }), // the arm that throws a sword up to the sky
-  trail: pose({ R: { c: [-.02, .06], u: [.80, -.46, .38], w: [.74, -.52, .42], h: [0, 6, 0], f: 1, t: .9 } }), // and the one that lets it write on the ground
+  trail: pose({ R: { c: [-.05, .08], u: [.60, -.72, .36], w: [.52, -.70, .50], h: [0, 8, 0], f: 1, t: .9 } }), // and the one that lets it write on the ground
 };
 const PICTURES = ['raven', 'petals', 'moon', 'planted', 'candle'];
 // springs: frequency (Hz) and damping of every parameter. hands and forearms come late and swing past: that is the dance

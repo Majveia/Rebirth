@@ -7,7 +7,7 @@ import { add, sub, qrot, qmix, qmul, qaxis, clamp } from './anim.js';
 import { hero, HERO, VPARS } from './body.js';
 const TAU = Math.PI * 2, RAD = .238, STROKES = 620;
 const PLACE = `${VPARS}uniform vec4 uHQ, uHQp, uHS; uniform vec3 uHP, uHPp;`;
-const PASTEL = /* glsl */`vec3 pastel(float h){ return h < .32 ? vec3(1., .74, .32) : h < .56 ? vec3(1., .52, .16) : h < .72 ? vec3(1., .34, .20) : h < .88 ? vec3(1., .90, .66) : vec3(.80, .58, .92); }\n`;
+const PASTEL = /* glsl */`vec3 pastel(float h){ return h < .32 ? vec3(1., .66, .20) : h < .56 ? vec3(1., .43, .09) : h < .72 ? vec3(1., .25, .13) : h < .88 ? vec3(1., .86, .56) : vec3(.74, .50, .95); }\n`;
 export class Halo {
   constructor(engine) {
     this.u = { ...hero, uHQ: { value: new THREE.Vector4(0, 0, 0, 1) }, uHQp: { value: new THREE.Vector4(0, 0, 0, 1) }, uHP: { value: new THREE.Vector3() }, uHPp: { value: new THREE.Vector3() }, uHS: { value: new THREE.Vector4(1, 0, 1, 1) } }; // uHS: scale, swelling, lit part, drawn part
