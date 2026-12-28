@@ -24,7 +24,7 @@ export class SkyMap {
   luna() { if (this.moon) return; const n = this.engine.quality.id === 'low' ? 512 : 768, p = new Pass('sky-luna', { frag: `${NOISE3}${LUNA_PAINT}` }); this.moon = rt(n, n, { type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); p.render(this.engine.renderer, this.moon); p.dispose(); G.tLuna.value = this.moon.texture; }
   /** three steps: where the ice is born, how it is combed out, and which flank of every fibre is which */
   cirrus() {
-    if (this.ice) return; const q = this.engine.quality.id, n = q === 'low' ? 512 : 1024, r = this.engine.renderer, tile = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }, seed = rt(n, n, tile), comb = rt(n, n, tile); this.ice = rt(n, n, { ...tile, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: q === 'low' ? 1 : 4 });
+    if (this.ice) return; const q = this.engine.quality.id, n = q === 'low' ? 512 : 1024, r = this.engine.renderer, tile = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }, seed = rt(n, n, tile), comb = rt(n, n, tile); this.ice = rt(n, n, { ...tile, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
     for (const [frag, uniforms, to] of [[CIRRUS_SEED, {}, seed], [CIRRUS_COMB, { tSeed: { value: seed.texture } }, comb], [CIRRUS_PACK, { tComb: { value: comb.texture } }, this.ice]]) { const p = new Pass('sky-cirrus', { frag, uniforms }); p.render(r, to); p.dispose(); }
     seed.dispose(); comb.dispose(); G.tCirrus.value = this.ice.texture;
   }

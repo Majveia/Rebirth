@@ -46,8 +46,9 @@ vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float r = sqrt(max
 float skEdge = 0.;
 float skSheet(vec3 rd, float px, float more){ skEdge = 0.; if (rd.y <= .012) return 0.; float h = rd.y+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), n = vec2(-w.y, w.x), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, n))+more*vec2(-1.7, 2.3);
   float cover = smoothstep(.45-more*.15, .61-more*.12, textureLod(tNoise2, q*vec2(.031, .060)+vec2(.37, .11), max(0., log2(px*31./(h*h)))).x)*smoothstep(.012, .12, rd.y); if (cover <= 0.) return 0.;   // between the fields the sky is clear, and free
-  vec2 r = normalize(p), a = vec2(dot(r, w), dot(r, n))*px/(h*h), b = vec2(-a.y, a.x)*h; const mat2 K = mat2(.150, 0., 0., .285), L = mat2(.402, .058, -.106, .764);   // what a pixel covers up there: long towards the horizon. The second look is finer and a little askew
-  vec4 A = textureGrad(tCirrus, K*q, K*a, K*b); if (A.r+A.g < .012) return 0.; vec4 B = textureGrad(tCirrus, L*q+.31, L*a, L*b); skEdge = saturate((dot(uSunDir.xz, n) > 0. ? 1. : -1.)*(1.-A.b-B.b)*1.6);
+  // a pixel up there is long towards the horizon. The fibres are long too, along the wind, and only fine across it: how blurred a look may be is decided across them, so they stay fibres down to the horizon
+  vec2 r = normalize(p+1e-5), a = vec2(dot(r, w), dot(r, n))*px/(h*h), b = vec2(-a.y, a.x)*h; float l = log2(max(max(abs(a.y), abs(b.y))*.285, max(abs(a.x), abs(b.x))*.045)*float(textureSize(tCirrus, 0).x)); const mat2 K = mat2(.150, 0., 0., .285), L = mat2(.402, .058, -.106, .764);
+  vec4 A = textureLod(tCirrus, K*q, max(l, 0.)); if (A.r+A.g < .012) return 0.; vec4 B = textureLod(tCirrus, L*q+.31, max(l+1.42, 0.)); skEdge = saturate((dot(uSunDir.xz, n) > 0. ? 1. : -1.)*(1.-A.b-B.b)*1.6);   // the second look is finer and a little askew
   return cover*saturate(A.r*(.50+.95*B.r)+A.g*.07); }
 float skSheet(vec3 rd, float px){ return skSheet(rd, px, 0.); }
 `;
