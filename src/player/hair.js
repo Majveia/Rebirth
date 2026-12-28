@@ -1,7 +1,9 @@
 // The hair: black, heavy, dead straight. A blunt fringe at the brows, side locks cut square at the jaw, one long curtain to the small of the back.
 // A few dozen guides are simulated (every strand is solved whole, so it keeps its length and feels the weight below it); hundreds of strips
 // hang between them in the vertex shader. A strip is a lock. Its strands are drawn inside it, as many as the picture can hold: never thinner than a pixel, never noise.
-//   update(dt, a, e, energy, show, player)   show 0..1: the hair grows as if drawn with ink, stroke by stroke        present(fresh)   called right before a frame is drawn
+// The curtain falls in uneven tresses to a soft point above the sash; in the wind it parts into four streams and thins into wisps.
+// All light on it is its own (`hair()` below): black first, then a narrow gloss made of single lines, a ring round the crown, colour only at the rim.
+//   update(dt, a, e, energy, show, player)   show 0..1: the hair grows as if drawn with ink, stroke by stroke        present(fresh)   called right before a frame is drawn      guest: two points (relative to the hero) of something that sits on them, hair makes room for it
 import * as THREE from 'three';
 import { G, F } from '../core/globals.js';
 import { makeSurface, surfaceMesh } from '../core/surface.js';
@@ -49,7 +51,7 @@ const AWAY = [0, -99, 0], CAPS = []; { const cap = (a, p, b, q, r, r0 = 0, r1 = 
 
 // ------------------------------------------------------------------------------------------------ the picture of it
 const VERT = /* glsl */`${VPARS}
-uniform highp sampler2D tHair; uniform vec4 uCut, uTurn; // uCut: show, widening, share of flyaways · uTurn: cos and sin of the way the head looks, now and a frame ago
+uniform highp sampler2D tHair; uniform vec4 uCut, uTurn; // uCut: show, widening, –, how much the air is moving it · uTurn: cos and sin of the way the head looks, now and a frame ago
 vec3 strand(float row, float g, float last, out vec3 t){ float c = min(floor(g), last-1.), f = g-c, a = f*f, b = a*f, h = 1.-f; vec4 w = vec4(h*h*h, 3.*b-6.*a+4., -3.*b+3.*a+3.*f+1., b)/6., d = vec4(-h*h, 3.*a-4.*f, -3.*a+2.*f+1., a)*.5; vec3 p = vec3(0); t = vec3(0);
   for (int k = 0; k < 4; k++){ vec3 q = texelFetch(tHair, ivec2(int(c)+k, int(row+.5)), 0).xyz; p += q*w[k]; t += q*d[k]; } return p; }
 // where a strip runs. X: across the hair, O: out of it. The frame is carried from the head down the strand, so it holds even where guides cross in the wind
@@ -97,11 +99,11 @@ void hair(inout Surface s, vec3 V, vec3 T0, vec3 O, vec3 f, float deep, float li
   for (int i = 0; i < 4; i += 2) if (uLamp[i].w > 0.){ vec3 L = uLamp[i].xyz-vWP; float d2 = dot(L, L), at = sq(saturate(1.-sq(d2/sq(uLamp[i].w))))/(d2+.04); if (at < 1e-5) continue; L *= inversesqrt(d2+1e-5); sum += uLamp[i+1].rgb*PI*at*saturate(dot(O, L)*.75+.42)*answer(T, V, L, b); } // the two lamps nearest to the head: a bolt, a star, a lantern
   // two soft lights any painter would put there, coloured by the sky they stand in: one over the crown draws a ring round the head, one beside draws a long gloss down the curtain
   float ref = lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient), dim = 1./(1.+26.*ref); vec3 star = min(dim*dim*1.7, 1.)*vec3(.60, .69, .86), sd = normalize(cross(vec3(0., 1., 0.), V)+vec3(1e-5)), L1 = normalize(vec3(0., 1., 0.)+V*.55), L2 = V*.62+sd*clamp(dot(uSunDir, sd)*2.5, -1., 1.)*.52, up2 = normalize(vec3(L2.x, .16, L2.z)); L2 = normalize(vec3(L2.x, .05-V.y*.55, L2.z)); // the second one stands as low as the eye stands high, so the gloss runs the whole length of what hangs straight
-  vec3 far = (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.52)*7.2*saturate(.35+.9*O.y+.35*up)+(textureLod(tEnv, up2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 14.)*7.;
-  float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) far += uSunColor*PI*sun*answer(T, V, uSunDir, b); far = mix(lum(far)*vec3(.95, 1., 1.07), far, mix(.48, 1., pow(1.-saturate(abs(up)), 1.5))); sum += far/(1.+lum(far)/(.105*(ref+lum(uSunColor)*.25)+.004)); // nearly neutral, its colour lives at the rim; and the brightest gloss on black hair is still darker than sunlit stone
+  vec3 far = (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.52)*13.*saturate(.35+.9*O.y+.35*up)+(textureLod(tEnv, up2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 12.)*12.5;
+  float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) far += uSunColor*PI*sun*answer(T, V, uSunDir, b); far = mix(lum(far)*vec3(.95, 1., 1.07), far, mix(.48, 1., pow(1.-saturate(abs(up)), 1.5))); sum += far/(1.+lum(far)/(.088*(ref+lum(uSunColor)*.25)+.004)); // nearly neutral, its colour lives at the rim; and the brightest gloss on black hair is still darker than sunlit stone
   // drawn, not painted: a strand is either in the light or it is not, so the edge of every sheen breaks up into lines
   float q = lum(sum), kn = ref*.055+.0016, k = smoothstep(f.y*1.16+.04, f.y*1.16+.22, q/(q+kn)); sum *= mix(.24, 1.55, k)*mix(.5, 1.35, f.x)*line*q/(q+kn*.12); // whatever the brightness of the world
-  sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0158, .0170, .0190)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.22+2.1*f.y*f.y*f.y)*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
+  sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0215, .0230, .0256)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.22+2.1*f.y*f.y*f.y)*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
   s.emissive += sum*occ+rimLight(vWP, O, V, 30., 0., .40)*occ*mix(.12, 1., smoothstep(-.25, .10, up)); s.albedo = vec3(0); s.metal = 0.; s.rough = .5; s.model = M_UNLIT; s.param = 0.; s.ao = 1.; s.N = normalize(mix(O, Nc, .5)); }
 `;
 const FRAG = /* glsl */`
