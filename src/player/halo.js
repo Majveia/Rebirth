@@ -7,7 +7,7 @@ import { add, sub, qrot, qmix, qmul, qaxis, clamp } from './anim.js';
 import { hero, HERO, VPARS } from './body.js';
 const TAU = Math.PI * 2, RAD = .238, STROKES = 620;
 const PLACE = `${VPARS}uniform vec4 uHQ, uHQp, uHS; uniform vec3 uHP, uHPp;`;
-const PASTEL = /* glsl */`vec3 pastel(float h){ return h < .34 ? vec3(1., .80, .42) : h < .58 ? vec3(1., .60, .24) : h < .74 ? vec3(1., .42, .26) : h < .90 ? vec3(1., .92, .70) : vec3(.86, .70, .92); }\n`;
+const PASTEL = /* glsl */`vec3 pastel(float h){ return h < .32 ? vec3(1., .74, .32) : h < .56 ? vec3(1., .52, .16) : h < .72 ? vec3(1., .34, .20) : h < .88 ? vec3(1., .90, .66) : vec3(.80, .58, .92); }\n`;
 export class Halo {
   constructor(engine) {
     this.u = { ...hero, uHQ: { value: new THREE.Vector4(0, 0, 0, 1) }, uHQp: { value: new THREE.Vector4(0, 0, 0, 1) }, uHP: { value: new THREE.Vector3() }, uHPp: { value: new THREE.Vector3() }, uHS: { value: new THREE.Vector4(1, 0, 1, 1) } }; // uHS: scale, swelling, lit part, drawn part
@@ -20,7 +20,7 @@ export class Halo {
           float grow = smoothstep(0., .13, step_), fade = 1.-smoothstep(.72, 1., step_), w = max(mix(.0010, .0026, fract(aS.y*31.7))*fade, px*.55*step(.02, fade)); vec2 e = rot2(tilt)*d, c = d*r+e*(uv.y-.5)*len*grow, q = vec2(-e.y, e.x)*(uv.x-.5)*2.*w*(1.-.55*abs(uv.y-.5)*2.);
           l = vec3((c+q)*uHS.x, (fract(aS.y*17.)-.5)*.014); vA.y = fade*grow*mix(.5, 1., g.x > .5 ? 1. : g.x+.5)*(1.-.62*near); vA.z = uv.y*len*900.; vA.w = 1.; vT = pastel(fract(aS.y*53.+floor(T)*.37)); if (fade*grow < .02) l = vec3(0.); }
         P = uOrg+uHP+qr(uHQ, l); PP = uOrgPrev+uHPp+qr(uHQp, l); N = qr(uHQ, n);`,
-      surface: 'float a = vA.x*2., lit = smoothstep(uHS.z+.012, uHS.z-.012, a); if (a > uHS.w*1.02) discard; s.model = M_UNLIT; s.albedo = vec3(0); vec3 c = vA.w > 1.5 ? mix(LIGHT, vec3(1., .92, .78), .35)*2.6 : vT*mix(1.3, 2.7, vA.y)*vA.y; s.emissive = mix(c*vec3(.10, .085, .075), c*(.70+.45*uGlow.y+1.1*uHS.y), lit) + LIGHT*9.*exp(-sq((a-uHS.w)*30.))*step(uHS.w, .995);' });
+      surface: 'float a = vA.x*2., lit = smoothstep(uHS.z+.012, uHS.z-.012, a); if (a > uHS.w*1.02) discard; s.model = M_UNLIT; s.albedo = vec3(0); vec3 c = vA.w > 1.5 ? mix(LIGHT, vec3(1., .92, .78), .35)*2.2 : vT*mix(.95, 1.9, vA.y)*vA.y; s.emissive = mix(c*vec3(.10, .085, .075), c*(.70+.45*uGlow.y+1.1*uHS.y), lit) + LIGHT*9.*exp(-sq((a-uHS.w)*30.))*step(uHS.w, .995);' });
     const P = [], S = [], U = [], T = [], N = [];
     const ring = 160, side = 5; for (let i = 0; i <= ring; i++) for (let k = 0; k <= side; k++) { P.push(k / side * TAU, 0, 0); N.push(0, 0, 1); S.push(i / ring, 0, 0, 0); U.push(0, 0); if (i < ring && k < side) { const a = i * (side + 1) + k, c = a + side + 1; T.push(a, c, a + 1, a + 1, c, c + 1); } }
     for (let i = 0; i < STROKES; i++) { const o = P.length / 3, a = (i * .61803398875) % 1, seed = (i * .7548776662 + .11) % 1; for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(0, 0, 0); N.push(0, 0, 1); S.push(a, seed, 1, i % 7 < 4 ? 0 : i % 7 < 5 ? 1 : 2); U.push(x, y); } T.push(o, o + 1, o + 2, o, o + 2, o + 3); }

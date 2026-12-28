@@ -124,7 +124,7 @@ export class Gown {
         for (let c = 0; c < S.C; c++) { const i = id(S, c, r), j = i * 3, t = c / S.C * TAU, ct = cos(t), st = sin(t), h = (1 - ct) / 2;
           if (r === S.R - 1 || !r) { const u = (S.col + c) * 3; if (!r) { U[u] = -e2[0] * ct + n2[0] * st; U[u + 1] = -e2[1] * ct + n2[1] * st; U[u + 2] = -e2[2] * ct + n2[2] * st; } }
           if (!free[i]) { A1[j] = c0[0] + (n[0] * st - e[0] * ct) * R_; A1[j + 1] = c0[1] + (n[1] * st - e[1] * ct) * R_; A1[j + 2] = c0[2] + (n[2] * st - e[2] * ct) * R_; if (!r) continue; }
-          const y = ho * h, z = st * wd + .020 * w * cos(3 * t + 1 + S.side) * h + w * h * gust * (.055 * sin(wv * 1.1 - 7 * y + S.side * 2) + .018 * sin(wv * 1.9 - 13 * y + 1)); for (let m = 0; m < 3; m++) T[j + m] = c0[m] - e[m] * R_ * ct * (1 - h) + d[m] * y + n[m] * z; G[i] = free[i] ? h * mix(.0085, .020, wing) : 0; } } }
+          const y = ho * h, z = st * wd * (1.25 - .75 * h * h) + .020 * w * cos(3 * t + 1 + S.side) * h + w * h * gust * (.055 * sin(wv * 1.1 - 7 * y + S.side * 2) + .018 * sin(wv * 1.9 - 13 * y + 1)); for (let m = 0; m < 3; m++) T[j + m] = c0[m] - e[m] * R_ * ct * (1 - h) + d[m] * y + n[m] * z; G[i] = free[i] ? h * mix(.0085, .020, wing) : 0; } } }
     this.hook = still * (1 - wing) * (1 - dive); this.damp = mix(8, 3, 1 - still) * (1 - .7 * wing) + .8;
   }
   drape(a, e, grow) { this.aim(a, [0, 0, 0], 0, grow, 0); this.A0.set(this.A1); this.K0.set(this.K1); this.x.set(this.T); for (const i of this.pins) for (let k = 0; k < 3; k++) this.x[i * 3 + k] = this.A1[i * 3 + k]; this.v.fill(0); }

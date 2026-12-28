@@ -21,7 +21,7 @@ vec2 webOf(vec2 q, float px){ q += (vec2(vnoise(q*1.9), vnoise(q*1.9+17.))-.5)*.
 export const CLOTH = /* glsl */`
 // black cloth: grey lines scratched out of ink where light falls, a web of thread over it. q: metres across and along the fall of the cloth
 void inkCloth(vec2 q, float px, float web, inout Surface s, vec3 V){
-  s.model = M_CLOTH; s.param = .22; s.rough = .78; float l = lightness(vWP, s.N, s.ao), e = 1.-saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), t = smoothstep(.22, .95, l); s.albedo = INKED;
+  s.model = M_LIT; s.rough = .82; float l = lightness(vWP, s.N, s.ao), e = 1.-saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), t = smoothstep(.22, .95, l); s.albedo = INKED;
   float a = strokes(q.x, q.y, t), b = strokes(q.x*.62+q.y*.78, q.y*.62-q.x*.78, smoothstep(.60, 1., l)*.8)*near; s.albedo = mix(s.albedo, CHALK, max(a, b*.7)*mix(.065, .60, near)*(.10+.90*t));
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); float c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near), heat = uLive.x*1.6+uLive.y; vec3 th = mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)); s.albedo = mix(s.albedo, th, c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
   s.emissive += rimLight(vWP, s.N, V, 12., .10, 1.25);
