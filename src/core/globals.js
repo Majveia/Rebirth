@@ -32,6 +32,7 @@ export const G = {
   uFogSun: { value: v4(1, 1, 1, 0.76) },      // rgb = sun in-scatter tint * strength, w = mie g
   uWind: { value: v4(1, 0, 0.6, 0) },         // dir.xz, strength 0..2, gust phase
   // life — the wave of rebirth
+  uDrain: { value: v4(0, 0, 0, 1) }, // something drinks the light of a world: centre x, z · how far there still is light · what is left beyond (1 = nothing is missing)
   uWaves: { value: Array.from({ length: MAX_WAVES }, () => v4(0, 0, 0, 0)) }, // xyz centre, w radius (<=0 off)
   uWaveGlow: { value: 0 },                    // brightness of the travelling front
   uLifeBase: { value: 0 }, uLifeOverride: { value: 0 }, uLifeSky: { value: 0 },
@@ -64,7 +65,7 @@ uniform vec3 uCam, uPrevCam, uCamFwd, uCamRight, uCamUp;
 uniform vec4 uProjInfo; uniform vec2 uJitter, uJitterWas;
 uniform vec3 uSunDir, uSunColor, uAmbient, uFogColor;
 uniform vec4 uFog, uFogSun, uWind, uClearA, uClearB;
-uniform vec4 uWaves[${MAX_WAVES}]; uniform float uWaveGlow, uLifeBase, uLifeOverride, uLifeSky;
+uniform vec4 uWaves[${MAX_WAVES}]; uniform float uWaveGlow, uLifeBase, uLifeOverride, uLifeSky; uniform vec4 uDrain;
 uniform vec3 uPlayer, uPlayerVel; uniform vec4 uEmber, uCall;
 uniform vec4 uAudio; uniform float uBeat;
 uniform sampler2D tBlue, tNoise2, tDepth, tSH, tShadow, tHeight, tTerrainSun;

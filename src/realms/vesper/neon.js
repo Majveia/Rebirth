@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { HUES, SIZE } from './plan.js';
 const LO = [-384, 0, -576], HI = [384, 160, 448];
 export const neonU = { tNeon: { value: null }, tNeonD: { value: null }, uNeon: { value: new THREE.Vector4(1, 0, 0, 0) } }; // x gain (breathes with the music) · y how much of the living city glimmers up through the puddles · z the lamp that still works
+/** where the dragon is, for everybody who has to make room: 64 strips of the avenue (middle, width, weight), and its head */
+export const wyrmU = { tAisle: { value: null }, uWyrm: { value: new THREE.Vector4(0, 60, -250, 0) } };
 const fl = v => v.toFixed(2);
 export const ROOM = /* glsl */`
 #define ROOM_IRR
