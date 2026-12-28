@@ -71,7 +71,7 @@ vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.
   // inside every rope one thread of light. x = distance to the spine in texels. It wanders, swells from a hair to six of them and fades to a tenth
   float s = dot(vec3(ia-ib), vec3(1.,7.1,43.)) > 0. ? wall : -wall, x = s/clamp(length(vec2(dFdx(s), dFdy(s))), 1e-4, .05)-15.*gn(q*6.1+17.3)-4.*gn(q*17.+3.), v = gn(q*7.3+40.)+.5*gn(q*19.+9.), wd = mix(.75, 3.4, smoothstep(-.10, .55, gn(q*4.9+71.)+.5*v));
   float light = s1*(exp(-sq(x/wd))+.10*exp(-abs(x)/7.))*exp2(3.2*v-.1)*smoothstep(.0, .05, c-b)*smoothstep(.30, .10, wall);
-  return vec4(.0010+.012*thread*big+.040*node, .62*min(light, 2.4)*(.35+.65*big), .012*node+.0016*thread*big*big+.050*node*exp(-sq(wal2/.026)), .0075*veil*(.25+big)+.026*thread*(.15+big)+.034*node); }`;
+  return vec4(.0010+.012*thread*big+.040*node, .52*min(light, 2.4)*(.35+.65*big), .012*node+.0016*thread*big*big+.050*node*exp(-sq(wal2/.026)), .0120*veil*(.25+big)+.034*thread*(.15+big)+.040*node); }`;
 
 // Stars. Three times as many with every fainter magnitude, in one unbroken law over the three layers, and as many as there is light left after the dust.
 export const CATALOGUE = /* glsl */`
