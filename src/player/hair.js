@@ -1,5 +1,5 @@
 // The hair: black, heavy, dead straight. A blunt fringe at the brows, side locks cut square at the jaw, one long curtain to the small of the back.
-// A few dozen guides are simulated (follow the leader: every strand keeps its length exactly, in one pass, and still feels the weight below it); hundreds of strips
+// A few dozen guides are simulated (every strand is solved whole, so it keeps its length and feels the weight below it); hundreds of strips
 // hang between them in the vertex shader. A strip is a lock. Its strands are drawn inside it, as many as the picture can hold: never thinner than a pixel, never noise.
 //   update(dt, a, e, energy, show, player)   show 0..1: the hair grows as if drawn with ink, stroke by stroke        present(fresh)   called right before a frame is drawn
 import * as THREE from 'three';
@@ -69,12 +69,7 @@ const PLACE = lite => /* glsl */`
   if (uMirrorPass < .5) P = vec3(0); // the light copy only lives in shadows and mirrors
 #endif
 `;
-const LIGHT = /* glsl */`${HERO}
-uniform vec4 uRing[3], uLamp[4];
-float bell(float x, float b){ return exp(-.5*x*x/(b*b))*.39894/b; }
-// how a black strand answers a light: once off its outside (cool, tilted towards the root), once from its inside (dark, broader, tilted towards the tip), and a little straight through
-vec3 answer(vec3 T, vec3 V, vec3 L, float b){ float sl = dot(T, L), sv = dot(T, V), q = sl+sv; vec3 l = L-T*sl, v = V-T*sv; float cp = clamp(dot(l, v)*inversesqrt(dot(l, l)*dot(v, v)+1e-5), -1., 1.), ch = sqrt(.5+.5*cp), f = .050+.95*pow5(1.-sqrt(saturate(.5+.5*dot(V, L))));
-  return vec3(.55, .84, 1.)*bell(q-.075, b*(.35+ch))*.25*ch*f + vec3(.42, .34, .46)*bell(q+.17, b*2.1)*exp(10.*cp-10.)*.018 + vec3(.55, .24, .12)*bell(q, b*.8)*exp(-3.65*cp-3.98)*.014; }
+export const SUNSEEN = /* glsl */`
 #ifdef GBUFFER_PASS
 float shadeTap(vec2 uv, int c){ return texelFetch(tShadow, ivec2(clamp(uv, .001, .999)*uShadowInfo.y)+ivec2(c&1, c>>1)*int(uShadowInfo.y), 0).x; }
 /** the sun, seen from inside the hair: smooth, no noise, blind to the topmost two centimetres that cast this very shadow */
@@ -83,7 +78,14 @@ float sunSeen(vec3 P){ P += uSunDir*.030; for (int c = 0; c < 2; c++){ vec3 q = 
 #else
 float sunSeen(vec3 P){ return terrainSun(P); }
 #endif
-// f: three random numbers of this strand · deep: 0 topmost … 1 buried · out of it comes light only
+`;
+const LIGHT = /* glsl */`${HERO}
+uniform vec4 uRing[3], uLamp[4];
+float bell(float x, float b){ return exp(-.5*x*x/(b*b))*.39894/b; }
+// how a black strand answers a light: once off its outside (cool, tilted towards the root), once from its inside (dark, broader, tilted towards the tip), and a little straight through
+vec3 answer(vec3 T, vec3 V, vec3 L, float b){ float sl = dot(T, L), sv = dot(T, V), q = sl+sv; vec3 l = L-T*sl, v = V-T*sv; float cp = clamp(dot(l, v)*inversesqrt(dot(l, l)*dot(v, v)+1e-5), -1., 1.), ch = sqrt(.5+.5*cp), f = .050+.95*pow5(1.-sqrt(saturate(.5+.5*dot(V, L))));
+  return vec3(.55, .84, 1.)*bell(q-.075, b*(.35+ch))*.25*ch*f + vec3(.42, .34, .46)*bell(q+.17, b*2.1)*exp(10.*cp-10.)*.018 + vec3(.55, .24, .12)*bell(q, b*.8)*exp(-3.65*cp-3.98)*.014; }
+${SUNSEEN}// f: three random numbers of this strand · deep: 0 topmost … 1 buried · out of it comes light only
 void hair(inout Surface s, vec3 V, vec3 T0, vec3 O, vec3 f, float deep, float line){
   vec3 T = normalize(T0+O*(f.z-.5)*.17), Nc = normalize(V-T*dot(V, T)+1e-5), sum = vec3(0); float occ = mix(1., .22, deep), b = mix(.115, .19, f.x), up = dot(O, V);
   float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) sum += uSunColor*PI*sun*answer(T, V, uSunDir, b);
