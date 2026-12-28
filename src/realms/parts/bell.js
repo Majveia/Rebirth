@@ -42,7 +42,7 @@ export class Bell {
       vec3 V = normalize(uCam-c), side = normalize(cross(vec3(0.,1.,0.), V)); float d = length(uCam-c), px = 2.*uProjInfo.y*uOutRes.w*d; float w = max(.011+.10*uBell.y*e, px*.75); vPx = min(1., .014/(px*.75)+.42); c += side*w1; vH = hh; vQ = position.x; P = c+side*position.x*w*2.4;`,
       fragmentPars: 'uniform vec4 uBell, uTop; uniform vec3 uHueB; uniform float uHush;', fragment: /* glsl */`
       float q = exp(-vQ*vQ*5.8)*smoothstep(1., .8, abs(vQ)); float lit = uBell.x, fall = fract((vH+uTime*46.)/190.), rise = fract((vH-uBell.z*170.)/260.); float bead = mix(pow(fall, 26.), pow(1.-rise, 14.)*1.6, step(.5, lit)); // light comes down to a bell that waits, and goes up from one that rang
-      float far = exp(-vH/(uTop.w*.30))*smoothstep(uTop.w, uTop.w*.6, vH); float front = exp(-sq((vH-uBell.z*340.)/(30.+uBell.z*60.)))*step(uBell.z, 6.); float I = uHush*(.16+.10*sin(uTime*1.3+vH*.02)+1.5*bead+.55*lit+9.*uBell.y*exp(-vH/60.)+7.*front)*far; vec3 c = mix(uHueB, vec3(1.,.93,.80), saturate(I*.25)); o = vec4(c*q*I*vPx*1.5, .3*q*uHush);` }));
+      float far = exp(-vH/(uTop.w*.30))*smoothstep(uTop.w, uTop.w*.6, vH); float front = exp(-sq((vH-uBell.z*340.)/(30.+uBell.z*60.)))*step(uBell.z, 6.); float I = uHush*mix(1., .14, uLifeBase)*(.16+.10*sin(uTime*1.3+vH*.02)+1.5*bead+.55*lit+9.*uBell.y*exp(-vH/60.)+7.*front)*far; vec3 c = mix(uHueB, vec3(1.,.93,.80), saturate(I*.25)); o = vec4(c*q*I*vPx*1.5, .3*q*uHush);` }));
     this.string.frustumCulled = false; fx.add(this.string); this.l = { pos: this.pos.clone(), color: new THREE.Color(...hue), radius: 26, intensity: 1.2 }; this.l.pos.y -= size * .4; engine.lights.push(this.l);
   }
   ring() { this.t = 0; this.rung = true; }
