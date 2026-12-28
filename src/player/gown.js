@@ -80,7 +80,7 @@ const OUTER = /* glsl */`
   float flat_ = smoothstep(.60, .94, s.N.y), fold = vF.z > .5 ? -1. : crestLine(vF, vD.x, px); s.ao *= 1.-.55*deep;
   inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6); s.ao *= 1.-.90*flat_; // what lies on the ground looks at the sky and gives nothing back but its lines
   // two gold threads sewn round every edge; from a few steps away they are one, and never thinner on the picture than two pixels, from whatever side
-  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, thick = smoothstep(.006, .011, px)*.55, band = 1.-smoothstep(.70+thick, 1.70+thick, (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
+  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, slit = step(vD.x, vD.y), thick = mix(.70+smoothstep(.006, .011, px)*.55, .25, slit), band = 1.-smoothstep(thick, thick+1., (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
   s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, vec3(1., .58, .17)*around(V)*mix(1.40, 2.2, smoothstep(.006, .011, px)), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   if (flat_ > .5){ s.model = M_UNLIT; s.param = 0.; s.emissive += s.albedo*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.7; s.albedo = vec3(0); } // seen along the ground even black wool would shine against the light
   unfurl(vF, s);
