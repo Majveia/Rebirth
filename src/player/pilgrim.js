@@ -10,6 +10,7 @@ import { Cloak } from './cloak.js';
 import { Halo } from './halo.js';
 import { Ribbons } from './ribbons.js';
 import { Hair } from './hair.js';
+import { Sword } from './sword.js';
 const nrm = new THREE.Vector3();
 export class Pilgrim {
   constructor(engine, ctx) {
@@ -35,6 +36,6 @@ export class Pilgrim {
     this.body.present(this.anim); this.cloak.present(); this.halo.present(this.fresh); this.ribbons.present(); for (const c of this.company) c.present(this.fresh); const o = this.shown ||= new THREE.Vector3(); hero.uOrgPrev.value.copy(this.fresh ? this.anim.org : o); o.copy(this.anim.org); this.fresh = false;
   }
   // ---- hair and companions: hair.js, sword.js, raven.js, keepsakes.js
-  adorn() { this.hair = new Hair(); this.company = [this.hair]; for (const c of this.company) this.group.add(c.group); }
-  accompany(dt, player, energy, whole) { const { anim: a, env: e, k } = this; this.hair.update(dt, a, e, energy, ss(.64, .97, k) * whole, player); }
+  adorn() { this.hair = new Hair(); this.sword = new Sword(this.engine); this.company = [this.hair, this.sword]; for (const c of this.company) this.group.add(c.group); }
+  accompany(dt, player, energy, whole) { const { anim: a, env: e, k } = this; this.sword.update(dt, a, e, energy, ss(.9, 1, k) * whole, player); this.hair.update(dt, a, e, energy, ss(.64, .97, k) * whole, player); }
 }
