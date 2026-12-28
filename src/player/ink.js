@@ -36,7 +36,7 @@ void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V)
   s.albedo = mix(s.albedo, CHALK, max(max(a, b*.7)*mix(.24, .78, near), crest*.6)*(.45+.55*lit));
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near); float heat = uLive.x*1.6+uLive.y; s.albedo = mix(s.albedo, mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)), c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
   s.ao *= mix(.28, .62, max(a, b)); // between the lines there is nothing for a glow to fall on: ink answers no light
-  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.50, b*.33), crest*.85)*form+c*.36*mix(.5, 1., form))*mix(1., .30, lit)*mix(1., .36, smoothstep(.0072, .0032, px))+turn*mix(.85, .50, near)+(.012+.050*smoothstep(.007, .022, px))*form*form;
+  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.50, b*.33), crest*.85)*form+c*.36*mix(.5, 1., form))*mix(1., .34, lit)*mix(1.20, .36, smoothstep(.0080, .0032, px))+turn*mix(1., .50, near)+(.012+.050*smoothstep(.007, .022, px))*form*form;
   s.emissive += BONE*(around(V)*own)+rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)*mix(1., .30+1.5*a, near);
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
