@@ -150,7 +150,7 @@ export class Dragon {
     this.mover = { ground: (x, z, y) => this.ground(x, z, y) }; world.movers.push(this.mover); const offs = [world.on('call', p => this.answer(p)), world.on('hero', e => { if (e.type === 'jump') this.offer(); })]; this.off = () => offs.forEach(f => f()); this.commit();
   }
   // what the hints and the camera want to know of a creature that can be ridden
-  get asleep() { return this.state !== 'fly'; } get pass() { return this.goal || this.wish; }
+  get view() { return .26; } get asleep() { return this.state !== 'fly'; } get pass() { return this.goal || this.wish; }
   /** the next two metres of road */
   lay() {
     if (this.i >= this.piece.length) { this.i = 0; if (this.piece.home) { this.piece = this.ridden || (this.rounds % 3 === 1 && !this.wish) ? this.way.f : this.way.r; this.rounds++; } else this.piece = this.way.n; }
