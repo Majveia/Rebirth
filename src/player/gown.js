@@ -9,14 +9,16 @@ import { INK, CLOTH } from './ink.js';
 
 const { sin, cos, sqrt, hypot, min, max, ceil, abs, pow, PI } = Math, TAU = PI * 2;
 // ---- three sheets in one list of particles: the skirt (columns from front edge around the back to front edge × rows waist to hem), the sleeves (closed rings around the arm × rows shoulder to hem)
-export const SKIRT = { C: 28, R: 26 }, SLEEVES = [{ C: 12, R: 12, ring: true, side: 0 }, { C: 12, R: 12, ring: true, side: 1 }], SHEETS = [SKIRT, ...SLEEVES]; let N = 0, TW = 0, COLS = 0;
+export const SKIRT = { C: 32, R: 26 }, SLEEVES = [{ C: 12, R: 12, ring: true, side: 0 }, { C: 12, R: 12, ring: true, side: 1 }], SHEETS = [SKIRT, ...SLEEVES]; let N = 0, TW = 0, COLS = 0;
 for (const S of SHEETS) { S.at = N; S.x = TW; S.col = COLS; N += S.C * S.R; TW += S.C + (S.ring ? 3 : 2); COLS += S.C; } const TH = max(...SHEETS.map(S => S.R)) + 2; export const id = (S, c, r) => S.at + r * S.C + (S.ring ? (c + S.C) % S.C : c);
-const HIP = [0, 1.036, .010], EDGE = 187 * PI / 180, angle = c => mix(-EDGE, EDGE, c / (SKIRT.C - 1)), long = f => 1.035 + .74 * pow(max(0, cos(f / 1.34)), 1.7); // the train is all in the back; the front edges overlap a little and part when the legs want out
+const HIP = [0, 1.036, .010], EDGE = 187 * PI / 180, angle = c => { const u = 2 * c / (SKIRT.C - 1) - 1; return EDGE * u * (.70 + .30 * u * u); }; // more threads in the back, where the folds are
+/** length of the cloth by direction: the hem just meets the ground all around, and the train is all in the back, narrow, its end torn into tongues */
+const long = f => 1.050 + .84 * pow(max(0, cos(min(abs(f) * 1.32, PI / 2))), 1.6) * (1 + .055 * sin(6.1 * f + 1.1) + .040 * sin(13.7 * f + .4)) + .012 * sin(5 * f + 2); export const TRAIN = long(0);
 /** the cut of the skirt: close over the hip, narrow at the knee, then open like a lily; what is longer than the hero is tall lies on the ground */
 function skirtAt(f, y) {
-  const bk = max(0, cos(f)), D = .012; let o = 0, h = HIP[1], lie = 0; for (let q = 0; q < y - 1e-9; q += D) { const e = min(D, y - q), a = .27 * (1 - ss(.05, .16, q)) - .05 * ss(.18, .35, q) * (1 - ss(.42, .60, q)) + (.40 + .22 * bk) * ss(.48, 1.02, q); if (h <= .014) { o += e; lie = 1; } else { o += sin(a) * e; h = max(.014, h - cos(a) * e); } }
-  const A = .052 * ss(.40, 1.0, y), w = 7 * f + 1.1 * sin(2 * f + .6), g = .55 * bk * ss(.95, 1.5, y); let dx = sin(f) * (1 - g), dz = mix(cos(f), 1, g); const l = hypot(dx, dz); dx /= l; dz /= l; o += A * cos(w) + .015 * ss(EDGE * .86, EDGE, f); const t = A * .6 * sin(w);
-  return [sin(f) * .150 + dx * o + dz * t, h + lie * A * .42 * (1 + cos(w)), HIP[2] + cos(f) * (cos(f) > 0 ? .100 : .094) + dz * o - dx * t];
+  const bk = max(0, cos(f)), D = .012; let o = 0, h = HIP[1], lie = 0; for (let q = 0; q < y - 1e-9; q += D) { const e = min(D, y - q), a = .27 * (1 - ss(.05, .16, q)) - .05 * ss(.18, .35, q) * (1 - ss(.42, .60, q)) + (.30 + .30 * bk) * ss(.48, 1.02, q); if (h <= .014) { o += e; lie = 1; } else { o += sin(a) * e; h = max(.014, h - cos(a) * e); } }
+  const A = (.050 + .012 * bk) * ss(.40, 1.0, y), w = 11 * f + 1.3 * sin(2 * f + .6), g = .92 * pow(bk, .6) * ss(.85, 1.35, y); let dx = sin(f) * (1 - g), dz = mix(cos(f), 1, g); const l = hypot(dx, dz); dx /= l; dz /= l; o += A * cos(w) + .015 * ss(EDGE * .86, EDGE, f); const t = A * .6 * sin(w);
+  return [sin(f) * .150 * mix(1, .80, ss(1.05, 1.8, y)) + dx * o + dz * t * .8, h + lie * A * .62 * (1 + cos(w)), HIP[2] + cos(f) * (cos(f) > 0 ? .100 : .094) + dz * o - dx * t];
 }
 const L1 = hypot(...ARM.e.map((v, k) => v - ARM.s[k])), L2 = hypot(...ARM.w.map((v, k) => v - ARM.e[k])), ARMLEN = L1 + L2, along = r => mix(.058, ARMLEN - .004, r / 11), deep = r => mix(.168, .69, pow(r / 11, 1.35)); // where a ring hangs on the arm, and half its girth
 const REST = new Float64Array(N * 3), down = new Float64Array(N), far = new Float64Array(N), free = new Float64Array(N).fill(1), tie = new Int32Array(N), reach = new Float64Array(N);
@@ -58,15 +60,21 @@ vec4 ds(float f){ float g = 1.-f; return vec4(-g*g, 3.*f*f-4.*f, -3.*f*f+2.*f+1.
 vec3 cloth(vec3 g, int row, out vec3 tu, out vec3 tv){ vec2 c = floor(g.xy), f = g.xy-c; vec4 wx = bs(f.x), wy = bs(f.y), dx = ds(f.x), dy = ds(f.y); ivec2 o = ivec2(int(g.z+.5)+int(c.x), row*ROWS+int(c.y)); vec3 p = vec3(0); tu = vec3(0); tv = vec3(0);
   for (int a = 0; a < 4; a++){ if (wy[a] == 0. && dy[a] == 0.) continue; for (int b = 0; b < 4; b++){ if (wx[b] == 0. && dx[b] == 0.) continue; vec3 q = texelFetch(tCloth, o+ivec2(b, a), 0).xyz; p += q*(wx[b]*wy[a]); tu += q*(dx[b]*wy[a]); tv += q*(wx[b]*dy[a]); } } return p; }
 `;
-const VERT = inner => /* glsl */`vec3 tu, tv, a_, b_; P = uOrg+cloth(position, 0, tu, tv); N = normalize(cross(tv, tu)+vec3(0., 1e-7, 0.))${inner ? '*-1.' : ''}; PP = ${inner ? 'uOrgPrev+beyond(P-uOrg, normalize(P-uCam), 2.4)' : 'uOrgPrev+cloth(position, 1, a_, b_)'}; vF = aF; vD = aD;`; // the lining is a window: what is seen through it lies on spheres far behind the cloth and moves like them, not like the cloth
+// pleats, finer than the simulated threads: x metres across from the middle of the back, half: half the width of the cloth here, y metres down. returns height and its slope across
+const PLEAT = /* glsl */`
+vec3 pleat(vec4 f, float edge){ if (f.z > .5) return vec3(0); float half_ = abs(f.x)+edge, a = f.x/max(half_, .05)*3.26, p = 25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a), A = .0015+.0115*smoothstep(.22, 1.0, f.y), k = 25.+5.3*cos(3.1*a+.7)+8.*cos(7.3*a); return vec3(A*(cos(p)*.65+.35*cos(1.63*p+1.)), -A*(sin(p)*.65+.57*sin(1.63*p+1.))*k*3.26/max(half_, .05), .5-.5*cos(p))*vec3(1., 1., smoothstep(.15, .9, f.y)); }
+`;
+const VERT = inner => /* glsl */`vec3 tu, tv, a_, b_, n_; P = uOrg+cloth(position, 0, tu, tv); n_ = normalize(cross(tv, tu)+vec3(0., 1e-7, 0.)); vec3 lift = n_*pleat(aF, aD.x).x; P += lift; N = n_${inner ? '*-1.' : ''}; PP = ${inner ? 'uOrgPrev+beyond(P-uOrg, normalize(P-uCam), 2.4)' : 'uOrgPrev+cloth(position, 1, a_, b_)+lift'}; vF = aF; vD = aD;`; // the lining is a window: what is seen through it lies on spheres far behind the cloth and moves like them, not like the cloth
 const BEYOND = `vec3 beyond(vec3 p, vec3 rd, float R){ p.y -= 1.; float b = dot(p, rd); p += rd*(-b+sqrt(max(b*b-dot(p, p)+R*R, 0.))); p.y += 1.; return p; }\n`;
 const TRIM = /* glsl */`
 uniform float uReveal;
 void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uReveal*1.12-f.w-(vnoise(f.xy*26.)*.6+vnoise(f.xy*71.)*.4)*.10; if (q < 0.) discard; s.emissive += FIRE*exp(-q*26.)*5.; }
 `;
 const OUTER = /* glsl */`
-  float px = pxAt(vWP), hem = min(vD.x, vD.y); inkCloth(vF.xy, px, 1., s, V);
-  float rim = max(hairline(abs(hem-.004), .0011, px), hairline(abs(hem-.030), .0006, px)*.8); s.albedo = mix(s.albedo, CHALK*1.15, rim*.85); s.emissive += FIRE*rim*uGlow.x*uLive.x*.8;
+  float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y*(FRONT ? 1. : 1.)); deep = c.z; } }
+  float flat_ = smoothstep(.60, .94, s.N.y); s.ao *= (1.-.62*deep)*(1.-.90*flat_); // what lies on the ground looks at the sky and gives nothing back
+  inkCloth(vF.xy, px, 1.-.6*deep, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6);
+  float rim = hairline(abs(hem-.0045), .0009, px)*mix(.35, 1., smoothstep(.007, .0025, px)); s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive += FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   unfurl(vF, s);
 `;
 const COSMOS = /* glsl */`${HERO}${TRIM}${BEYOND}uniform vec3 uOrg;
@@ -91,16 +99,16 @@ export class Gown {
   constructor(tier = 'high') {
     Object.assign(this, { x: new Float64Array(N * 3), v: new Float64Array(N * 3), o: new Float64Array(N * 3), n: new Float64Array(N * 3), gu: new Float64Array(N), A0: new Float64Array(N * 3), A1: new Float64Array(N * 3), K0: new Float64Array(CAPS.length * 6), K1: new Float64Array(CAPS.length * 6), K: new Float64Array(6), T: new Float64Array(N * 3), G: new Float64Array(N), U: new Float64Array(COLS * 3), ph: 0, wv: 0, fresh: true, ms: 0, steps: 0 });
     this.pins = []; for (let i = 0; i < N; i++) if (!free[i]) this.pins.push(i); this.pins = Int32Array.from(this.pins); this.yaw = [0, 1];
-    this.tex = dataTex(TW, TH * 2); const uReveal = this.reveal = { value: 1 }, uniforms = { ...hero, tCloth: { value: this.tex }, uReveal }, base = { uniforms, attributes: 'in vec4 aF; in vec2 aD;', varyings: 'vec4 vF; vec2 vD', vertexPars: GRID + BEYOND, alphaTest: true };
-    this.outer = makeSurface({ ...base, name: 'gown', vertex: VERT(false), fragmentPars: HERO + INK + CLOTH + TRIM, surface: OUTER }); this.inner = makeSurface({ ...base, name: 'gown-night', vertex: VERT(true), fragmentPars: COSMOS, surface: INNER, side: THREE.BackSide, shadow: false });
+    this.tex = dataTex(TW, TH * 2); const uReveal = this.reveal = { value: 1 }, uniforms = { ...hero, tCloth: { value: this.tex }, uReveal }, base = { uniforms, attributes: 'in vec4 aF; in vec2 aD;', varyings: 'vec4 vF; vec2 vD', vertexPars: GRID + PLEAT + BEYOND, alphaTest: true };
+    this.outer = makeSurface({ ...base, name: 'gown', vertex: VERT(false), fragmentPars: HERO + INK + CLOTH + TRIM + PLEAT, surface: OUTER }); this.inner = makeSurface({ ...base, name: 'gown-night', vertex: VERT(true), fragmentPars: COSMOS, surface: INNER, side: THREE.BackSide, shadow: false });
     this.group = new THREE.Group(); const g = new THREE.BufferGeometry(); this.group.add(surfaceMesh(g, this.outer, { cull: false, name: 'gown' }), surfaceMesh(g, this.inner, { cull: false, shadow: false, name: 'gown-night' })); this.tier(tier);
   }
   /** how finely the grid is drawn; the cloth behind it is the same */
   tier(q) {
     const k = q === 'low' ? .5 : 1, pos = [], F = [], E = [], T = [];
-    for (const S of SHEETS) { const U = Math.round((S.ring ? S.C * 4 : (S.C - 1) * 3.4) * k), V = Math.round((S.R - 1) * (S.ring ? 3 : 3.1) * k), o = pos.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const u = i / U, gx = u * (S.ring ? S.C : S.C - 1), gy = j / V * (S.R - 1); pos.push(gx, gy, S.x);
+    for (const S of SHEETS) { const U = Math.round((S.ring ? S.C * 3.4 : (S.C - 1) * 3.3) * k), V = Math.round((S.R - 1) * (S.ring ? 2.5 : 2.4) * k), o = pos.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const u = i / U, gx = u * (S.ring ? S.C : S.C - 1), gy = j / V * (S.R - 1); pos.push(gx, gy, S.x);
       if (S.ring) { const len = mix(.50, 1.12, pow((1 - cos(u * TAU)) / 2, .8)), y = gy / (S.R - 1) * len; F.push(u * 2 * deep(gy), y, 1 + S.side, gy / (S.R - 1)); E.push(9, len - y); }
-      else { const f = mix(-EDGE, EDGE, u), L = long(f), c = min(Math.floor(gx), S.C - 2), r = min(Math.floor(gy), S.R - 2), a = gx - c, b = gy - r, w = mix(mix(far[id(S, c, r)], far[id(S, c + 1, r)], a), mix(far[id(S, c, r + 1)], far[id(S, c + 1, r + 1)], a), b), half = mix(far[id(S, S.C - 1, r)], far[id(S, S.C - 1, r + 1)], b), y = L * gy / (S.R - 1); F.push(w, y, 0, y / 1.775); E.push(half - abs(w), L - y); } }
+      else { const f = angle(gx), L = long(f), c = min(Math.floor(gx), S.C - 2), r = min(Math.floor(gy), S.R - 2), a = gx - c, b = gy - r, w = mix(mix(far[id(S, c, r)], far[id(S, c + 1, r)], a), mix(far[id(S, c, r + 1)], far[id(S, c + 1, r + 1)], a), b), half = mix(far[id(S, S.C - 1, r)], far[id(S, S.C - 1, r + 1)], b), y = L * gy / (S.R - 1); F.push(w, y, 0, y / TRAIN); E.push(half - abs(w), L - y); } }
       for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = o + j * (U + 1) + i, c = a + U + 1; T.push(a, c, c + 1, a, c + 1, a + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setAttribute('aF', new THREE.Float32BufferAttribute(F, 4)); g.setAttribute('aD', new THREE.Float32BufferAttribute(E, 2)); g.setIndex(T); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4); for (const m of this.group.children) { m.geometry.dispose(); m.geometry = g; }
   }
@@ -112,7 +120,7 @@ export class Gown {
       if (own > .02) { const m = a.at(B.pelvis, HIP), f = [0, 1, 2].map(k => (a.P[SIDE[0].foot][k] + a.P[SIDE[1].foot][k]) / 2 - m[k]); D = unit(mix3(D, unit(f), own)); const q = X[0] * D[0] + X[1] * D[1] + X[2] * D[2]; X = unit([X[0] - D[0] * q, X[1] - D[1] * q, X[2] - D[2] * q]); O = cross(D, X); }
       const S = SKIRT, back = qrot(a.Q[B.pelvis], [0, 0, 1]), bl = hypot(back[0], back[2]) || 1, bs = back[0] / bl, bc = back[2] / bl, be = still * (1 - wing) * (1 - dive), fl = 1 - be, open = ss(3, 8, run), M = a.at(B.pelvis, HIP); this.yaw[0] = bs; this.yaw[1] = bc;
       for (let c = 0; c < S.C; c++) { const f = angle(c), i0 = id(S, c, 0), j0 = i0 * 3, q = a.at(B.pelvis, [REST[j0], REST[j0 + 1], REST[j0 + 2]]); A1[j0] = q[0]; A1[j0 + 1] = q[1]; A1[j0 + 2] = q[2]; const sf = sin(f), cf = cos(f), k = (S.col + c) * 3; U[k] = sf * bc + cf * bs; U[k + 1] = 0; U[k + 2] = cf * bc - sf * bs;
-        const px = q[0] - M[0], py = q[1] - M[1], pz = q[2] - M[2], pS = px * D[0] + py * D[1] + pz * D[2], pR = px * X[0] + py * X[1] + pz * X[2], pU = px * O[0] + py * O[1] + pz * O[2], w7 = 7 * f + 1.1 * sin(2 * f + .6), cw = cos(w7), sw = sin(w7);
+        const px = q[0] - M[0], py = q[1] - M[1], pz = q[2] - M[2], pS = px * D[0] + py * D[1] + pz * D[2], pR = px * X[0] + py * X[1] + pz * X[2], pU = px * O[0] + py * O[1] + pz * O[2], w7 = 11 * f + 1.3 * sin(2 * f + .6), cw = cos(w7), sw = sin(w7);
         for (let r = 1; r < S.R; r++) { const i = id(S, c, r), j = i * 3, y = down[i] * grow; let tx = 0, ty = 0, tz = 0;
           if (be > 1e-3) { const bx = (REST[j] - REST[j0]) * grow, bz = (REST[j + 2] - REST[j0 + 2]) * grow; tx = (q[0] + bx * bc + bz * bs) * be; ty = (q[1] + (REST[j + 1] - REST[j0 + 1]) * grow) * be; tz = (q[2] - bx * bs + bz * bc) * be; }
           if (fl > 1e-3) { const fo = f * (1 - .24 * open * ss(.15, .7, y)), g = ss(0, .55, y), am = .050 * ss(.25, 1, y), p = y * .97 + pS, e = mix(pR, sin(fo) * (.155 + .27 * y), g) + am * .6 * sw * cos(fo), n = mix(pU, cos(fo) * (.105 + .10 * y) + .035, g) + am * cw + ss(.2, 1.4, y) * gust * (.085 * sin(wv - 5.2 * y + e * 1.6) + .024 * sin(wv * 1.7 - 11 * y - e * 3 + 1)); tx += (M[0] + D[0] * p + X[0] * e + O[0] * n) * fl; ty += (M[1] + D[1] * p + X[1] * e + O[1] * n) * fl; tz += (M[2] + D[2] * p + X[2] * e + O[2] * n) * fl; }
@@ -124,7 +132,7 @@ export class Gown {
         for (let c = 0; c < S.C; c++) { const i = id(S, c, r), j = i * 3, t = c / S.C * TAU, ct = cos(t), st = sin(t), h = (1 - ct) / 2;
           if (r === S.R - 1 || !r) { const u = (S.col + c) * 3; if (!r) { U[u] = -e2[0] * ct + n2[0] * st; U[u + 1] = -e2[1] * ct + n2[1] * st; U[u + 2] = -e2[2] * ct + n2[2] * st; } }
           if (!free[i]) { A1[j] = c0[0] + (n[0] * st - e[0] * ct) * R_; A1[j + 1] = c0[1] + (n[1] * st - e[1] * ct) * R_; A1[j + 2] = c0[2] + (n[2] * st - e[2] * ct) * R_; if (!r) continue; }
-          const y = ho * h, z = st * wd + .020 * w * cos(3 * t + 1 + S.side) * h + w * h * gust * (.055 * sin(wv * 1.1 - 7 * y + S.side * 2) + .018 * sin(wv * 1.9 - 13 * y + 1)); for (let m = 0; m < 3; m++) T[j + m] = c0[m] - e[m] * R_ * ct * (1 - h) + d[m] * y + n[m] * z; G[i] = free[i] ? h * mix(.0085, .020, wing) : 0; } } }
+          const y = ho * h, z = st * wd * (1.25 - .75 * h * h) + .020 * w * cos(3 * t + 1 + S.side) * h + w * h * gust * (.055 * sin(wv * 1.1 - 7 * y + S.side * 2) + .018 * sin(wv * 1.9 - 13 * y + 1)); for (let m = 0; m < 3; m++) T[j + m] = c0[m] - e[m] * R_ * ct * (1 - h) + d[m] * y + n[m] * z; G[i] = free[i] ? h * mix(.0085, .020, wing) : 0; } } }
     this.hook = still * (1 - wing) * (1 - dive); this.damp = mix(8, 3, 1 - still) * (1 - .7 * wing) + .8;
   }
   drape(a, e, grow) { this.aim(a, [0, 0, 0], 0, grow, 0); this.A0.set(this.A1); this.K0.set(this.K1); this.x.set(this.T); for (const i of this.pins) for (let k = 0; k < 3; k++) this.x[i * 3 + k] = this.A1[i * 3 + k]; this.v.fill(0); }

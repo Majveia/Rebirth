@@ -27,7 +27,7 @@ export default {
   id: 'vesper', name: 'VESPER', title: 'The City That Prayed', spawn: [0, .1, 420], yaw: 0, walkWater: true, water: { y: 0, mode: 'glass', mirrorLife: 1, memory: .6, street: .3, shed: 3.4, breath: .3, gold: .7, veil: [0, 0, 0, 24], motes: 0 },
   land: { size: SIZE, res: 2048, spacing: .25, glsl: LAND, detail: DETAIL, uniforms: streetU, surfacePars: PARS, surface: STREET, albedo: [.04, .04, .045], rough: .4 },
   roomGLSL: ROOM, roomUniforms: neonU,
-  look: l => ({ sunDir: [.2, .9, .3], sunColor: [0, 0, 0], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [mix(.0016, .0009, l), .010, 0, .9], fogSun: [0, 0, 0, .7], mist: [mix(.0030, .0026, l), .030, 0, .6], shaft: [1, 1, 1, 200], wind: [.3, -.5, .3], ember: [1, .56, .2, 2], grade: { exposure: mix(1.15, 1.0, l), autoMin: .55, autoMax: 1.9, bloom: mix(.085, .10, l), halation: .45, vignette: .28 } }),
+  look: l => ({ sunDir: [.2, .9, .3], sunColor: [0, 0, 0], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [mix(.0016, .0007, l), .010, 0, .9], fogSun: [0, 0, 0, .7], mist: [mix(.0030, .0015, l), .030, 0, .6], shaft: [1, 1, 1, 200], wind: [.3, -.5, .3], ember: [1, .56, .2, 2], grade: { exposure: mix(1.15, 1.0, l), autoMin: .55, autoMax: 1.9, bloom: mix(.085, .10, l), halation: .45, vignette: .28 } }),
   cine: { vista: [0, -1], arriveHeight: 90, arriveBack: 60, reveal: kindle },
   skyGLSL: `${SKY_LIB}
     // low cloud over a drowned city: dead it holds nothing but a little cold grey; alive it carries every colour the streets throw at it, and over the nave it has opened

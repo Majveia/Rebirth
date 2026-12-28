@@ -48,7 +48,7 @@ export const fromEye = (s, f, u) => [0, 1, 2].map(k => E.C[k] + s * E.e[k] + f *
 export const lidEdges = s => { const g = gOpen(s), c = E.shut * RAD; return [c + (E.up * RAD - c) * g, c + (E.low * RAD - c) * g]; };
 function eye(d, ax, y, z) {
   const [s, fw, up] = toEye(ax, y, z); if (s * s + fw * fw + up * up > 12) return d; const rho = sqrt(fw * fw + up * up), phi = Math.atan2(up, fw), g = gOpen(s), [hi, lo] = lidEdges(s), wedge = rho * max(phi - hi, lo - phi) + .16 * (1 - min(1, g * 7));
-  let o = ell(s, rho, 0, E.rx, E.r, 9); if (wedge > -.05) o -= .045 * exp(-sq((wedge - .05) / .09)) * min(1, g * 2); o += .07 * exp(-sq((phi - E.fold * RAD) * rho / .075)) * g; d = smin(d, o, lerp(.95, .13, sstep(-50, -14, phi / RAD)) * lerp(1, .5, sstep(1.2, 1.9, abs(s))));
+  let o = ell(s, rho, 0, E.rx, E.r, 9); if (wedge > -.05) o -= .045 * exp(-sq((wedge - .05) / .09)) * min(1, g * 2); o += .062 * exp(-sq((phi - E.fold * RAD) * rho / .17)) * g; d = smin(d, o, lerp(.95, .13, sstep(-50, -14, phi / RAD)) * lerp(1, .5, sstep(1.2, 1.9, abs(s))));
   const cav = max(ell(s, rho, 0, E.rx - .2, E.r - E.lid, 9), -.15 - fw); d = smax(d, -cav, .02); return smax(d, -max(wedge, .9 - rho, -fw), .15);
 }
 /** signed distance to the face in units; x may have either sign */
