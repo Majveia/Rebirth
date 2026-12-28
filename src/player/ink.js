@@ -21,15 +21,19 @@ vec2 webOf(vec2 q, float px){ q += (vec2(vnoise(q*1.9), vnoise(q*1.9+17.))-.5)*.
 // needs HERO (body.js) and INK before it
 export const CLOTH = /* glsl */`
 // what is left of a black figure far away: a breath of the light around it, so that it stays a shape
-vec3 far_(vec3 P, vec3 N){ float px = pxAt(P), k = smoothstep(.012, .055, px); return k <= 0. ? vec3(0) : textureLod(tEnv, normalize(N+vec3(0., .35, 0.)), 5.).rgb*uAmbient*.080*k; }
+vec3 far_(vec3 P, vec3 N){ float px = pxAt(P), k = smoothstep(.012, .055, px); if (k <= 0.) return vec3(0); vec3 c = textureLod(tEnv, normalize(N+vec3(0., .35, 0.)), 5.).rgb*uAmbient*.080; return c*min(1., .016/max(lum(c), 1e-5))*k; }
+// a fold never shows the eye its far side; and fibres standing up at the edge of a form swallow the sky that a polished black would mirror there
+void matt(inout Surface s, vec3 V){ float nv = dot(s.N, V); if (nv < 0.) { s.N = -s.N; nv = -nv; } if (nv < .12) s.N = normalize(s.N+V*(.12-nv)); s.ao *= mix(.25, 1., smoothstep(.02, .50, nv)); }
 // black cloth: grey lines scratched out of ink where light falls, a web of thread over it. q: metres across and along the fall of the cloth
 void inkCloth(vec2 q, float px, float web, inout Surface s, vec3 V){
-  s.model = M_LIT; s.rough = .82; float l = lightness(vWP, s.N, s.ao), e = 1.-saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), t = max(.30, smoothstep(.22, .95, l)); s.albedo = INKED; // a few lines even in the shade: hair is solid black, cloth never quite
+  matt(s, V);
+  s.model = M_LIT; s.rough = .84; s.metal = .72; float l = lightness(vWP, s.N, s.ao), e = 1.-saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), t = max(.30, smoothstep(.22, .95, l)); s.albedo = INKED; // a few lines even in the shade: hair is solid black, cloth never quite
   float a = strokes(q.x, q.y, max(t, .8*smoothstep(.35, .9, e))), b = strokes(q.x*.62+q.y*.78, q.y*.62-q.x*.78, smoothstep(.60, 1., l)*.8)*near; s.albedo = mix(s.albedo, CHALK, max(a, b*.7)*mix(.17, .60, near)*(.10+.90*t));
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); float c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near), heat = uLive.x*1.6+uLive.y; vec3 th = mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)); s.albedo = mix(s.albedo, th, c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
-  s.emissive += (rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., s.ao)+far_(vWP, s.N))*mix(1., .30+1.5*a, near); // where the form turns away the light is drawn too
+  float open_ = s.ao; s.ao *= mix(.26, 1., max(a, b)*.8); // between the lines there is nothing for a glow to fall on: ink answers no light
+  s.emissive += (rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)+far_(vWP, s.N))*mix(1., .30+1.5*a, near); // where the form turns away the light is drawn too
 }
 // blood-red satin: it shines in its own colour, and keeps a glimmer of it where everything else is black. q: metres across the lines, metres along them
-void silk(vec2 q, float px, inout Surface s, vec3 V){ s.model = M_LIT; s.metal = .82; s.rough = .50; float l = lightness(vWP, s.N, s.ao), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)); s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l));
-  s.emissive += vec3(1., .012, .030)*(.085*lum(textureLod(tEnv, normalize(s.N+vec3(0., .4, 0.)), 5.).rgb*uAmbient)*(1.+1.2*smoothstep(.012, .055, px))+.0035*uHalo.w)*s.ao*(1.-.6*pen); }
+void silk(vec2 q, float px, inout Surface s, vec3 V){ matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float l = lightness(vWP, s.N, s.ao), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)); s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); float open_ = s.ao; s.ao *= .42;
+  s.emissive += vec3(1., .012, .030)*min(.085*lum(textureLod(tEnv, normalize(s.N+vec3(0., .4, 0.)), 5.).rgb*uAmbient)+.0040*uHalo.w, .070)*(1.+1.2*smoothstep(.012, .055, px))*open_*(1.-.6*pen); } // never so bright that the film turns it orange
 `;
