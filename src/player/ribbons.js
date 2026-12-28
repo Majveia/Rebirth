@@ -9,7 +9,7 @@ import { hero, dataTex, HERO, VPARS } from './body.js';
 import { INK, CLOTH } from './ink.js';
 const M = 24, ROW = TRAIN / (SKIRT.R - 1), { sin, cos, hypot, exp, max, min, floor } = Math, TAU = Math.PI * 2;
 // kind 0 silk, 1 cord; root in the bind pose (or the tip of a sleeve), length, half width, where on the back of the gown it lies (columns from the middle)
-const BANDS = [{ kind: 0, p: [.016, 1.030, .172], len: 1.34, w: .052, col: 1.35, s: 1 }, { kind: 0, p: [-.018, 1.030, .174], len: 1.10, w: .049, col: -1.45, s: -1 }, { kind: 1, p: [.008, 1.022, .186], len: .66, w: .0034, col: .30, s: .5 }, { kind: 1, p: [-.006, 1.022, .186], len: .80, w: .0034, col: -.35, s: -.6 }, { kind: 1, sleeve: 0, len: .46, w: .0026, s: 1 }, { kind: 1, sleeve: 1, len: .52, w: .0026, s: -1 }];
+const BANDS = [{ kind: 0, p: [.016, 1.030, .172], len: 1.15, w: .052, col: 1.35, s: 1 }, { kind: 0, p: [-.018, 1.030, .174], len: .96, w: .049, col: -1.45, s: -1 }, { kind: 1, p: [.008, 1.022, .186], len: .66, w: .0034, col: .30, s: .5 }, { kind: 1, p: [-.006, 1.022, .186], len: .80, w: .0034, col: -.35, s: -.6 }, { kind: 1, sleeve: 0, len: .46, w: .0026, s: 1 }, { kind: 1, sleeve: 1, len: .52, w: .0026, s: -1 }];
 const K = BANDS.length;
 export class Ribbons {
   constructor() {

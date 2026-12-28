@@ -30,6 +30,6 @@ void inkCloth(vec2 q, float px, float web, inout Surface s, vec3 V){
   s.emissive += (rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., s.ao)+far_(vWP, s.N))*mix(1., .30+1.5*a, near); // where the form turns away the light is drawn too
 }
 // blood-red satin: it shines in its own colour, and keeps a glimmer of it where everything else is black. q: metres across the lines, metres along them
-void silk(vec2 q, float px, inout Surface s, vec3 V){ s.model = M_LIT; s.metal = .82; s.rough = .50; float l = lightness(vWP, s.N, s.ao), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)); s.albedo = vec3(.200, .0024, .0060)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l));
-  s.emissive += vec3(1., .012, .030)*(.115*lum(textureLod(tEnv, normalize(s.N+vec3(0., .4, 0.)), 5.).rgb*uAmbient)*(1.+1.2*smoothstep(.012, .055, px))+.0035*uHalo.w)*s.ao*(1.-.6*pen); }
+void silk(vec2 q, float px, inout Surface s, vec3 V){ s.model = M_LIT; s.metal = .82; s.rough = .50; float l = lightness(vWP, s.N, s.ao), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)); s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l));
+  s.emissive += vec3(1., .012, .030)*(.085*lum(textureLod(tEnv, normalize(s.N+vec3(0., .4, 0.)), 5.).rgb*uAmbient)*(1.+1.2*smoothstep(.012, .055, px))+.0035*uHalo.w)*s.ao*(1.-.6*pen); }
 `;
