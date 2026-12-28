@@ -8,6 +8,7 @@ G.tSkyLow ||= { value: null };                    // the same, tiny, with mips: 
 G.tStars ||= { value: null };                     // star catalogue, one texel per cell
 G.tGiant ||= { value: null };                    // a ringed giant (see giant.js)
 G.tCirrus ||= { value: null };                   // high ice clouds, one square that repeats (see cirrus.js)
+G.tLuna ||= { value: null };                      // the near side of the moon (see luna.js)
 G.tAir ||= { value: null };                       // sky-view table of the atmosphere (see air.js)
 G.uAir ||= { value: new THREE.Vector4(0, 1, 1, 0) };
 
@@ -19,7 +20,7 @@ export const SKY_CORE = /* glsl */`
 #define SK_B ${STAR_GRID.B}.
 #define SK_C ${STAR_GRID.C}.
 #define SK_REF 3.05e-6
-uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir, tGiant, tCirrus; uniform vec4 uAir;
+uniform samplerCube tSkyMap, tSkyLow; uniform sampler2D tStars, tAir, tGiant, tCirrus, tLuna; uniform vec4 uAir;
 float skReact = 0.;      // how fast this sky pixel moves by itself (meteors): tells TAA to trust history less
 float skHG(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(4.*PI*k*sqrt(k)); }
 

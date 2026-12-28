@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { Pass, rt, NEAREST } from '../core/fsq.js';
 import { G, F } from '../core/globals.js';
-import { SKY_LIB, USES_PAINT, USES_GIANT, USES_CIRRUS } from '../glsl/sky.js';
+import { SKY_LIB, USES_PAINT, USES_GIANT, USES_CIRRUS, USES_LUNA } from '../glsl/sky.js';
 import { GIANT_PAINT } from '../glsl/sky/giant.js';
 import { CIRRUS_SEED, CIRRUS_COMB, CIRRUS_PACK } from '../glsl/sky/cirrus.js';
+import { LUNA_PAINT } from '../glsl/sky/luna.js';
 import { STAR_GRID } from '../glsl/sky/core.js';
 import { FACE_DIR, NOISE3, NURSERIES, CATALOGUE, GALAXY_PAINT, FIELD_MAX } from '../glsl/sky/paint.js';
 
@@ -20,6 +21,7 @@ export class SkyMap {
   /** stars where the painted sky has light for them */
   sow(glsl) { if (this.sown === glsl) return; this.sown = glsl; const p = new Pass('sky-catalogue', { frag: `${SKY_LIB}${NOISE3}${NURSERIES}${glsl}${CATALOGUE}` }); p.render(this.engine.renderer, this.stars); p.dispose(); }
   giant() { if (this.card) return; const n = F.test ? 768 : 1024, p = new Pass('sky-giant', { frag: `${NOISE3}${GIANT_PAINT}` }); this.card = rt(n, n, { type: THREE.UnsignedByteType, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); p.render(this.engine.renderer, this.card); p.dispose(); G.tGiant.value = this.card.texture; }
+  luna() { if (this.moon) return; const n = this.engine.quality.id === 'low' ? 512 : 768, p = new Pass('sky-luna', { frag: `${NOISE3}${LUNA_PAINT}` }); this.moon = rt(n, n, { type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); p.render(this.engine.renderer, this.moon); p.dispose(); G.tLuna.value = this.moon.texture; }
   /** three steps: where the ice is born, how it is combed out, and which flank of every fibre is which */
   cirrus() {
     if (this.ice) return; const q = this.engine.quality.id, n = q === 'low' ? 512 : 1024, r = this.engine.renderer, tile = { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }, seed = rt(n, n, tile), comb = rt(n, n, tile); this.ice = rt(n, n, { ...tile, type: THREE.UnsignedByteType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: q === 'low' ? 2 : 8 });
@@ -29,7 +31,7 @@ export class SkyMap {
   /** face size: about one texel per internal pixel at a 55° lens */
   size() { const want = new URLSearchParams(location.search).get('sky'); if (want) return +want; const px = this.engine.H * this.engine.scale; if (F.test) return px < 480 ? 768 : 1024; return { low: 512, medium: 1024, high: 1536, ultra: 2048 }[this.engine.quality.id] || 1024; }
   setRealm(realm) {
-    const own = realm.skyGLSL.replace(SKY_LIB, ''), glsl = realm.skyPaint || GALAXY_PAINT; this.active = USES_PAINT.test(own); if (USES_GIANT.test(own)) this.giant(); if (USES_CIRRUS.test(own)) this.cirrus(); this.probe?.dispose(); this.probe = null; if (!this.active) return;
+    const own = realm.skyGLSL.replace(SKY_LIB, ''), glsl = realm.skyPaint || GALAXY_PAINT; this.active = USES_PAINT.test(own); if (USES_GIANT.test(own)) this.giant(); if (USES_CIRRUS.test(own)) this.cirrus(); if (USES_LUNA.test(own)) this.luna(); this.probe?.dispose(); this.probe = null; if (!this.active) return;
     if (F.test) this.probe = new Pass('sky-probe', { defines: { SKY_PROBE: 1 }, uniforms: { ...(realm.skyUniforms || {}) }, frag: `${realm.skyGLSL}\nvoid main(){ vec2 uv = vec2(vUV.x, fract(vUV.y*2.)); vec3 rd = viewRay(uv); if (vUV.y > .5) rd.y = abs(rd.y); vec3 c = skyColor(rd, 1., 1.); o = vec4(skSeen, c.x*1e-6); }` });
     const n = this.size(); if (this.source === glsl && this.high.width === n) return; this.source = glsl; this.sow(glsl); const r = this.engine.renderer;
     this.paint?.dispose(); this.paint = new Pass('sky-paint', { uniforms: { uFace: this.uFace, uTile: this.uTile }, frag: `${FACE_DIR}${NOISE3}${NURSERIES}${glsl}\nvoid main(){ vec4 f = sqrt(saturate(skyPaint(faceDir(uTile.xy+vUV*uTile.z))/${FIELD_MAX})); o = f+(vec4(pcg3(uvec3(gl_FragCoord.xy, uFace+7.)), 0).xyzx*U2F-.5)/255.; }` });

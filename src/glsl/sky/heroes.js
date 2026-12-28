@@ -19,11 +19,11 @@ vec3 skyNox(vec3 rd, float life, float detail){
 vec3 skyAurum(vec3 rd, float life, float detail){ vec3 c = skAir(rd), T = skAirT, s = uSunDir; float mu = dot(rd, s), px = 2.*uProjInfo.y*uRes.w; c *= 1.-vec3(.58,.64,.68)*(life*smoothstep(-.10, .66, mu)*(1.-exp(-6.8*sqrt(max(1.-mu, 0.))))); c *= mix(vec3(1), vec3(.62,.80,1.34), life*smoothstep(.06, .62, rd.y));   // the haze around the sun may not outshine the land; overhead the rose turns ultramarine
   if (detail < .5 || rd.y < -.03) return c;
   float up = smoothstep(-.012, .004, rd.y), K = uAir.y*.10+.35; vec3 r = normalize(vec3(-s.z, 0., s.x)), u = cross(r, s);
-  vec4 g = skGiant(rd, vec3(0.4173,0.1564,-0.8952), .185, vec3(-0.4103,0.8888,0.2042), s, px); float day = smoothstep(.10, .55, lum(g.rgb)); vec3 b = mix(g.rgb, lum(g.rgb)*vec3(1.03,1.02,1.16), day*.70)*K*(1.35+4.2*day)/(.35+.65*sqrt(T)); float hide = g.a;   // where the sun strikes, cream, brighter than any land
+  skSink = smoothstep(-.012, .088, rd.y); vec4 g = skGiant(rd, vec3(0.4173,0.1564,-0.8952), .185, vec3(-0.4103,0.8888,0.2042), s, px); float day = smoothstep(.10, .55, lum(g.rgb)); vec3 b = mix(g.rgb, lum(g.rgb)*vec3(1.03,1.02,1.16), day*.70)*K*(1.35+4.2*day)/(.35+.65*sqrt(T)); float hide = g.a;   // where the sun strikes, cream, brighter than any land
   float go = smoothstep(.02, 1., life); vec3 m1 = normalize(s+r*.52*go+u*.03*go); vec4 m = skMoon(rd, m1, .0202, s, 3.1, px); float m0 = m.a*(1.-go)*(1.-go); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);   // while it covers the sun the moon is a hole in the sky
   m = skMoon(rd, vec3(.0524,.3894,-.9196), .0098, s, 8.7, px); b = b*(1.-m.a)+m.rgb*K; hide = max(hide, m.a);
   if (life < .95) b += stars(rd, .9)*(1.-smoothstep(0., .04, hide))*(1.-life)*skDrown(c);
-  c = c*(1.-m0*.90*up)*(1.-(g.a*.42+.45*skBow)*up)+b*T*up;   // a world without light is darker than the air before it, whatever physics says: it has a body
+  c = c*(1.-m0*.90*up)*(1.-(g.a*vec3(.66,.69,.56)+.45*skBow)*up)+b*T*up;   // a world without light is darker than the air before it, whatever physics says: it has a body, and its night is violet
   float d = smoothstep(.90, .62, dot(rd, vec3(.4173,.1564,-.8952)))*(.45+.55*life)*mix(.14, 1., smoothstep(.995, .78, mu)); if (d > .002) d *= skSheet(rd, px, .7); vec3 lit = uSunColor*(min(skHG(mu, .62)*.62, .13)+.085)*(1.+skEdge); c = c*(1.-d*.35)+lit*d*sqrt(T)*up;   // high dust catches the last light
   return c+skSun(rd, s, .0190, skSunT(), m1, 1.055, px)*up*(1.-d*.4); }
 
