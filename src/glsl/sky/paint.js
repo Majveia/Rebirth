@@ -62,11 +62,11 @@ vec4 skyPaint(vec3 q){
 
 // The last sky (Omega): no galaxy of our own any more, only the light of all the others, strung along the web that holds them.
 export const WEB_PAINT = /* glsl */`
-float rope(ivec3 i, ivec3 j){ float h = h3((i+j)*7+13).x*.5+.5; return h < .46 ? 0. : .16+1.1*pow((h-.46)/.54, 1.5); }   // every wall between two voids has its own strength: half carry nothing, a few are ropes
+float rope(ivec3 i, ivec3 j){ float h = h3((i+j)*7+13).x*.5+.5; return .085+1.15*pow(max(h-.30, 0.)/.70, 2.3); }   // every wall between two voids has its own strength: all carry a breath of gas, a few are ropes
 vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.7+2.); W += .034*vn3(W*8.9+5.); W += .014*vn3(W*21.+1.);
   // walls between great voids: where the two nearest of a scattered crowd of centres are equally far away. Three equally far: a knot. The five nearest are kept, and every pair of them has its say, so that nothing breaks off where one neighbour takes over from another
   vec3 p = W*3.9, g = floor(p); ivec3 I[5]; float D[5]; for (int i=0;i<5;i++) D[i] = 9.; for (int z=-1;z<=1;z++) for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++){ ivec3 i = ivec3(g)+ivec3(x,y,z); float d = distance(p, vec3(i)+.5+.48*h3(i+31)); for (int k=0;k<5;k++) if (d < D[k]){ float e = D[k]; ivec3 j = I[k]; D[k] = d; I[k] = i; d = e; i = j; } }
-  float quiet = 1.-.94*exp(-sq(distance(q, vec3(-.109,.592,-.798))/.40))-.94*exp(-sq(distance(q, vec3(-.802,.101,-.589))/.42)), thread = 0., veil = 0.;   // above the hole and at the left hand the sky is left empty
+  float quiet = (1.-.70*exp(-sq(distance(q, vec3(-.109,.592,-.798))/.34)))*sq(.30+1.05*smoothstep(-.50, .55, gn(q*2.7+61.)+.5*gn(q*6.3+9.))), thread = 0., veil = 0.;   // it comes and goes along its length, and above the hole the sky is nearly empty
   for (int i=0;i<4;i++) for (int j=i+1;j<5;j++){ float s = rope(I[i], I[j])*quiet, e = D[j]-D[i], m = D[i]+D[j]-2.*D[0]; thread += s*exp(-sq(e/.066)-m/.075); veil += s*exp(-e/.17-m/.22); }
   float a = D[0], b = D[1], c = D[2], s1 = rope(I[0], I[1])*quiet, s2 = rope(I[0], I[2])*quiet, s3 = rope(I[1], I[2])*quiet, gas = fil(W*7.+4., 7), fine = gn(q*41.)*.6+gn(q*89.)*.4, big = smoothstep(-.55, .75, w0.z+.6*gn(q*3.1+8.)), wall = b-a, wal2 = c-a, node = min(s1*s2+s2*s3+s1*s3, 1.)*exp(-sq(wal2/.085))*exp2(1.7*gas+1.3*fine); thread *= exp2(1.9*gas+1.7*fine); veil *= exp2(1.7*gas);   // ropes of gas with a rounded back: a sharp spine reads as lightning
   // where three ropes meet: a small round glow. r = how far away that place is, from the way the three distances change here
@@ -74,7 +74,7 @@ vec4 skyPaint(vec3 q){ vec3 w0 = vn3(q*1.6+3.), W = q+.20*w0; W += .085*vn3(W*3.
   // inside every rope one thread of light. x = distance to the spine in texels. It wanders, swells from a hair to six of them and fades to a tenth
   float s = dot(vec3(I[0]-I[1]), vec3(1.,7.1,43.)) > 0. ? wall : -wall, x = s/clamp(length(vec2(dFdx(s), dFdy(s))), 1e-4, .05)-15.*gn(q*6.1+17.3)-4.*gn(q*17.+3.), v = gn(q*7.3+40.)+.5*gn(q*19.+9.), wd = mix(.60, 1.9, smoothstep(-.10, .55, gn(q*4.9+71.)+.5*v));
   float light = s1*(exp(-sq(x/wd))+.05*exp(-abs(x)/6.))*exp2(3.2*v-.1)*smoothstep(.0, .05, c-b)*smoothstep(.30, .10, wall);
-  return vec4(.0010+.012*thread*big+.040*node, .50*min(light, 1.9)*(.35+.65*big), .012*node+.0016*thread*big*big+knot, .0120*veil*(.25+big)+.034*thread*(.15+big)+.040*node); }`;
+  return vec4(.0010+.012*thread*big+.040*node, .50*min(light, 1.9)*(.35+.65*big), .012*node+.0016*thread*big*big+knot, .0085*veil*(.25+big)+.024*thread*(.15+big)+.055*node); }`;
 
 // Stars. Three times as many with every fainter magnitude, in one unbroken law over the three layers, and as many as there is light left after the dust.
 export const CATALOGUE = /* glsl */`

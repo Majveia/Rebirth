@@ -17,7 +17,7 @@ const TOWERS = [...Array.from({ length: 6 }, (_, i) => { const a = i / 6 * 6.283
 export default {
   id: 'caelum', name: 'CAELUM', title: 'The Upward Sea', spawn: [0, 0, 44], yaw: 0, voidY: -96, walkWater: false, cine: { reveal: wake },
   look: l => ({ sunDir: [-.42, .042, -.86], sunColor: [.05 + l * 2.75, .065 + l * 1.55, .11 + l * .95], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [.00004, .004, 0, .9], fogSun: [1, 1, 1, .7], mist: [0, .16, 0, .8], shaft: [1, 1, 1, 160], wind: [.55, -.83, .8], ember: [1, .56, .2, 1.8], grade: { exposure: 1.0, autoMin: .7, autoMax: 1.6, bloom: .06, halation: .2, vignette: .2 } }),
-  clouds: l => ({ sea: -150, swell: 78, tower: 900 - 180 * l, haze: 5200 + 5200 * l, storm: 1 - l, sun: 1 - .35 * l, disc: .033, path: 2 * l, rays: .00005 * l, wind: [3, 0, -5], towers: TOWERS }),
+  clouds: l => ({ sea: -150, swell: 78, tower: 900 - 180 * l, haze: 5200 + 5200 * l, storm: 1 - l, sun: 1 - .35 * l, disc: .0245, path: 2 * l, rays: .00005 * l, wind: [3, 0, -5], towers: TOWERS }),
   skyGLSL: `${SKY_LIB} vec3 skyColor(vec3 rd, float life, float detail){ return skyCaelum(rd, life, detail); }`,
   build(k) {
     const { scene, world, engine } = k, story = world.story, list = ISLES.map(([x, y, z, R, depth, seed, falls]) => ({ x, y, z, R, depth, seed, falls })), isles = new Isles({ ...k, list }), via = new Viaduct(k), surf = stone({ name: 'ruin', pale: [.66, .62, .57], dark: [.40, .365, .34], course: 0, crack: 5, seam: .035, few: .56, moss: [.10, .16, .07], extra: 's.albedo = mix(s.albedo, s.albedo*vec3(.72,.80,.92), 1.-al);' });

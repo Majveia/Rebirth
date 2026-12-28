@@ -34,5 +34,5 @@ vec3 skyCaelum(vec3 rd, float life, float detail){ vec3 c = skAir(normalize(vec3
   if (roof > .01){ vec2 p = rd.xz/(rd.y+.10); float n = textureLod(tNoise3, vec3(p*.16+uTime*.0016, .2), 0.).x*.6+textureLod(tNoise3, vec3(p*.47-uTime*.0021, .7), 0.).x*.4; c *= mix(1., .35+1.35*smoothstep(.25, .85, n), roof); }
   else if (rd.y > .30) c += stars(rd, .8)*T*smoothstep(.30, .80, rd.y)*skDrown(c*.6);
   vec3 lit = uSunColor*(min(skHG(dot(rd, s), .62)*1.1, .42)+.13)*(1.+skEdge); c = c*(1.-d*.30)+lit*d*sqrt(T)*up;
-  return life > .01 ? c+skSun(rd, s, .033, vec3(.0237,.0200,.0146), s, -1., px)*up*life*(1.-d*.25) : c; }
+  return life > .01 ? c+skSun(rd, s, .0245, vec3(.0237,.0200,.0146), s, -1., px)*up*life*(1.-d*.25) : c; }
 `;
