@@ -4,7 +4,7 @@ A playable, real-time universe in three.js, told as a film you can walk through.
 
 > Once, there was a last star. It ended the way a song ends… They say the dark after it was complete. They are wrong. Look down.
 
-You are the Pilgrim: a figure of ink and porcelain that seems to have stepped out of a drawing, black hair, a face mended with one line of gold, sleeves lined with the night sky, a raven, a sword that is drawn rather than forged, and behind the head a sun somebody sketched by hand. You stand on a black mirror sea. The sky above is dead. Its reflection still blazes. Six worlds are asleep: surf, leap, fly and sing through them, ring their bells, and each one wakes in a wave of light that crosses the land. Then its Eye opens and you dive into the next. Behind the last world lie the Dreams, which never end: every number is another land.
+You are the Pilgrim: a figure of ink and porcelain that seems to have stepped out of a drawing, solid black, bare white, one red sash, a face mended with one line of gold, a raven, a sword that is drawn rather than forged, and behind the head, always, a disc of pale gold like the sun of an icon. When you sing it bursts, and the lining of the robe opens to the stars. You stand on a black mirror sea. The sky above is dead. Its reflection still blazes. Six worlds are asleep: surf, leap, fly and sing through them, ring their bells, and each one wakes in a wave of light that crosses the land. Then its Eye opens and you dive into the next. Behind the last world lie the Dreams, which never end: every number is another land.
 
 **It is a work in progress.** What is missing or untested is listed honestly [below](#what-to-know).
 
@@ -55,7 +55,7 @@ Every world hides a creature as large as the place it lives in. It wakes with th
 - **Aurum**: sand mantas that surface from the dunes like winged suns and take you along.
 - **Sylva**: a stag of light as tall as the nave, with a chapel of antlers on its brow.
 - **Caelum**: a pod of pearl whales with gardens on their backs.
-- **Vesper**: a processional dragon, two hundred metres of black lacquer, gold leaf and neon, that everybody took for a broken sign around the rose window. When it wakes it drinks the light of the whole city, holds its breath, and gives everything back with its voice. Surf down the avenue and it races you, drums and firecrackers and all.
+- **Vesper**: a processional dragon, two hundred metres of black lacquer, gold leaf and neon, that everybody took for a broken sign around the rose window. When it wakes it drinks the light of the whole city, holds its breath, and gives everything back with its voice. Then it comes to you, and in the black of its eye you see yourself. Surf down the avenue and it races you, drums and firecrackers and all.
 
 ## How it is made
 
@@ -67,7 +67,7 @@ Nearly everything you see is computed: there are no textures, no photographs and
 - **Water.** A true planar mirror that can remember another sky than the one above it, ripples that answer your feet, shorelines, foam and caustics.
 - **Land.** Streaming clipmap terrain with eroded heightfields on 2 to 4 km tori, walked on with the same function that draws it.
 - **Life.** One field, `lifeAt(x, z)`, says how awake each point of a world is. Colour, wind, leaves, light, sound and score all read it, so the wave of rebirth is one event everywhere at once.
-- **Hero.** A procedural animation system: gait, foot and hand IK, balance, momentum, simulated gown, sleeves and hair, a halo of drawn strokes that lights what it touches, and a body that breaks and mends.
+- **Hero.** A procedural animation system: gait, foot and hand IK, balance, momentum, simulated gown, sleeves and hair, a drawn sun that lights what it touches, and a body that breaks and mends.
 - **Sound.** An adaptive score composed and synthesised live in the browser from the state of the world, spatial effects, convolution spaces, footsteps by material, and a narrated prologue and finale.
 - **Speed.** A governor measures real frame times and moves between four tiers, from phones to large desktop cards.
 
