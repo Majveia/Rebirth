@@ -213,7 +213,8 @@ void main(){
   vec3 sky = heaven(at, lost); if (op > .01){ vec2 w = abs(fract(uv*.71+vec2(P.x, -P.z)*.011)*2.-1.); w.y *= uDepths.y; sky += op*(max(raw(w)-textureLod(tCalm, pad(w), 0.).rgb*1.1, vec3(0))*.6+memory(R, 1.)*.35); } // opened: a nearer field of stars slides against the far one
   vec4 mv = vec4(0), m = mv; vec2 q = padM(uv), nr = textureLod(tNear, q, 0.).xy; if (nr.x+nr.y > 1e-5){ q = locate(P, rd, rp, rg, g0, t, T, uv, mv); m = solidAt(inside(q+push*reach*uPad.xy)); }
   // the far side of a wave leans down to the light over the horizon, its near side to the dark overhead: a breath of more and less, never a stripe
-  float lean = -dot(g0+hr.xy, vd)*(1.-gz), amp = mix(.08, .18, smoothstep(.04, .3, gz)), le = lean*34.; le /= 1.+abs(le)/amp; vec3 refl = (m.rgb+sky*(1.-m.a))*(1.+le*uGlass.y);
+  float lean = -dot(g0+hr.xy, vd)*(1.-gz), amp = mix(.08, .18, smoothstep(.04, .3, gz)), le = lean*34.; le /= 1.+abs(le)/amp; float near_ = length(P.xz-uPlayer.xz), gap = abs(uPlayer.y-uWaterY) < .6 ? mix(.12, .64, smoothstep(.12, .85, near_))+.36*smoothstep(1., 5., near_) : 1.; // where they stand their picture begins with a breath of dark, or they would stand on a pole
+  vec3 refl = (m.rgb*gap+sky*(1.-m.a))*(1.+le*uGlass.y);
 
   // where this same point of light stood a frame ago: its ray is followed back through the water as it was. What stands close to the water hardly feels a wave, so its picture hardly swings
   vec2 gp = g+swell(tSwellP, Pp.xz, foot, blur, T, lane).xy*(1.-.7*op)-sw.xy; if (ran > 3e-4 && dot(gb, gb) > 1e-10) gp += bend(ripples(Pp.xz, aa), T)-la.xy;
