@@ -5,11 +5,11 @@ import { G } from '../core/globals.js';
 export default {
   id: 'lab-pilgrim', name: 'LAB', title: 'The studio', spawn: [0, 0, 0], yaw: 0, walkWater: false,
   land: { size: 512, res: 128, spacing: 1, glsl: 'float landHeight(vec2 p){ return 0.; }', surface: 'float r = length(vWP.xz); s.albedo = vec3(.012,.0125,.014); s.rough = .8; float g = abs(fract(r)-.5); s.albedo *= 1.-.35*smoothstep(.485, .497, g);' },
-  look: () => ({ sunDir: [-.55, .55, .62], sunColor: [1.5, 1.45, 1.4], ambient: [1, 1, 1], fog: [.0001, .01, 0, .2], fogSun: [0, 0, 0, .7], mist: [0, .05, 0, 0], shaft: [0, 0, 0, 0], wind: [.6, .8, .45], ember: [1, .56, .2, .6], grade: { exposure: 1, autoMin: 1, autoMax: 1, grain: 0 } }),
+  look: () => ({ sunDir: [-.55, .55, .62], sunColor: [1.15, 1.1, 1.05], ambient: [1, 1, 1], fog: [.0001, .01, 0, .2], fogSun: [0, 0, 0, .7], mist: [0, .05, 0, 0], shaft: [0, 0, 0, 0], wind: [.6, .8, .45], ember: [1, .56, .2, .6], grade: { exposure: 1, autoMin: 1, autoMax: 1, grain: 0 } }),
   skyGLSL: `${SKY_LIB}
     float lamp(vec3 rd, vec3 c, vec2 h, float s){ float k = dot(rd, c); if (k <= 0.) return 0.; vec3 u = normalize(cross(vec3(0,1,0), c)), v = cross(c, u); vec2 q = abs(vec2(dot(rd,u), dot(rd,v))/k), d = smoothstep(h+s, h-s, q); return d.x*d.y; }
     vec3 skyColor(vec3 rd, float life, float detail){ vec3 c = mix(vec3(.004,.0045,.007), vec3(.020,.024,.036), exp(-max(rd.y, 0.)*5.)); if (detail > .5) return c;
-      c += vec3(1.,.95,.88)*7.*lamp(rd, normalize(vec3(-.75,.45,-.55)), vec2(.42,.75), .06); c += vec3(.55,.72,1.)*8.*lamp(rd, normalize(vec3(.95,.30,.35)), vec2(.10,1.1), .03); c += vec3(1.,.93,.85)*2.4*lamp(rd, normalize(vec3(.1,1.,.15)), vec2(.7,.5), .15); c += vec3(.6,.75,1.)*5.*lamp(rd, normalize(vec3(-.6,.25,.85)), vec2(.10,.9), .03); return c; }`,
+      c += vec3(1.,.95,.88)*4.6*lamp(rd, normalize(vec3(-.75,.45,-.55)), vec2(.42,.75), .06); c += vec3(.55,.72,1.)*8.*lamp(rd, normalize(vec3(.95,.30,.35)), vec2(.10,1.1), .03); c += vec3(1.,.93,.85)*2.4*lamp(rd, normalize(vec3(.1,1.,.15)), vec2(.7,.5), .15); c += vec3(.6,.75,1.)*5.*lamp(rd, normalize(vec3(-.6,.25,.85)), vec2(.10,.9), .03); return c; }`,
   build({ world }) {
     const act = { st: null, o: {} }; let t = 0;
     return { act(st, o = {}) { act.st = st; act.o = o; t = 0; if (o.yaw !== undefined) act.yaw = o.yaw; else act.yaw ??= 0; if (st === 'call') G.uCall.value.set(0, 1.2, 0, 0); },

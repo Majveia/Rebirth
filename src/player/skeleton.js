@@ -33,10 +33,11 @@ export const BIND = Float64Array.from(list.flatMap(b => b.slice(2)));
 
 /** where the first crack begins and the light lives */
 export const HEART = [-.026, 1.392, -.104];
-/** the mantle: three nested porcelain crescents. rx, zb/zf: half width, reach back/front; y at back, side, front; inner rim; end: opening angle */
-export const LAM = [{ rx: .098, zb: .078, zf: .060, yb: 1.5750, ys: 1.5480, yf: 1.500, ix: .053, iz: .052, iy: 1.5700, end: 128, lift: .012, sag: .004 }, { rx: .160, zb: .104, zf: .074, yb: 1.5400, ys: 1.5330, yf: 1.4760, ix: .070, iz: .062, iy: 1.5520, end: 136, lift: .017, sag: .006 }, { rx: .232, zb: .126, zf: .082, yb: 1.5020, ys: 1.5330, yf: 1.4500, ix: .105, iz: .080, iy: 1.5270, end: 142, lift: .026, sag: .009 }];
-/** a point on a crescent: phi 0 = middle of the back, ±90° = the sides; s 0 = at the neck, 1 = at the rim */
-export function mantleAt(L, phi, s, out = [0, 0, 0]) {
-  const { sin, cos, pow, max, PI } = Math, lerp = (a, b, k) => a + (b - a) * k, c = cos(phi), si = sin(phi), e = L.end * PI / 180, w = pow(max(cos(phi / e * PI / 2), 0), .55), q = si * si, zc = .022, yr = c > 0 ? lerp(L.yb, L.ys, pow(q, 1.6)) : lerp(L.yf, L.ys, pow(q, .8)), rx = L.rx * si, rz = zc + (c > 0 ? L.zb : L.zf) * c, ix = L.ix * si, iz = zc + L.iz * c, iy = L.iy - (c > 0 ? 0 : -c * .075) - q * .012, k = s * w;
-  out[0] = lerp(ix, rx, k); out[1] = lerp(iy, yr, k) - L.sag * sin(PI * s) * w + L.lift * (s * s * s - s) * w * .6; out[2] = lerp(iz, rz, k); return out;
-}
+/** what a triangle of the figure is made of (one number per vertex, constant over every part) */
+export const MAT = { SKIN: 0, SUIT: 1, MAIL: 2, SILK: 3, GOLD: 4, LACQUER: 5, BOOT: 6, NAIL: 7, EYE: 8, LASH: 9, COLLAR: 10, RUFFLE: 11 };
+/** the face is modelled in its own units: a unit is u metres, y = 0 at the eyes (height y), z forward from the axis of the skull (offset z) */
+export const FACE = { u: .0081, y: 1.7285, z: .0020 };
+/** eyes: spheroids whose axis runs from corner to corner, so lids can turn about it and the corners stay (same frame as tools/sculpt/head.mjs, read by src/kit/lids.js) */
+export const EYE = (() => { const C = [3.2, .1, 7.05], a = unit([3.1, .40, -1.0]), f = unit([-a[2] * a[0], -a[2] * a[1], 1 - a[2] * a[2]]), u = cross(f, a); return { C, e: a, f, u, rx: 2.15, r: 1.62, half: 1.96, lid: .20, ball: [1.90, 1.37], shut: -25, up: 17, low: -30, fold: 50, foot: -62, open: .74 }; })();
+/** collar and mail as the hair and the cloth feel them */
+export const COLLAR = { x: 0, z: .024, y0: 1.500, y1: 1.612, r0: .064, r1: .070 };
