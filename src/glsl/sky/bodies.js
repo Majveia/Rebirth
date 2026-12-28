@@ -7,7 +7,7 @@ vec4 skMoon(vec3 rd, vec3 d, float R, vec3 s, float seed, float px){ float c = d
 
 // the full moon, near and enormous (painted, see luna.js). d = where, R = angular radius
 vec4 skLuna(vec3 rd, vec3 d, float R, float px){ float c = dot(rd, d); vec3 v = (rd-d*c)/R; float r = length(v), w = px/R; if (c < 0. || r > 1.+w*2.) return vec4(0); vec3 e = normalize(cross(d, vec3(0,1,0))), f = cross(e, d); vec2 q = rot2(-.32)*vec2(dot(v, e), dot(v, f));
-  vec3 a = textureLod(tLuna, q*.4902+.5, max(log2(w*.4902*float(textureSize(tLuna, 0).x)), 0.)).rgb; return vec4(a*a*1.35*mix(.72, 1., sqrt(max(1.-r*r, 0.))), 1.)*smoothstep(1.+w, 1.-w, r); }   // a full moon is lit from behind you: flat, bright to the very edge
+  vec3 a = textureLod(tLuna, q*.4902+.5, max(log2(w*.4902*float(textureSize(tLuna, 0).x)), 0.)).rgb; return vec4(a*a*a*1.65*mix(.72, 1., sqrt(max(1.-r*r, 0.))), 1.)*smoothstep(1.+w, 1.-w, r); }   // a full moon is lit from behind you: flat, bright to the very edge. The third power keeps its seas dark in all that light
 
 // rings at r planet radii through a footprint of foot radii: x how opaque, y how pale (painted, see giant.js)
 vec2 skRing(float r, float foot){ float x = (r-1.24)/1.06; if (x <= 0. || x >= 1.) return vec2(0); float l = max(log2(foot*float(textureSize(tGiant, 0).x)/1.06), 0.); return vec2(textureLod(tGiant, vec2(x, .25), l).a, textureLod(tGiant, vec2(x, .75), l).a); }
