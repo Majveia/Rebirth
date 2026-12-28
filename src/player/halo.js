@@ -36,7 +36,7 @@ export class Halo {
         float ray = max(rub(vec2(a/6.2831853, r), 170., T), rub(vec2(a/6.2831853+r*.55, r), 120., T+3.)*.8), across = rub(vec2(r*1.9, a*.5+.5*vnoise(vec2(a*3., 1.))), 60., T+7.), chalk = max(ray, across*.7);
         // the disc: laid down flat with the side of the stick, in long strokes that all lean the same way
         vec2 q = mat2(.94, .34, -.34, .94)*vUV; float in_ = smoothstep(${RAD}+w, ${RAD}-w, r), lay = .50*rub(q.yx*vec2(.74, .42), 118., 2.)+.32*rub(q.yx*vec2(.74, .35)+vec2(.013, .3), 63., 9.)+.24*rub(vec2(dot(vUV, vec2(.80, .60)), dot(vUV, vec2(-.60, .80)))*vec2(.74, .5), 132., 5.), set_ = smoothstep(-.05, .05, vUV.y*${(.74 / .25).toFixed(3)}-cos(3.14159*min(uHS.z, 1.))+.012*sin(vUV.x*60.));
-        float day = lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient); vec3 sun = mix(vec3(1., .57, .205), vec3(1., .79, .45), .25+.75*lay)*mix(.86, 1.10, smoothstep(0., ${RAD}, r))*(.44+min(day*.85, 1.5)); /* by day a sun has to be a sun */ sun *= mix(.07, 1., set_); float disc = in_*(1.-k);
+        float day = max(lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient), lum(uSunColor)*.36); vec3 sun = mix(vec3(1., .57, .205), vec3(1., .79, .45), .25+.75*lay)*mix(.86, 1.10, smoothstep(0., ${RAD}, r))*(.44+min(day*.85, 1.15)); /* by day a sun has to be a sun */ sun *= mix(.07, 1., set_); float disc = in_*(1.-k);
         // the burst
         float body = k*(1.-smoothstep(.34, .66, r+.05*vnoise(vec2(a*14., T)))); vec3 c = mix(vec3(1., .46, .13), vec3(1., .74, .34), smoothstep(.05, .30, r))*(.75+.55*chalk)*mix(1., .8, smoothstep(.3, .6, r)); c = mix(c, vec3(1., .88, .60), chalk*.35);
         float glow = exp(-abs(e))*mix(.055*(1.-in_), .55, k)+k*(1.-smoothstep(.10, .60, r))*.30, al = saturate(body*(.30+.65*chalk));
