@@ -13,6 +13,7 @@ import { People } from './vesper/people.js';
 import { Places } from './vesper/places.js';
 import { Skyway } from './vesper/skyway.js';
 import { Weather } from './vesper/weather.js';
+import { kindle } from './vesper/kindle.js';
 import { Dragon } from './vesper/dragon.js';
 import { Bell } from './parts/bell.js';
 const v = (x, y, z) => new THREE.Vector3(x, y, z), mix = (a, b, l) => a + (b - a) * l;
@@ -27,7 +28,7 @@ export default {
   land: { size: SIZE, res: 2048, spacing: .25, glsl: LAND, detail: DETAIL, uniforms: streetU, surfacePars: PARS, surface: STREET, albedo: [.04, .04, .045], rough: .4 },
   roomGLSL: ROOM, roomUniforms: neonU,
   look: l => ({ sunDir: [.2, .9, .3], sunColor: [0, 0, 0], ambient: [1, 1, 1], fogColor: [1, 1, 1], fog: [mix(.0016, .0009, l), .010, 0, .9], fogSun: [0, 0, 0, .7], mist: [mix(.0030, .0026, l), .030, 0, .6], shaft: [1, 1, 1, 200], wind: [.3, -.5, .3], ember: [1, .56, .2, 2], grade: { exposure: mix(1.15, 1.0, l), autoMin: .55, autoMax: 1.9, bloom: mix(.085, .10, l), halation: .45, vignette: .28 } }),
-  cine: { vista: [0, -1], arriveHeight: 90, arriveBack: 60 },
+  cine: { vista: [0, -1], arriveHeight: 90, arriveBack: 60, reveal: kindle },
   skyGLSL: `${SKY_LIB}
     // low cloud over a drowned city: dead it holds nothing but a little cold grey; alive it carries every colour the streets throw at it, and over the nave it has opened
     float veil(vec2 p, float px, out vec4 A){ vec2 t = uTime*vec2(.00033,-.00052); A = textureLod(tNoise2, p*.00021+t, 0.); vec2 q = A.xz-.5; vec4 B = textureLod(tNoise2, mat2(.80,.60,-.60,.80)*p*.00083+q*.17+t*1.7, max(0., log2(px*.42))); return A.x*.46+B.x*.34+B.z*.13+.07*A.z; }
