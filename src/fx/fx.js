@@ -40,7 +40,7 @@ export class FX {
         float fl = iD.w > ${f(FREE + 1)} ? iD.w : max(terrainH(p.xz), uWaterY), lay = 0.; if (T == ${GRAIN} || T == ${PETAL} || T == ${SHARD} || T == ${SPARK}) { if (p.y < fl+.012) { p.y = fl+.012; v = vec3(0.); lay = 1.; } } else if (T == ${DROP} && p.y < fl) k = 1.;
         float px = pixelAt(p), sp = length(v), w = size, l = size; vec3 view = normalize(p-uCam), X = uCamRight, Y = uCamUp;
         if (T == ${SPARK} || T == ${DROP} || T == ${THREAD}) { Y = sp > .02 ? v/sp : uCamUp; X = normalize(cross(Y, view)+1e-5); }
-        if (T == ${SPARK}) { w = max(size*.30, px*.75); l = w+sp*.020; vA = pow(1.-k, 1.15)*min(1., sq(size*.30/w)*2.5+.05)*(lay > .5 ? .6 : 1.)*(.7+.3*sin(uTime*(20.+30.*sd)+sd*90.)); }
+        if (T == ${SPARK}) { w = max(size*.30, px*.75); l = w+sp*.020; vA = pow(1.-k, 1.15)*min(1., sq(size*.30/w)*2.5+.05)*(lay > .5 ? .6 : 1.)*(.7+.3*sin(uTime*(20.+30.*sd)+sd*90.))*smoothstep(.3, .3+size*28., dot(p-uCam, uCamFwd)); } /* a large spark right before the lens would be a stick of light across the picture */
         else if (T == ${MOTE}) { float s = size*3.2; w = l = max(s, px*1.5); vA = smoothstep(0., .10, k)*pow(1.-k, 1.3)*(.45+.55*sin(uTime*(2.5+6.*sd)+sd*70.))*min(1., sq(s/w)*1.8+.03); }
         else if (T == ${DROP}) { w = max(size*.55, px*.62); l = w+sp*(.011+.10*size); vA = smoothstep(1., .75, k)*min(1., size*.55/w*1.2); }
         else if (T == ${PUFF}) { w = l = size*(.45+2.4*(1.-exp(-2.6*k))); float a = sd*TAU+age*(sd-.5)*.6; X = uCamRight*cos(a)+uCamUp*sin(a); Y = uCamUp*cos(a)-uCamRight*sin(a); vA = smoothstep(0., .07, k)*pow(1.-k, 1.7)*smoothstep(.3, 1.6, dot(p-uCam, uCamFwd)); }
