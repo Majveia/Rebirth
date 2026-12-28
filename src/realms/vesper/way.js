@@ -18,6 +18,20 @@ const R = [ // to the rose, around it, down the avenue
 const F = [ // with somebody on its back it does not go near the wall: between the towers, over the lanterns
   JOIN, [148, 164, -392, 1, 22], [134, 160, -326, 1, 22], [104, 153, -262, 1, 22], [62, 141, -208, 1, 21], [25, 126, -158, 1, 21], [5, 107, -104, .8, 21], [0, 88, -46, .8, 21], [2.6, 76, 12, 1, 21], [-2.6, 71.5, 66, 1, 21], [2.6, 69.5, 122, 1, 21], [0, 68.5, 192, .5, 21], [-2.6, 67, 250, 1, 21], [2.6, 62, 306, 1, 21], [-1.4, 53, 360, 1, 21], [0, 40, 410, .8, 21], [0, 25, 455, .8, 20], [0, 13, 492, .8, 20]];
 
+// And once it has woken it thanks whoever rang the last bell, the only way it knows: it lies down in the air around them, as it lay around the rose. One road for each of the four bells; each of them leads home.
+const ROOF = [[2.6, 69.5, 122, 1, 21], [0, 68.5, 192, .5, 21], [-2.6, 67, 250, 1, 21], [2.6, 62, 306, 1, 21], [-1.4, 53, 360, 1, 21], [0, 40, 410, .8, 21], [0, 25, 455, .8, 20], [0, 13, 492, .8, 20]];
+const C = [ // the court of candles: in from the avenue over the small red gates, over the bell, up the wall
+  [0, 9.2, -40, .3, 19], [2.1, 6.6, 4, .6, 20], [0, 6.4, 40, .4, 20], [2.1, 6.4, 82, .6, 20], [0, 6.6, 124, .4, 20], [2.6, 8.2, 158, .4, 19], [4.2, 11.4, 185, .2, 17], [3.4, 12.8, 206, .1, 15], [-4, 13.2, 219, .1, 14], [-17, 13, 224.2, .1, 13], [-31, 13, 224.4, .1, 13], [-43, 15, 224, .1, 13], [-53.5, 20.5, 224, 0, 13], [-60, 31, 224, 0, 14], [-62, 45, 223.6, 0, 15], [-64, 60, 223, .1, 16], [-69, 75, 222, .2, 18], [-80, 89, 221, .5, 20], [-98, 98, 222.5, .8, 21], [-117, 101, 232, 1, 21], [-128, 101, 254, 1, 22], [-129, 98, 300, 1, 22], [-127, 92, 344, 1, 22], [-116, 84, 371, .8, 21], [-94, 76, 384, .8, 21], [-60, 69, 384.5, .8, 21], [-28, 63, 384.5, .6, 21], [-9, 58, 390.5, .4, 21], [-1, 50, 409, .5, 21], [0, 40, 432, .6, 20], [0, 27, 463, .6, 20], [0, 14, 494, .8, 20]];
+/** around a tower: from its south side, a turns; how far from the middle, how round the corners are, which way round (1: east first) */
+const lap = (x, z, a, r, y0, y1, turns, way, pace) => { const q = a - r, L = [], per = 8 * q + 2 * PI * r, at = d => { d = ((d % per) + per) % per; let k = d + q; for (let e = 0; ; e++) { if (k < 2 * q) return [k - q, a, e]; k -= 2 * q; if (k < PI * r / 2) { const f = k / r; return [q + r * sin(f), q + r * cos(f), e]; } k -= PI * r / 2; } }, n = Math.round(per * turns / 13); for (let i = 0; i <= n; i++) { const [u, v, e] = at(per * turns * i / n), t = e * PI / 2, c = Math.round(cos(t)), s = Math.round(sin(t)), k = i / n; L.push([x + way * (u * c + v * s), y0 + (y1 - y0) * k * k * (3 - 2 * k), z + v * c - u * s, .12, pace]); } return L; };
+const S = [ // the station: around the glass vault, down to the street, and home under the gates
+  [0, 62, -168, 1, 20], [-2, 56, -112, 1, 20], [-2, 51, -56, 1, 20], [-2.4, 48, 0, .8, 20], [-2, 46.5, 34, .5, 19], [3.4, 46, 53, .4, 18], [16, 45.6, 63, .4, 17], [38, 45, 65, .5, 17], [62, 43, 63, .4, 16], [79, 41, 60.6, .2, 15], ...lap(94.5, 30, 30, 20, 39, 17, 1.5, 1, 14), [72, 15.8, 0, .2, 15], [50, 13.6, 0, .3, 16], [30, 11.4, .8, .2, 17], [14, 9.8, -.4, .2, 17], [4.6, 8.6, -7.4, .2, 17], [.8, 7.7, -21, .3, 18], [-.6, 7, -41, .4, 19], [0, 6.4, -62, .4, 20], ...N.slice(24)];
+const Q = [ // the garden on the roof: around the five trees
+  [0, 62, 330, 1, 20], [2, 59, 270, 1, 20], [0, 57, 210, .8, 20], [0, 56, 150, .8, 20], [-1, 56.5, 106, .6, 19], [-6.6, 57.4, 82, .4, 18], [-19, 58.6, 67.4, .3, 17], [-37, 60, 62.5, .3, 16], [-56, 61, 61, .3, 15], [-76, 62, 60.2, .2, 14], ...lap(-94.5, 30, 30, 21, 62.2, 64.6, 1.5, -1, 13.5), [-74, 65.4, 0, .2, 14.5], [-52, 66.4, 0, .4, 16], [-31, 67.8, 0, .3, 17], [-14, 69.4, 3.6, .3, 18], [-3.4, 70.6, 15.6, .4, 19], [-1.4, 71, 42, .7, 20], [0, 70.6, 80, .8, 21], ...ROOF];
+const road = x => { const q = Math.atan2(-192, x * 3); return 96 + 9 * sin(q * 2 + .6) + 4 * cos(q * 3); }, axis = x => road(x) + 1.5, COIL = 17.5;
+const U = [ // the road of glass in the sky: up from the square, round and round it, like a vine
+  [0, 6.6, -20, .4, 19], [0, 7.4, -72, .4, 19], [0, 8.6, -112, .4, 19], [0, 8.8, -148, .3, 18], [-.4, 10.4, -181, .1, 17], [-2, 16.6, -200, .1, 16], [-5, 29, -213, .1, 16, .1], [-8, 45, -219, 0, 16, .3], [-9.9, 62, -219, 0, 16, .6], [-10.6, 79, -215.5, 0, 16, .9], ...Array.from({ length: 25 }, (_, i) => { const t = i / 24 * 2.25, f = t * 2 * PI, x = -9.75 + 13 * t; return [x, axis(x) + COIL * sin(f), -192 - COIL * cos(f), 0, 16, 1]; }), [20.4, 102, -177, 0, 17, .7], [18.6, 103, -160, .1, 18, .2], [11.6, 102.6, -134, .5, 20], [3, 98, -100, .8, 21], [0, 88, -46, .8, 21], [2.6, 76, 12, 1, 21], [-2.6, 71.5, 66, 1, 21], ...ROOF];
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => hypot(...a), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 /** a smooth line through the points from i0 to i1 (what lies outside that range only bends its ends), one node every DS metres */
 function walk(P, i0, i1) {
@@ -29,20 +43,22 @@ function walk(P, i0, i1) {
 }
 const soft = (A, n, ends) => { for (let k = 0; k < n; k++) { const B = A.map(q => q.slice()); for (let i = 0; i < A.length; i++) { const a = A[i - 1] ? B[i - 1] : ends[0], b = A[i + 1] ? B[i + 1] : ends[1]; for (let j = 0; j < 3; j++) A[i][j] = B[i][j] * .5 + (a[j] + b[j]) * .25; } } return A; };
 /** which way its back looks: up, but away from the wall while it lies there; and it leans into every turn */
-function backs(A, before, after) {
+function backs(A, before, after, wall = () => [0, 0, 1]) {
   const all = [...before, ...A, ...after], o = before.length; let lean = null; const roll = all.map((q, i) => { const a = all[max(0, i - 4)], b = all[min(all.length - 1, i + 4)], t1 = unit(sub(q, a)), t2 = unit(sub(b, q)), k = [t2[0] - t1[0], t2[1] - t1[1], t2[2] - t1[2]], t = unit(sub(b, a)), side = unit([-t[2], 0, t[0]]); const c = i > 3 && i < all.length - 4 ? dot(k, side) / (4 * DS) : 0, v = q[4]; return atan(c * v * v / 9.8 * .85) * (1 - q[5]) * min(1, hypot(t[0], t[2]) * 1.6); });
   for (let k = 0; k < 14; k++) { lean = roll.slice(); for (let i = 1; i < roll.length - 1; i++) roll[i] = lean[i] * .5 + (lean[i - 1] + lean[i + 1]) * .25; }
   const T = all.map((q, i) => unit(sub(all[min(all.length - 1, i + 1)], all[max(0, i - 1)]))), square = (u, t) => { const d = dot(u, t); return unit([u[0] - t[0] * d, u[1] - t[1] * d, u[2] - t[2] * d]); }, turn = (u, t, c) => { const r = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]]; return unit([0, 1, 2].map(j => u[j] * cos(c) + r[j] * sin(c))); };
-  const U = all.map((q, i) => q[5] < .02 ? turn(square([0, 1, 0], T[i]), T[i], roll[i]) : q[5] > .98 ? square([0, 0, 1], T[i]) : null);
+  const U = all.map((q, i) => q[5] < .02 ? turn(square([0, 1, 0], T[i]), T[i], roll[i]) : q[5] > .98 ? square(wall(q), T[i]) : null);
   for (let i = 1; i < U.length; i++) { if (U[i]) continue; const a = i - 1; let b = i; while (b < U.length - 1 && !U[b]) b++; if (!U[b]) U[b] = square(U[a], T[b]); const c = [U[a]]; for (let k = a + 1; k <= b; k++) c.push(square(c[c.length - 1], T[k])); const e = c[c.length - 1], w = U[b], t = T[b], x = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]], f = Math.atan2(dot(w, x), dot(w, e)); for (let k = a + 1; k < b; k++) { const s = (k - a) / (b - a); U[k] = turn(c[k - a], T[k], f * s * s * (3 - 2 * s)); } i = b; }
   for (let k = 0; k < 3; k++) { const B = U.slice(); for (let i = 1; i < U.length - 1; i++) U[i] = square([0, 1, 2].map(j => B[i][j] * 2 + B[i - 1][j] + B[i + 1][j]), T[i]); }
   return U.slice(o, o + A.length);
 }
-/** three pieces of road; N then R, or N then F, again and again */
+/** the pieces of road: N then R, or N then F, again and again; and the four that lead around a bell, each of them ends where N begins */
 export function way() {
   const n = walk([R[R.length - 1], ...N, JOIN, R[1]], 1, N.length + 1), r = walk([N[N.length - 1], ...R, N[0], N[1]], 1, R.length + 1), f = walk([N[N.length - 1], ...F, N[0], N[1]], 1, F.length + 1);
   soft(n, 6, [r[r.length - 1], r[0]]); soft(r, 5, [n[n.length - 1], n[0]]); soft(f, 6, [n[n.length - 1], n[0]]);
   const up = { n: backs(n, r.slice(-20), r.slice(0, 20)), r: backs(r, n.slice(-20), n.slice(0, 20)), f: backs(f, n.slice(-20), n.slice(0, 20)) }; const pack = (A, U, id) => { const o = A.map((q, i) => ({ p: q.slice(0, 3), up: U[i], sway: q[3], pace: q[4], wall: q[5] })); o.id = id; return o; };
-  const out = { n: pack(n, up.n, 'n'), r: pack(r, up.r, 'r'), f: pack(f, up.f, 'f') }; // where it sleeps: its neck stands out from the wall under the rose
+  const out = { n: pack(n, up.n, 'n'), r: pack(r, up.r, 'r'), f: pack(f, up.f, 'f') }; out.n.home = true; // where it sleeps: its neck stands out from the wall under the rose
+  const extra = (P, id, home, wall) => { const [a, b] = P, to = home ? [JOIN, R[1]] : [N[0], N[1]], A = walk([[2 * a[0] - b[0], 2 * a[1] - b[1], 2 * a[2] - b[2], a[3], a[4]], ...P, ...to], 1, P.length + 1), next = home ? r : n; soft(A, 6, [A[0], next[0]]); const o = pack(A, backs(A, [], next.slice(0, 20), wall), id); o.home = !!home; return o; };
+  out.rings = [extra(C, 'court'), extra(S, 'station', true), extra(Q, 'garden'), extra(U, 'skyway', false, q => unit([0, q[1] - axis(q[0]), q[2] + 192]))];
   out.bed = out.r.findIndex((q, i) => i > 60 && q.p[2] > W + 9.5 && q.p[1] < 60); return out;
 }

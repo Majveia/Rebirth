@@ -245,13 +245,27 @@ void main(){
 `;
 
 /** what the water does to the things that stand in or over it: the lower half of their world is the remembered sky, and every ripple is a lens */
-export const LIGHT_FS = /* glsl */`${SH_EVAL}${RIPPLE_GLSL}${WAVES_GLSL}
-uniform sampler2D gA, gB; uniform samplerCube tEnvM; uniform vec3 uBounce; // sky from below, caustics, rings
-void main(){ float z = linZ(vUV); if (z > 1500.) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.03 || uCam.y < uWaterY) discard; ivec2 ip = ivec2(gl_FragCoord.xy); vec3 a = texelFetch(gA, ip, 0).rgb, N = octD(texelFetch(gB, ip, 0).xy); a = a*a+.035;
-  vec3 L = shIrr(vec3(N.x, -N.y, N.z))*(.5-.5*N.y)*uBounce.x;
-  if (h < 8. && z < 140.){ vec2 q = P.xz+N.xz*h*.8; Rip r = ripples(q, .08+h*.12); float fo = 1./max(abs(1.+1.8*h/(1.+h*.9)*dot(r.cv, vec2(1))), .25)-1., fade = exp(-h*.7); vec4 rg = rings(vec3(q.x, uWaterY, q.y), .02, .05+h*.1);
+export const LIGHT_FS = /* glsl */`${SH_EVAL}${FOG}${RIPPLE_GLSL}${WAVES_GLSL}
+uniform sampler2D gA, gB, tShed, tAO; uniform samplerCube tEnvM; uniform vec3 uBounce; uniform float uLevel; uniform vec4 uShed, uGIvol, uGIorg[3], uGIctr[3]; // bounce: sky from below, caustics, rings · shed: strength of the near light, how much of the sky and the ripples this water sends up, texels of its picture · level: ground no higher than this above the water is itself the mirror (a wet street) · the boxes of the probes
+// Four looks at the water in front of this point, each farther out and softer: what lies there shines up at it. The weights are those of rings on an endless sheet, for a wall and for a ceiling; the ground beside the water lies in its plane and would get nothing, but moss, sand and stone are rough and stand up into the light
+vec3 near(vec3 P, vec3 N, float h, float z){ const vec4 S = vec4(.55, 1.4, 3.2, 7.5), WALL = vec4(.079, .173, .157, .082), ROOF = vec4(.477, .411, .163, .036), RUG = vec4(.34, .30, .22, .14);
+  float side = length(N.xz), rug = (.3+.7*max(N.y, 0.))*exp(-h*.9)*smoothstep(uLevel*.5-.001, uLevel+.001, max(h, 1.-N.y)); vec4 w = max(WALL*side-ROOF*N.y, vec4(0))*exp(-h/(1.5+.09*z))+RUG*rug*.6; vec3 c = vec3(0); float k = uShed.w*.5/uProjInfo.y;
+  for (int i=0;i<4;i++){ float d = S[i]*(h+.3)*(1.+2.*rug); vec4 q = uPrevVP*vec4(P.x+N.x*d, uWaterY, P.z+N.z*d, 1.); if (q.w < .1) continue; vec2 u = q.xy/q.w*.5+.5, off = max(abs(u-.5)-.5, vec2(0)); float flat_ = clamp((uPrevCam.y-uWaterY)/q.w, .03, 1.), r = (.5*d+.1)*k/q.w*sqrt(flat_);
+    c += sqrt(textureLod(tShed, clamp(u, .004, .996), clamp(log2(max(r*2., 1.)), 0., 6.)).rgb)*(w[i]*smoothstep(.22, 0., max(off.x, off.y))); }
+  return max(mix(vec3(lum(c)), c, 1.6), vec3(0)); } // many colours blurred into one turn grey: give them back what they lost
+void main(){ bool shines = uShed.x > 0. && max3(textureLod(tShed, vec2(.5), 12.).rgb) > 1e-7; if (!shines && uShed.y <= 0.) discard; float z = linZ(vUV); if (z > 1500.) discard; vec3 P = worldFrom(vUV, z); float h = P.y-uWaterY; if (h < -.03 || uCam.y < uWaterY) discard; ivec2 ip = ivec2(gl_FragCoord.xy); vec4 ga = texelFetch(gA, ip, 0); vec3 a = ga.rgb*ga.rgb, N = octD(texelFetch(gB, ip, 0).xy); h = max(h, 0.);
+  float known = 0.; int l = int(uGIvol.w+.5)-1; if (l >= 0){ vec3 n = uGIvol.xyz, e = smoothstep(n*.5-2.75, n*.5-1.5, abs(P-uGIctr[l].xyz)/uGIorg[l].w); known = (1.-e.x)*(1.-e.y)*(1.-e.z); } // there the rays of the probes have already asked the mirror; a breath of its whole sky stays, or a sleeping wood would be ash
+  vec3 L = shIrr(vec3(N.x, -N.y, N.z))*(.5-.5*N.y)*uBounce.x*uShed.y*(1.-.7*known); vec3 K = shines ? near(P, N, h, z)*uShed.x : vec3(0);
+  if (h < 8. && z < 140. && uShed.z > 0.){ vec2 q = P.xz+N.xz*h*.8; Rip r = ripples(q, .08+h*.12); float fo = 1./max(abs(1.+1.8*h/(1.+h*.9)*dot(r.cv, vec2(1))), .25)-1., fade = exp(-h*.7); vec4 rg = rings(vec3(q.x, uWaterY, q.y), .02, .05+h*.1);
     L += textureLod(tEnvM, normalize(vec3(N.x, 1., N.z)), 4.).rgb*max(fo, -.6)*fade*uBounce.y*2.2 + uEmber.rgb*rg.z*fade*uBounce.z; }
-  o = vec4(max(a*L, vec3(0)), 0.); }`;
+  o = vec4(max((a+.035)*L+(.055+.945*sqrt(mix(a, vec3(max3(a)), .25)))*K, vec3(0))*mix(1., min(ga.a, textureLod(tAO, vUV, 0.).a), .8)*(1.-fogAmount(uCam, P)), 0.); }`;
+
+/** a small, soft picture of whatever shines at the level of the water: the sheet itself, or a street the rain has turned into one. A frame later the water lights its surroundings with it.
+ *  It keeps squares: a few bright stars in black glass are what the eye sees there, a plain mean would drown them */
+export const SHED_FS = /* glsl */`uniform sampler2D tS, tBefore; uniform float uLevel;
+void main(){ vec3 s = vec3(0); vec2 c = floor(gl_FragCoord.xy)*8.; ivec2 hi = ivec2(uRes.xy)-1;
+  for (int i=0;i<16;i++){ ivec2 q = min(ivec2(c+(vec2(i & 3, i >> 2)+.5)*2.), hi); float z = texelFetch(tDepth, q, 0).x; if (z > 3e3 || (uLevel > 0. ? abs(worldFrom((vec2(q)+.5)*uRes.zw, z).y-uWaterY) > uLevel : texelFetch(tBefore, q, 0).x < z*1.0005+.002)) continue; vec3 l = max(texelFetch(tS, q, 0).rgb, vec3(0)); l /= 1.+.25*max3(l); s += l*l; }
+  o = vec4(s/16., 1.); }`;
 
 /** light that rises from the glass and hides the seam between the two skies. Drawn over everything, both sides of the horizon */
 export const VEIL_FS = /* glsl */`${FOG}
