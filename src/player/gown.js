@@ -66,7 +66,7 @@ vec3 pleat(vec4 f, float edge){ if (f.z > .5) return vec3(0); float half_ = abs(
 `;
 const CREST = /* glsl */`
 // the line on the crest of every pleat. where they come closer than nine pixels every other one is left out, then every other of those
-float crestLine(vec4 f, float edge, float px){ float half_ = max(abs(f.x)+edge, .05), a = f.x/half_*3.26, p = (25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a))/6.2831853, k = (25.+5.3*cos(3.1*a+.7)+8.*cos(7.3*a))*3.26/half_/6.2831853, i = floor(p+.5), o = max(log2(10.*px*k), 0.), n = exp2(floor(o)), keep = step(abs(mod(i+.5*n, n)-.5*n), .1), next = step(abs(mod(i+n, 2.*n)-n), .1), h = hash12(vec2(i, 7.)), t = vnoise(vec2(i*7.3, f.y*3.1));
+float crestLine(vec4 f, float edge, float px){ float half_ = max(abs(f.x)+edge, .05), a = f.x/half_*3.26, p = (25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a))/6.2831853, k = (25.+5.3*cos(3.1*a+.7)+8.*cos(7.3*a))*3.26/half_/6.2831853, i = floor(p+.5), o = max(log2(mix(10., 15., smoothstep(.006, .012, px))*px*k), 0.), n = exp2(floor(o)), keep = step(abs(mod(i+.5*n, n)-.5*n), .1), next = step(abs(mod(i+n, 2.*n)-n), .1), h = hash12(vec2(i, 7.)), t = vnoise(vec2(i*7.3, f.y*3.1));
   return hairline(abs(p-i)/k, .0026, px*1.35)*max(next, keep*(1.-fract(o)))*mix(.55, 1., h)*mix(.45, 1., smoothstep(.25, .6, t))*smoothstep(.04, .30, f.y); }
 `;
 const VERT = inner => /* glsl */`vec3 tu, tv, a_, b_, n_; P = uOrg+cloth(position, 0, tu, tv); n_ = normalize(cross(tv, tu)+vec3(0., 1e-7, 0.)); vec3 lift = n_*pleat(aF, aD.x).x; P += lift; N = n_${inner ? '*-1.' : ''}; PP = ${inner ? 'uOrgPrev+beyond(P-uOrg, normalize(P-uCam), 2.4)' : 'uOrgPrev+cloth(position, 1, a_, b_)+lift'}; vF = aF; vD = aD;`; // the lining is a window: what is seen through it lies on spheres far behind the cloth and moves like them, not like the cloth
@@ -80,8 +80,8 @@ const OUTER = /* glsl */`
   float flat_ = smoothstep(.60, .94, s.N.y), fold = vF.z > .5 ? -1. : crestLine(vF, vD.x, px); s.ao *= 1.-.55*deep;
   inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6); s.ao *= 1.-.90*flat_; // what lies on the ground looks at the sky and gives nothing back but its lines
   // two gold threads sewn round every edge; from a few steps away they are one, and never thinner on the picture than two pixels, from whatever side
-  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, band = 1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0014, .0040, px));
-  s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, vec3(1., .58, .17)*around(V)*1.50, rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
+  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, thick = smoothstep(.006, .011, px)*.55, band = 1.-smoothstep(.70+thick, 1.70+thick, (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0014, .0040, px));
+  s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, vec3(1., .58, .17)*around(V)*mix(1.40, 2.2, smoothstep(.006, .011, px)), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   if (flat_ > .5){ s.model = M_UNLIT; s.param = 0.; s.emissive += s.albedo*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.7; s.albedo = vec3(0); } // seen along the ground even black wool would shine against the light
   unfurl(vF, s);
 `;
