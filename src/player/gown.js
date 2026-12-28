@@ -79,12 +79,13 @@ const OUTER = /* glsl */`
   float flat_ = smoothstep(.60, .94, s.N.y), fold; s.ao *= 1.-.55*deep;
   // the pen gathers its lines along the hem and the cuffs; everywhere else the light decides. on the skirt every line runs down the crest of a pleat
   hatch = (vF.z > .5 ? smoothstep(.16, .01, hem) : smoothstep(.30, .02, vD.y))*(.10+.45*vnoise(vec2(vF.x*9.+vF.z*5., 3.)));
-  fold = vF.z > .5 ? -1. : crestLine(vF, vD.x, inkTone(vF.xy, V, s.ao));
-  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6); s.ao *= 1.-.90*flat_; // what lies on the ground looks at the sky and gives nothing back but its lines
+  // a sleeve hangs from the arm whichever way the arm points: its lines always run down, never round it like rungs
+  float across = 0.; if (vF.z > .5){ vec2 fx = dFdx(vF.xy), fy = dFdy(vF.xy), hy = vec2(dFdx(vWP.y), dFdy(vWP.y)); float det = fx.x*fy.y-fx.y*fy.x; vec2 gr = abs(det) > 1e-14 ? vec2(hy.x*fy.y-hy.y*fx.y, fx.x*hy.y-fy.x*hy.x)/det : vec2(1., 0.); across = sq(gr.y)/max(dot(gr, gr), 1e-6); }
+  if (vF.z > .5){ float tone_ = inkTone(vF.yx, V, s.ao), l0 = penned(vF.y+.004*sin(vF.x*9.), vF.x, tone_, 10., -14., 7.), l1 = penned(vF.x+.004*sin(vF.y*9.), vF.y, tone_, 10., -14., 7.); fold = mix(l0, l1, smoothstep(.42, .58, across)); } else fold = crestLine(vF, vD.x, inkTone(vF.xy, V, s.ao));
+  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); 
   // two gold threads sewn round every edge; from a few steps away they are one, and never thinner on the picture than two pixels, from whatever side
   float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, slit = step(vD.x, vD.y), cuff = step(.5, vF.z), thick = mix(mix(.45+smoothstep(.006, .011, px)*.30, .25, slit), .10, cuff), band = 1.-smoothstep(thick, thick+1., (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
-  rim *= mix(1., .55, cuff); s.albedo = mix(s.albedo, mix(GOLD*.42, CHALK, cuff), rim*.8); s.metal = mix(s.metal, 1.-cuff, rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, mix(vec3(1., .58, .17)*1.10, BONE*.70, cuff)*paper(), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
-  if (flat_ > .5){ s.model = M_UNLIT; s.param = 0.; s.emissive += s.albedo*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.7; s.albedo = vec3(0); } // seen along the ground even black wool would shine against the light
+  rim *= mix(1., .55, cuff); s.emissive = mix(s.emissive, mix(vec3(1., .58, .17)*1.10, BONE*.70, cuff)*paper(), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   unfurl(vF, s);
 `;
 const COSMOS = /* glsl */`${HERO}${TRIM}${BEYOND}uniform vec3 uOrg;
@@ -134,7 +135,7 @@ export class Gown {
         const px = q[0] - M[0], py = q[1] - M[1], pz = q[2] - M[2], pS = px * D[0] + py * D[1] + pz * D[2], pR = px * X[0] + py * X[1] + pz * X[2], pU = px * O[0] + py * O[1] + pz * O[2], w7 = 11 * f + 1.3 * sin(2 * f + .6), cw = cos(w7), sw = sin(w7);
         for (let r = 1; r < S.R; r++) { const i = id(S, c, r), j = i * 3, y = down[i] * grow; let tx = 0, ty = 0, tz = 0;
           if (be > 1e-3) { const bx = (REST[j] - REST[j0]) * grow, bz = (REST[j + 2] - REST[j0 + 2]) * grow; tx = (q[0] + bx * bc + bz * bs) * be; ty = (q[1] + (REST[j + 1] - REST[j0 + 1]) * grow) * be; tz = (q[2] - bx * bs + bz * bc) * be; }
-          if (fl > 1e-3) { const fo = f * (1 - .24 * open * ss(.15, .7, y)), g = ss(0, .55, y), am = .050 * ss(.25, 1, y), p = y * .97 + pS, e = mix(pR, sin(fo) * (.155 + (.27 + .13 * open) * y), g) + am * .6 * sw * cos(fo), n = mix(pU, cos(fo) * (.105 + .10 * y) + .035, g) + am * cw + ss(.2, 1.4, y) * gust * (.085 * sin(wv - 5.2 * y + e * 1.6) + .024 * sin(wv * 1.7 - 11 * y - e * 3 + 1)); tx += (M[0] + D[0] * p + X[0] * e + O[0] * n) * fl; ty += (M[1] + D[1] * p + X[1] * e + O[1] * n) * fl; tz += (M[2] + D[2] * p + X[2] * e + O[2] * n) * fl; }
+          if (fl > 1e-3) { const fo = f * (1 - .24 * open * ss(.15, .7, y)), g = ss(0, .55, y), am = .050 * ss(.25, 1, y), p = y * .97 + pS, e = mix(pR, sin(fo) * (.155 + (.27 + .13 * open) * y), g) + am * .6 * sw * cos(fo) + open * y * y * (.17 * sin(wv * .11) - .17) /* the train swings out to one side, and a leg is free */, n = mix(pU, cos(fo) * (.105 + .10 * y) + .035, g) + am * cw + ss(.2, 1.4, y) * gust * (.085 * sin(wv - 5.2 * y + e * 1.6) + .024 * sin(wv * 1.7 - 11 * y - e * 3 + 1)); tx += (M[0] + D[0] * p + X[0] * e + O[0] * n) * fl; ty += (M[1] + D[1] * p + X[1] * e + O[1] * n) * fl; tz += (M[2] + D[2] * p + X[2] * e + O[2] * n) * fl; }
           T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; G[i] = ss(0, .25, y) * mix(.0070, .0075, fl); } } }
     for (const S of SLEEVES) { // sleeves hang from the arm like a bell from its yoke. the ring at the hem is cut long at the back
       const s = SIDE[S.side], q = a.Q[B.chest], back = qrot(q, [0, 0, 1]), sh = a.at(s.arm, ARM.s.map((v, k) => k ? v : v * s.s)), E = a.P[s.fore], H = a.P[s.hand], b1 = unit([E[0] - sh[0], E[1] - sh[1], E[2] - sh[2]]), b2 = unit([H[0] - E[0], H[1] - E[1], H[2] - E[2]]), W = F.S, lie = pow(abs(b2[0] * W[0] + b2[1] * W[1] + b2[2] * W[2]), 3) * .62 * (1 - gust), d = unit([W[0] + back[0] * lie, W[1] + back[1] * lie, W[2] + back[2] * lie]);
@@ -143,7 +144,7 @@ export class Gown {
         for (let c = 0; c < S.C; c++) { const i = id(S, c, r), j = i * 3, t = c / S.C * TAU, ct = cos(t), st = sin(t), h = (1 - ct) / 2;
           if (r === S.R - 1 || !r) { const u = (S.col + c) * 3; if (!r) { U[u] = -e2[0] * ct + n2[0] * st; U[u + 1] = -e2[1] * ct + n2[1] * st; U[u + 2] = -e2[2] * ct + n2[2] * st; } }
           if (!free[i]) { A1[j] = c0[0] + (n[0] * st - e[0] * ct) * R_; A1[j + 1] = c0[1] + (n[1] * st - e[1] * ct) * R_; A1[j + 2] = c0[2] + (n[2] * st - e[2] * ct) * R_; if (!r) continue; }
-          const y = ho * h * (1 + .17 * w * w * pow(h, 9)), z = st * wd * (1.30 - mix(1.22, .42, up) * pow(h, .85)) + .020 * w * cos(3 * t + 1 + S.side) * h + w * h * gust * (.055 * sin(wv * 1.1 - 7 * y + S.side * 2) + .018 * sin(wv * 1.9 - 13 * y + 1)); for (let m = 0; m < 3; m++) T[j + m] = c0[m] - e[m] * R_ * ct * (1 - h) + d[m] * y + n[m] * z; G[i] = free[i] ? h * mix(.030, .024, wing) : 0; /* cut like a kimono: the sleeve ends in a corner, however it swings */ } } }
+          const y = ho * h * (1 + .17 * w * w * pow(h, 9)), z = st * wd * (1.30 - mix(1.22, .42, up) * pow(h, .85)) + .020 * w * cos(3 * t + 1 + S.side) * h + w * h * gust * (.055 * sin(wv * 1.1 - 7 * y + S.side * 2) + .018 * sin(wv * 1.9 - 13 * y + 1)); for (let m = 0; m < 3; m++) T[j + m] = c0[m] - e[m] * R_ * ct * (1 - h) + d[m] * y + n[m] * z; G[i] = free[i] ? h * mix(.030, .024, wing) * (1 + 1.6 * up) : 0; /* cut like a kimono: the sleeve ends in a corner, however it swings */ } } }
     this.hook = still * (1 - wing) * (1 - dive); this.damp = mix(8, 3, 1 - still) * (1 - .7 * wing) + .8;
   }
   drape(a, e, grow) { this.aim(a, [0, 0, 0], 0, grow, 0); this.A0.set(this.A1); this.K0.set(this.K1); this.x.set(this.T); for (const i of this.pins) for (let k = 0; k < 3; k++) this.x[i * 3 + k] = this.A1[i * 3 + k]; this.v.fill(0); }

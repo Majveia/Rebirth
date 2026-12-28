@@ -17,7 +17,7 @@ float nib(){ return max(1., uRes.y/760.); }
     comes closer new ones appear between the old. Every stroke is set down, swells, and is lifted again; neighbours begin and end together, like the teeth of a comb. least: no line between two that are 2^least apart; comb: how fast that changes across */
 float penned(float x, float y, float tone, float gap, float least, float comb){
   float n = nib(), w = max(length(vec2(dFdx(x), dFdy(x))), 1e-6), l = max(log2(w*gap*n), least), k = floor(l), f = l-k, s = exp2(k), i = floor(x/s+.5), at = i*s, id = hash12(vec2(at*811.7, 3.1)), d = abs(x-at)/w;
-  float ph = 3.1*vnoise(vec2(at*comb+7.3, 5.)), v = y/.46+ph+.30*id, c = floor(v), t = (v-c)*mix(1., 1.35, id), h = mix(hash12(vec2(c, at*977.3+5.)), vnoise(vec2(at*comb*1.7, c*3.7+1.)), .55), a = smoothstep(0., .34, t)*smoothstep(1., .42, t), hw = (.22+.60*a)*n;
+  float ph = 3.1*vnoise(vec2(at*comb+7.3, 5.)), v = y/mix(.44, .74, vnoise(vec2(at*comb*.6, 9.)))+ph+.30*id, c = floor(v), t = (v-c)*mix(1., 1.35, id), h = mix(hash12(vec2(c, at*977.3+5.)), vnoise(vec2(at*comb*1.7, c*3.7+1.)), .55), a = smoothstep(0., .34, t)*smoothstep(1., .42, t), hw = (.22+.60*a)*n;
   return smoothstep(h-.05, h+.02, tone)*smoothstep(.02, .16, a)*(mod(i, 2.) > .5 ? 1.-smoothstep(.10, .90, f) : 1.)*(1.-smoothstep(hw-.5, hw+.5, d)); }
 /** how light a spot would be if all this were a drawing: 0 shadow … 1 light. independent of exposure */
 float lightness(vec3 P, vec3 N, float ao){ float sun = lum(uSunColor), sky = lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient)*3.+.0015; vec3 L = uHalo.xyz-P; float d2 = dot(L, L), h = uHalo.w*.16/(.16+d2);
@@ -38,6 +38,8 @@ float around(vec3 V){ float a = lum((textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb+
 float contour(vec3 N, vec3 V, float wide){ float nv = abs(dot(N, V)), g = length(vec2(dFdx(nv), dFdy(nv)))+1e-5; return (1.-smoothstep(wide*.5, wide*1.5, nv/g))*smoothstep(.66, .40, nv); }
 // a fold never shows the eye its far side; and fibres standing up at the edge of a form swallow the sky that a polished black would mirror there
 void matt(inout Surface s, vec3 V){ float nv = dot(s.N, V); if (nv < 0.) { s.N = -s.N; nv = -nv; } if (nv < .12) s.N = normalize(s.N+V*(.12-nv)); s.ao *= mix(.25, 1., smoothstep(.02, .50, nv)); }
+/** solid ink: it answers no light at all, neither a sheen at its edges nor the glow behind the head */
+void blot(inout Surface s){ s.model = M_UNLIT; s.param = 0.; s.albedo = vec3(0); s.metal = 0.; s.rough = .9; s.emissive += INKED*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.8; }
 // how closely the hand has gathered its lines in this place: 0 as the light says … 1 every line
 float hatch = 0.;
 /** how many strokes belong here. The lamp every engraver assumes stands over the left shoulder of whoever looks; and lines keep company: a few together, then nothing */
@@ -46,16 +48,12 @@ float inkTone(vec2 q, vec3 V, float open_){ vec3 big = normalize(vN); if (dot(bi
 // black cloth: solid ink that answers no light, and out of it single white lines scratched along its fall, a few across them on what stands out; a web of thread over all of it.
 // q: metres across and along the fall. web: how much of the web. crest: the lines on the folds if the cloth knows its folds (0..1), below 0: draw some
 void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V){
-  float open_ = s.ao, white = paper(), tone = inkTone(q, V, open_); matt(s, V); s.model = M_LIT; s.rough = .92; s.metal = 1.; s.albedo = INKED;
+  float open_ = s.ao, white = paper(), tone = inkTone(q, V, open_); matt(s, V); blot(s);
   float a = crest >= 0. ? crest : penned(q.x+.004*sin(q.y*9.), q.y, tone, 10., -14., 7.), b = penned(q.x*.89+q.y*.454, q.y*.89-q.x*.454, (tone-.62)*.9, 8., -14., 7.)*step(crest, -.5), c = 0.;
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); c = hairline(w.x*.086, .00034*(.7+.9*fract(w.y*7.)), px)*web*(1.-smoothstep(.0035, .0090, px)); float heat = uLive.x*1.6+uLive.y; s.albedo = mix(s.albedo, GOLD*.8, saturate(heat)*c*.85); s.emissive += FIRE*c*uGlow.x*heat; }
   // in a black world a contour parts them from the night: drawn, lifted, and set down again. by day they are the darkest thing there is, and need none
   float turn = contour(normalize(vN), V, 1.2*nib())*(1.-smoothstep(.36, .60, white))*smoothstep(.22, .62, vnoise(vWP*7.)+.16);
-  s.emissive += BONE*white*max(max(a, b*.75)*.85*mix(.55, 1., open_), max(turn*.80, c*.17))+rimLight(vWP, s.N, V, 12., .30, .22)*open_;
-  s.ao *= .30; // between the lines there is nothing for a glow to fall on
-#ifdef GBUFFER_PASS
-  s.param = -10.; // see own() in lighting.js
-#endif
+  s.emissive += BONE*white*max(max(a, b*.75)*.85*mix(.55, 1., open_), max(turn*.80, c*.17))+rimLight(vWP, s.N, V, 12., 0., .16)*open_;
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
 void silk(vec2 q, float px, inout Surface s, vec3 V){
