@@ -41,7 +41,7 @@ export default {
       float px = 2.*uProjInfo.y*uRes.w; vec4 A, A2; vec2 r_ = normalize(rd.xz+1e-5), ga = r_*px*h/(k*k), gb = vec2(-r_.y, r_.x)*px*L, o_ = p-vec2(0., ${NAVE.eye.toFixed(1)}-260.); float d = veil(p, ga, gb, A), r = length(o_*vec2(1., .72)), hole = smoothstep(600., 330., r+1500.*(d-.5)+260.*(A.z-.5))*life, rise = (d-veil(p-normalize(o_+1e-3)*(46.+.02*L), ga, gb, A2))*9., body = smoothstep(.33, .66, d);
       float hue = A.z*.9+.30*sin(a*2.)+.45*sin(p.x*.0021+p.y*.0013), heat = smoothstep(.06, .80, glow.r), face = saturate(.46+rise), edge = mix(.085, .016, smoothstep(.40, .75, face)), cloud = smoothstep(.478-edge, .478+edge, d);   // towards the fire a cloud ends sharp, away from it it frays
       // the streets light it from below: orange over the fire, rose further off, here and there still the violet of a sign. Its back is night
-      vec3 city = mix(mix(vec3(1.,.17,.19), vec3(.62,.10,.72), .55*smoothstep(.35, .95, hue)), vec3(1.,.35,.070), smoothstep(-.35, 1., heat)), belly = city*(.050+.26*exp(-max(e, 0.)*2.6)*far+.62*heat)*(.08+1.60*face*face*face)*(.55+.60*body);
+      vec3 city = mix(mix(vec3(1.,.17,.19), vec3(.62,.10,.72), .55*smoothstep(.35, .95, hue)), vec3(1.,.35,.070), smoothstep(-.35, 1., heat)), belly = city*(.065+.35*exp(-max(e, 0.)*2.6)*far+.74*heat)*(.08+1.60*face*face*face)*(.55+.60*body);
       vec3 c = mix(dead*(.45+1.2*body*saturate(.6+rise)), mix(live*.60+glow*.62, vec3(.0085,.0038,.0200)*(.6+.7*body)+belly+glow*.16, cloud), life);
       c += vec3(.010,.013,.019)*exp(-max(e, 0.)*7.)*(1.-life); float lit = face;
       // the opening: seen from the avenue it stands above the rose
