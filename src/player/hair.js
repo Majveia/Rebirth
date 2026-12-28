@@ -1,7 +1,9 @@
 // The hair: black, heavy, dead straight. A blunt fringe at the brows, side locks cut square at the jaw, one long curtain to the small of the back.
 // A few dozen guides are simulated (every strand is solved whole, so it keeps its length and feels the weight below it); hundreds of strips
 // hang between them in the vertex shader. A strip is a lock. Its strands are drawn inside it, as many as the picture can hold: never thinner than a pixel, never noise.
-//   update(dt, a, e, energy, show, player)   show 0..1: the hair grows as if drawn with ink, stroke by stroke        present(fresh)   called right before a frame is drawn
+// The curtain falls in uneven tresses to a soft point above the sash; in the wind it parts into four streams and thins into wisps.
+// All light on it is its own (`hair()` below): black first, then a narrow gloss made of single lines, a ring round the crown, colour only at the rim.
+//   update(dt, a, e, energy, show, player)   show 0..1: the hair grows as if drawn with ink, stroke by stroke        present(fresh)   called right before a frame is drawn      guest: two points (relative to the hero) of something that sits on them, hair makes room for it
 import * as THREE from 'three';
 import { G, F } from '../core/globals.js';
 import { makeSurface, surfaceMesh } from '../core/surface.js';
@@ -49,12 +51,12 @@ const AWAY = [0, -99, 0], CAPS = []; { const cap = (a, p, b, q, r, r0 = 0, r1 = 
 
 // ------------------------------------------------------------------------------------------------ the picture of it
 const VERT = /* glsl */`${VPARS}
-uniform highp sampler2D tHair; uniform vec4 uCut, uTurn; // uCut: show, widening, share of flyaways · uTurn: cos and sin of the way the head looks, now and a frame ago
+uniform highp sampler2D tHair; uniform vec4 uCut, uTurn; // uCut: show, widening, –, how much the air is moving it · uTurn: cos and sin of the way the head looks, now and a frame ago
 vec3 strand(float row, float g, float last, out vec3 t){ float c = min(floor(g), last-1.), f = g-c, a = f*f, b = a*f, h = 1.-f; vec4 w = vec4(h*h*h, 3.*b-6.*a+4., -3.*b+3.*a+3.*f+1., b)/6., d = vec4(-h*h, 3.*a-4.*f, -3.*a+2.*f+1., a)*.5; vec3 p = vec3(0); t = vec3(0);
   for (int k = 0; k < 4; k++){ vec3 q = texelFetch(tHair, ivec2(int(c)+k, int(row+.5)), 0).xyz; p += q*w[k]; t += q*d[k]; } return p; }
 // where a strip runs. X: across the hair, O: out of it. The frame is carried from the head down the strand, so it holds even where guides cross in the wind
 void place(float past, float g, float more, vec2 yaw, out vec3 p, out vec3 T, out vec3 X, out vec3 O){
-  vec3 t0, t1, p0 = strand(iA.x+past, g, iD.z, t0), p1 = strand(iA.y+past, g, iD.z, t1), y = p1-p0; float d = dot(y, y), z = mix(iA.z, iA.z < .5 ? iA.z*.26 : 1.-(1.-iA.z)*.26, smoothstep(.0014, .0070, d)); T = normalize(mix(t0, t1, z)+vec3(0., -1e-5, 0.)); p = mix(p0, p1, z)+T*more; // where neighbours fly apart hair keeps to the nearer one, and the curtain opens
+  vec3 t0, t1, p0 = strand(iA.x+past, g, iD.z, t0), p1 = strand(iA.y+past, g, iD.z, t1), y = p1-p0; float d = dot(y, y), z = mix(iA.z, iA.z < .5 ? iA.z*.30 : 1.-(1.-iA.z)*.30, smoothstep(.0014, .0080, d)*iE.z); T = normalize(mix(t0, t1, z)+vec3(0., -1e-5, 0.)); p = mix(p0, p1, z)+T*more; // between two bundles that fly apart hair keeps to the nearer one, and the curtain opens
   float az = iD.x*mix(1., .30, smoothstep(4.5, 9.5, g)*step(14., iD.z)); X = vec3(cos(az), 0., -sin(az)); X = vec3(yaw.x*X.x+yaw.y*X.z, 0., yaw.x*X.z-yaw.y*X.x); vec3 k = T-vec3(0., 1., 0.); X -= k*(dot(T, X)/max(1.-T.y, .05)); X = normalize(X*.55+y*inversesqrt(d+1e-5)); O = normalize(cross(T, X)+vec3(1e-6)); X = cross(O, T); }
 `;
 const PLACE = lite => /* glsl */`
@@ -62,13 +64,13 @@ const PLACE = lite => /* glsl */`
   float v = position.y, end = iB.x, keep = mix(1., saturate(1.9-(px0/.0040+.25)*(.25+iC.w*1.5)), fly); end = mix(iA.w, end, grow*mix(1., keep, fly)); float g = mix(iA.w, end, v), more = max(g-iD.z, 0.), gg = min(g, iD.z);
   float from = (g-iA.w)*iC.z, left = (end-g)*iC.z, tip = smoothstep(.45, 1., v), rise = smoothstep(0., .050, from);
   vec3 p, T, X, O, p1, T1, X1, O1; place(0., gg, more*iC.z, uTurn.xy, p, T, X, O); place(${NG}., gg, more*iC.z, uTurn.zw, p1, T1, X1, O1);
-  float a = iB.y*mix(1., (iC.w*.9+.25)*mix(1., .5, uCut.w), tip*(1.-fly)), b = mix(-.013*smoothstep(0., .5, iA.w), iB.z, rise), wob = iC.x*6.283/65536.; vec2 w = iD.y*vec2(sin(from*(17.+9.*iC.w)+wob*7.), cos(from*(13.+11.*iC.w)+wob*3.))*smoothstep(0., .20, from); float low = smoothstep(7., 16.5, g), part = low*mix(1., 1.3, uCut.w); a = a*mix(1., .46, low*step(.0001, abs(iE.y)))+iE.x*part+w.x; b += w.y+(iE.w-.5)*.013*low; vec3 On = normalize(O+X*iE.y*.85*smoothstep(4.5, 10., g));
+  float a = iB.y*mix(1., (iC.w*.9+.25)*mix(1., .5, uCut.w), tip*(1.-fly)), b = mix(-.013*smoothstep(0., .5, iA.w), iB.z, rise), wob = iC.x*6.283/65536.; vec2 w = iD.y*vec2(sin(from*(17.+9.*iC.w)+wob*7.), cos(from*(13.+11.*iC.w)+wob*3.))*smoothstep(0., .20, from); float low = smoothstep(7., 16.5, g), part = low*mix(1., 1.3, uCut.w); a = a*mix(1., mix(.46, 1.25, uCut.w*(.35+.65*iC.y)), low*step(.0001, abs(iE.y)))+iE.x*part*mix(1., .35, uCut.w)+w.x*(1.+2.5*uCut.w*low); b += w.y+(iE.w-.5)*.013*low; vec3 On = normalize(O+X*iE.y*.85*smoothstep(4.5, 10., g));
   P = uOrg+p+X*a+O*b; PP = uOrgPrev+p1+X1*a+O1*b; vec3 vw = normalize(uCam-P), sd = cross(T, vw); float l = length(sd); sd = normalize(sd+X*(dot(sd, X) < 0. ? -1. : 1.)*max(.30-l, 0.)); float px = distance(uCam, P)*uProjInfo.y*2.*uRes.w;
   float hw = iB.w*uCut.y*mix(.45, 1., smoothstep(0., .045, from))*mix(1., mix(.60, .10, max(uCut.w, smoothstep(.0011, .0024, px0))*.9), smoothstep(mix(.075, .16, uCut.w), 0., left)*(1.-fly))*smoothstep(-.002, .004+.012*(1.-grow), left+.002); hw = max(hw, px*${lite ? '.75' : '.52'})*step(.002, grow*keep);
 #ifdef SHADOW_PASS
   hw *= 1.15;
 #endif
-  P += sd*hw*position.x; PP += sd*hw*position.x; N = O; vT = T; vO = On; vH = vec4(position.x, left+(1.-grow)*9., from, hw); vS = vec4(iC.x, iB.z+w.y-.0075*iE.y*iE.y*low, (1.-grow)*step(.001, grow), fly); vR = iD.w;
+  P += sd*hw*position.x; PP += sd*hw*position.x; N = O; vT = T; vO = On; vH = vec4(position.x, left+(1.-grow)*9., from, hw); vS = vec4(iC.x, iB.z+w.y-.0075*iE.y*iE.y*low, (1.-grow)*step(.001, grow), fly); vR = vec2(iD.w, iA.x+iA.z);
 #if defined(LO) && !defined(SHADOW_PASS)
   if (uMirrorPass < .5) P = vec3(0); // the light copy only lives in shadows and mirrors
 #endif
@@ -84,7 +86,7 @@ float sunSeen(vec3 P){ return terrainSun(P); }
 #endif
 `;
 const LIGHT = /* glsl */`${HERO}
-uniform vec4 uRing[3], uLamp[4];
+uniform vec4 uRing[3], uLamp[4], uCut;
 float bell(float x, float b){ return exp(-.5*x*x/(b*b))*.39894/b; }
 // how a black strand answers a light: once off its outside (cool, tilted towards the root), once from its inside (dark, broader, tilted towards the tip), and a little straight through
 vec3 answer(vec3 T, vec3 V, vec3 L, float b){ float sl = dot(T, L), sv = dot(T, V), q = sl+sv; vec3 l = L-T*sl, v = V-T*sv; float cp = clamp(dot(l, v)*inversesqrt(dot(l, l)*dot(v, v)+1e-5), -1., 1.), ch = sqrt(.5+.5*cp), f = .050+.95*pow5(1.-sqrt(saturate(.5+.5*dot(V, L))));
@@ -92,23 +94,24 @@ vec3 answer(vec3 T, vec3 V, vec3 L, float b){ float sl = dot(T, L), sv = dot(T, 
 ${SUNSEEN}// f: three random numbers of this strand · deep: 0 topmost … 1 buried · out of it comes light only
 void hair(inout Surface s, vec3 V, vec3 T0, vec3 O, vec3 f, float deep, float line){
   vec3 T = normalize(T0+O*(f.z-.5)*.17), Nc = normalize(V-T*dot(V, T)+1e-5), sum = vec3(0); float occ = mix(1., .22, deep), b = mix(.115, .19, f.x), up = dot(O, V);
-  float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) sum += uSunColor*PI*sun*answer(T, V, uSunDir, b);
   // the ring of light behind the head: so near that every strand sees its own part of it
   vec3 ring = vec3(0); if (uRing[0].w > .002){ vec3 A = uRing[1].xyz, e1 = normalize(abs(A.y) < .9 ? cross(A, vec3(0., 1., 0.)) : cross(A, vec3(1., 0., 0.))), e2 = cross(A, e1); for (int i = 0; i < 6; i++){ float an = float(i)*1.0472+.35; vec3 L = uRing[0].xyz+uRing[1].w*(e1*cos(an)+e2*sin(an))-vWP; float d2 = dot(L, L); if (d2 > 4.) continue; float len = sqrt(d2); L /= len; float t = dot(uRing[2].xyz-vWP, L), near = length(vWP+L*clamp(t, 0., len)-uRing[2].xyz), open = 1.-(1.-smoothstep(uRing[2].w*.55, uRing[2].w*1.1, near))*smoothstep(0., .07, t); ring += vec3(1., .80, .56)*uRing[0].w*open*saturate(dot(O, L)*.8+.35)/(d2+.030)*answer(T, V, L, b*1.2); } sum += ring*.42/(1.+lum(ring)*5.)*mix(.45, 1., smoothstep(-.35, .25, up)); }
   for (int i = 0; i < 4; i += 2) if (uLamp[i].w > 0.){ vec3 L = uLamp[i].xyz-vWP; float d2 = dot(L, L), at = sq(saturate(1.-sq(d2/sq(uLamp[i].w))))/(d2+.04); if (at < 1e-5) continue; L *= inversesqrt(d2+1e-5); sum += uLamp[i+1].rgb*PI*at*saturate(dot(O, L)*.75+.42)*answer(T, V, L, b); } // the two lamps nearest to the head: a bolt, a star, a lantern
   // two soft lights any painter would put there, coloured by the sky they stand in: one over the crown draws a ring round the head, one beside draws a long gloss down the curtain
-  float ref = lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient), dim = 1./(1.+26.*ref); vec3 star = dim*vec3(.40, .56, .90), sd = normalize(cross(vec3(0., 1., 0.), V)+vec3(1e-5)), L1 = normalize(vec3(0., 1., 0.)+V*.55), L2 = normalize(V*.62+sd*clamp(dot(uSunDir, sd)*2.5, -1., 1.)*.52+vec3(0., .10, 0.));
-  sum += (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.75)*5.5*saturate(.35+.9*O.y+.35*up); sum += (textureLod(tEnv, L2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 9.)*6.5;
+  float ref = lum(textureLod(tEnv, vec3(0., .35, -1.), 6.).rgb*uAmbient), dim = 1./(1.+26.*ref); vec3 star = min(dim*dim*1.7, 1.)*vec3(.60, .69, .86), sd = normalize(cross(vec3(0., 1., 0.), V)+vec3(1e-5)), L1 = normalize(vec3(0., 1., 0.)+V*.55), L2 = V*.62+sd*clamp(dot(uSunDir, sd)*2.5, -1., 1.)*.52, up2 = normalize(vec3(L2.x, .16, L2.z)); L2 = normalize(vec3(L2.x, .05-V.y*.55, L2.z)); // the second one stands as low as the eye stands high, so the gloss runs the whole length of what hangs straight
+  vec3 far = (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.52)*13.*saturate(.35+.9*O.y+.35*up)+(textureLod(tEnv, up2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 12.)*12.5;
+  float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) far += uSunColor*PI*sun*answer(T, V, uSunDir, b); far = mix(lum(far)*vec3(.95, 1., 1.07), far, mix(.48, 1., pow(1.-saturate(abs(up)), 1.5))); sum += far/(1.+lum(far)/(.088*(ref+lum(uSunColor)*.25)+.004)); // nearly neutral, its colour lives at the rim; and the brightest gloss on black hair is still darker than sunlit stone
   // drawn, not painted: a strand is either in the light or it is not, so the edge of every sheen breaks up into lines
-  float q = lum(sum), kn = ref*.055+.0016, k = smoothstep(f.y*.80+.06, f.y*.80+.24, q/(q+kn)); sum *= mix(.24, 1.55, k)*mix(.5, 1.35, f.x)*line*q/(q+kn*.12); // whatever the brightness of the world
-  sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0125, .0138, .0162)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.22+2.1*f.y*f.y*f.y)*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
+  float q = lum(sum), kn = ref*.055+.0016, k = smoothstep(f.y*1.16+.04, f.y*1.16+.22, q/(q+kn)); sum *= mix(.24, 1.55, k)*mix(.5, 1.35, f.x)*line*q/(q+kn*.12); // whatever the brightness of the world
+  sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0215, .0230, .0256)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.22+2.1*f.y*f.y*f.y)*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
   s.emissive += sum*occ+rimLight(vWP, O, V, 30., 0., .40)*occ*mix(.12, 1., smoothstep(-.25, .10, up)); s.albedo = vec3(0); s.metal = 0.; s.rough = .5; s.model = M_UNLIT; s.param = 0.; s.ao = 1.; s.N = normalize(mix(O, Nc, .5)); }
 `;
 const FRAG = /* glsl */`
 #ifndef SHADOW_FRAG
   float px = pxAt(vWP), u = vH.x*.5+.5, lod = clamp(log2(max(2.*vH.w/px/1.9, 1.)), 0., 4.), o0 = floor(lod), k = smoothstep(.1, .9, lod-o0);
   float n0 = exp2(o0), n1 = n0*2.; vec3 f = mix(hash32(vec2(floor(u*n0)+o0*32., vS.x)), hash32(vec2(floor(u*n1)+(o0+1.)*32., vS.x)), k);
-  if (vS.w < .5 && px < .0022){ if (vH.y < f.x*f.x*.26*vR) discard; if (f.y < .60*smoothstep(vR, 0., vH.y)) discard; } // the cut: blunt, but no two strands end at the same place
+  f = mix(f, vec3(vnoise(vec2(vR.y*1.7, 3.)), saturate(vnoise(vec2(vR.y*2.6, 11.))*1.7-.35), .5), smoothstep(.0020, .0085, px)*mix(.55, .88, uCut.w)); // streaks instead of noise
+  if (vS.w < .5 && px < .0022){ if (vH.y < f.x*f.x*.26*vR.x) discard; if (f.y < .60*smoothstep(vR.x, 0., vH.y)) discard; } // the cut: blunt, but no two strands end at the same place
   float c0 = abs(fract(u*n0)-.5)*2., c1 = abs(fract(u*n1)-.5)*2., line = mix(1.-.62*c0*c0, 1.-.62*c1*c1, k), round_ = mix(1., (1.-.72*vH.x*vH.x)*line, smoothstep(1.6, 4., 2.*vH.w/px)); // strands are round: dark where they touch. Edges of black on black cannot flicker
   hair(s, V, normalize(vT), normalize(vO), f, saturate(-vS.y/.0155+.06)*(1.-vS.w)*.9, round_);
   s.emissive += LIGHT*vS.z*smoothstep(.020, 0., vH.y-9.*vS.z)*2.5; // the wet end of a stroke that is being drawn
@@ -125,7 +128,7 @@ export class Hair {
       const m = i < NG - 1 && GUIDES[i + 1].s === g.s ? GUIDES[i + 1].rest[min(j, g.m - 1)].p : null; this.gap[n] = m ? hypot(m[0] - p.p[0], m[1] - p.p[1], m[2] - p.p[2]) : 0; } });
     this.tex = dataTex(M + 2, NG * 2); const ring = [new THREE.Vector4(), new THREE.Vector4(0, 0, 1, .24), new THREE.Vector4(0, 0, 0, .1)];
     const u = this.u = { ...hero, tHair: { value: this.tex }, uCut: { value: new THREE.Vector4(1, 1, 1, 0) }, uTurn: { value: new THREE.Vector4(1, 0, 1, 0) }, uRing: { value: ring }, uLamp: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uHeadQ: { value: new THREE.Vector4(0, 0, 0, 1) }, uHeadQp: { value: new THREE.Vector4(0, 0, 0, 1) }, uHeadP: { value: new THREE.Vector3() }, uHeadPp: { value: new THREE.Vector3() } };
-    const mk = lo => makeSurface({ name: lo ? 'hair-light' : 'hair', uniforms: u, defines: lo ? { LO: 1 } : {}, doubleSided: true, alphaTest: !lo, attributes: 'in vec4 iA, iB, iC, iD, iE;', varyings: 'vec3 vT; vec3 vO; vec4 vH; flat vec4 vS; flat float vR', vertexPars: VERT, vertex: PLACE(lo), fragmentPars: LIGHT, surface: FRAG, shadow: lo, mirror: lo });
+    const mk = lo => makeSurface({ name: lo ? 'hair-light' : 'hair', uniforms: u, defines: lo ? { LO: 1 } : {}, doubleSided: true, alphaTest: !lo, attributes: 'in vec4 iA, iB, iC, iD, iE;', varyings: 'vec3 vT; vec3 vO; vec4 vH; flat vec4 vS; flat vec2 vR', vertexPars: VERT, vertex: PLACE(lo), fragmentPars: LIGHT, surface: FRAG, shadow: lo, mirror: lo });
     this.group = new THREE.Group(); this.group.name = 'hair'; const hi = mk(false), lo = mk(true), add = (surf, o) => { const m = surfaceMesh(o.g, surf, { cull: false, shadow: surf === lo, mirror: surf === lo, name: surf.name }); m.userData.n = o.n; this.group.add(m); return m; };
     this.long = add(hi, this.strips(['long', 'nape'], dense, q === 'low' ? 13 : 21, 1, 11)); this.short = add(hi, this.strips(['left', 'right', 'brow'], dense, q === 'low' ? 7 : 11, 1, 23)); this.lite = add(lo, this.strips(['long', 'nape', 'left', 'right', 'brow'], .16, 8, 2.5, 31)); this.cap = this.scalp(u); this.group.add(this.cap);
     this.tris = this.long.userData.n * (q === 'low' ? 26 : 42) + this.short.userData.n * (q === 'low' ? 14 : 22) + this.cap.geometry.index.count / 3; this.trisLite = this.lite.userData.n * 16;
@@ -139,7 +142,7 @@ export class Hair {
       const L = Array.from({ length: locks }, (_, k) => ({ t: (k + .5 + (r() - .5) * .9) / locks, b: r(), cut: gauss() * .30, clump: r(), end: r() < .11 ? .3 + r() * .9 : 0 }));
       for (let k = 0; k < total; k++) { const l = L[floor(k / total * locks)], o = r(), a = gauss() * spread, deep = id === 'long' ? .0025 - .0150 * (l.b * .6 + o * .4) ** 1.5 : id === 'nape' ? (o - .5) * .012 : .0020 - .0100 * (l.b * .5 + o * .5) ** 1.4;
         const start = id === 'long' ? r() ** 1.1 * 3.3 : id === 'nape' ? 0 : id === 'brow' ? r() ** 1.3 * 3.6 : r() ** 1.1 * 3.4, tail = id === 'long' ? l.end * (r() < .4 ? 1 : 0) : 0, q = id === 'long' ? tress(l.t) : null, u = q ? clamp((l.t + a * .08 - q.c) / q.h, -1.25, 1.25) : 0, end = last + (q ? l.cut * .5 + gauss() * .16 + tail + (q.cut * 1.25 - .052 * abs(u) ** 1.7 * (.5 + r())) / seg : id === 'nape' ? -(.6 + 2.6 * r()) : (l.cut * .35 + gauss() * .12) * .012 / seg);
-        put(l.t + a * .08, a, deep, hw * exp(gauss() * .42) * wide * (tail > 0 ? .55 : 1), start, end, tail ? .002 : .0006, l.clump, q ? [-u * q.h * .165 * q.pull, u || .001, q.i, q.out] : undefined); }
+        put(l.t + a * .08, a, deep, hw * exp(gauss() * .42) * wide * (tail > 0 ? .55 : 1), start, end, tail ? .002 : .0006, l.clump, q ? [-u * q.h * .165 * q.pull, u || .001, BUNDLE[floor(clamp(l.t, 0, .9999) * (s.n - 1))] !== BUNDLE[floor(clamp(l.t, 0, .9999) * (s.n - 1)) + 1] ? .55 + .45 * r() : .30 * r(), q.out] : undefined); }
       if (id === 'brow' && fat === 1) for (let k = 0, n = 46 * max(min(dense, 1), .45); k < n; k++) put((k + .5) / n, gauss() * .001, -.0085, .0052 / max(min(dense, 1), .45) ** .5, 1.5, last - (.0045 + .0040 * r()) / seg, .0003, r());
       for (let k = 0; k < loose; k++) put(r(), gauss() * .004, .001 + .009 * r() ** 2.2, .00022, r() * 2.6, last + (id === 'long' ? gauss() * .8 : gauss() * .3 - (id === 'brow' ? .2 : 0)), .0012 + .0055 * r() ** 2, r()); }
     for (let i = out.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } // any part of the list is a thinner head of the same hair
@@ -164,9 +167,9 @@ export class Hair {
   drape(a) { this.h1 = null; this.pose(a); this.pose(a); this.x.set(this.T1); this.v.fill(0); this.air = null; }
   step(dt, a, e) {
     if (dt <= 0) return; const t0 = performance.now(), { x, v, y, nn, lam, cg, wi, T0, T1, F1, n, len, pin, calm, down, mask, K0, K1, kc } = this, sub = clamp(ceil(dt * 120 - .02), 1, 6), h = dt / sub, ih = 1 / h; this.pose(a);
-    const air = this.air ||= [...e.wind], lk = 1 - exp(-dt * 7); for (let k = 0; k < 3; k++) air[k] += (e.wind[k] - air[k]) * lk; const [wx, wy, wz] = air, U = hypot(wx, wy, wz), still = (1 - ss(2, 6, U + abs(a.rate || 0) * .6)) * this.upright, heavy = WEIGHT * (1 - still), fx = -clamp(a.acc.x, -30, 30), fy = -clamp(a.acc.y, -12, 24) * .7, fz = -clamp(a.acc.z, -30, 30), wh = hypot(wx, wz) || 1, sx = -wz / wh, sz = wx / wh, gust = min(U, 22);
+    const air = this.air ||= [...e.wind], lk = 1 - exp(-dt * 7); for (let k = 0; k < 3; k++) air[k] += (e.wind[k] - air[k]) * lk; const [wx, wy, wz] = air, U = hypot(wx, wy, wz), still = (1 - ss(2, 6, U + abs(a.rate || 0) * .6)) * this.upright, heavy = WEIGHT * (1 - still), fx = -clamp(a.acc.x, -30, 30), fy = -clamp(a.acc.y, -12, 24) * .7, fz = -clamp(a.acc.z, -30, 30), wh = hypot(wx, wz) || 1, sx = -wz / wh, sz = wx / wh, gust = min(U, 9) * .80 + max(min(U, 34) - 9, 0) * .20;
     // waves run down the hair and grow towards the ends; every guide hears them a little later than its neighbour
-const kw = mix(7, 5.4, ss(4, 24, U)), k2 = kw * 1.9; this.ph += dt * (5 + .62 * min(U, 18)); const ph = this.ph; for (let g = 0; g < NG; g++) { const S = GUIDES[g], p = S.phase; for (let j = 2; j < S.m; j++) { const i = g * M + j, s = down[i], A = gust * min(s * 2.6, 1), w = A * (.95 * sin(ph - kw * s + p) + .55 * sin(ph * 1.73 - k2 * s - p * 2.7)), y = A * (.80 * sin(ph * .87 - kw * s + p * 1.3 + 2) + .45 * sin(ph * 2.1 - k2 * s + p * 3.3)); n[i * 3] = sx * w; n[i * 3 + 1] = y; n[i * 3 + 2] = sz * w; } }
+const kw = mix(7, 5.4, ss(4, 24, U)), k2 = kw * 1.9; this.ph += dt * (3.8 + .40 * min(U, 18)); const ph = this.ph; for (let g = 0; g < NG; g++) { const S = GUIDES[g], p = S.phase; for (let j = 2; j < S.m; j++) { const i = g * M + j, s = down[i], A = gust * min(s * 2.6, 1), w = A * (.95 * sin(ph - kw * s + p) + .55 * sin(ph * 1.73 - k2 * s - p * 2.7)), y = A * (.80 * sin(ph * .87 - kw * s + p * 1.3 + 2) + .45 * sin(ph * 2.1 - k2 * s + p * 3.3)); n[i * 3] = sx * w; n[i * 3 + 1] = y; n[i * 3 + 2] = sz * w; } }
     { const { h0, h1 } = this, k = .55 * (1 - ss(.10, .22, hypot(h1[0] - h0[0], h1[1] - h0[1], h1[2] - h0[2]))), X = (h1[0] - h0[0]) * k, Y = (h1[1] - h0[1]) * k, Z = (h1[2] - h0[2]) * k; for (let i = 0; i < N * 3; i += 3) { x[i] += X; x[i + 1] += Y; x[i + 2] += Z; } } // heavy hair does not dance to every step of the head
     const [bkx, bky, bkz, bkd] = this.back, idt = 1 / dt;
     const NC = CAPS.length; for (let g = 0; g < NG; g++) { const S = GUIDES[g]; for (let j = 2; j < S.m; j++) { const i = g * M + j, q = i * 3; let bits = 0; if (S.m > 12 || j > S.s.on) for (let c = 0; c < NC; c++) { const w = CAPS[c]; if (S.m > 12 ? j < w.r0 || j > w.r1 : c > 3) continue; const k = c * 6, ax = K1[k], ay = K1[k + 1], az = K1[k + 2], bx = K1[k + 3] - ax, by = K1[k + 4] - ay, bz = K1[k + 5] - az, px = x[q] - ax, py = x[q + 1] - ay, pz = x[q + 2] - az; let t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz + 1e-9); t = t < 0 ? 0 : t > 1 ? 1 : t; const R = w.r + .10; if ((px - bx * t) ** 2 + (py - by * t) ** 2 + (pz - bz * t) ** 2 < R * R) bits |= 1 << c; } mask[i] = bits; } }
@@ -208,7 +211,7 @@ const kw = mix(7, 5.4, ss(4, 24, U)), k2 = kw * 1.9; this.ph += dt * (5 + .62 * 
     const H = F.engine?.halo; if (H) { const R = u.uRing.value; R[0].copy(H.pos); R[1].copy(H.axis); R[2].copy(H.head); }
     const lamps = u.uLamp.value, h = a.at(B.head, [0, 1.6, .1]), near = (F.engine?.lights || []).filter(l => !l.ring && l.intensity > 0).map(l => { const d = (l.pos.x - h[0] - a.org.x) ** 2 + (l.pos.y - h[1] - a.org.y) ** 2 + (l.pos.z - h[2] - a.org.z) ** 2; return { l, k: d < l.radius ** 2 ? (1 - d / l.radius ** 2) * l.intensity * (l.color.r + l.color.g + l.color.b) / (d + .1) : 0 }; }).sort((p, q) => q.k - p.k);
     for (let i = 0; i < 2; i++) { const n = near[i]; if (n?.k > 0) { const { pos, color: c, radius, intensity: I } = n.l; lamps[i * 2].set(pos.x, pos.y, pos.z, radius); lamps[i * 2 + 1].set(c.r * I, c.g * I, c.b * I, 0); } else lamps[i * 2].w = 0; }
-    const cam = F.engine?.camera, z = cam ? cam.position.distanceTo(a.org) * Math.tan(cam.fov * PI / 360) : 2, share = clamp(mix(1, .16, ss(2.2, 16, z)), .16, 1); // far away fewer, wider locks say the same
+    const cam = F.engine?.camera, z = cam ? cam.position.distanceTo(a.org) * Math.tan(cam.fov * PI / 360) : 2, px = z * 2 / (F.engine?.h || 720), share = clamp(.0052 / px, .14, 1); // far away fewer, wider locks say the same
     for (const m of [this.long, this.short]) m.geometry.instanceCount = max(8, ceil(m.userData.n * share)); u.uCut.value.y = min(2.2, 1 / sqrt(share)); u.uCut.value.w = this.live || 0;
   }
 }
