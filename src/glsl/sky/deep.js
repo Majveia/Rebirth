@@ -21,8 +21,8 @@ vec3 skGalaxy(vec3 q, SkPix k, vec3 warm, vec2 wake, float detail){
   vec3 z = m*6.5+vec3(uTime*.0009, 0., uTime*.0006); float fine = saturate(1.6-k.px*500.)*smoothstep(.62, .46, abs(q.y)); vec4 nz = vec4(.5); vec2 n = vec2(0); if (fine > 0.){ nz = textureLod(tNoise3, z*3.7+.3, 0.); n = vec2(textureLod(tNoise3, z, 0.).w, nz.w)-.5; }
   vec4 f = skFields(m+fine*.0036*(nz.xzw-.5), k.px); float tau = max(0., f.y+min(f.y, 1.4)*fine*(n.x*1.1+n.y*1.5));   // the painter's texels never show: dust is carved again at pixel scale
   float S = f.x, hot = smoothstep(.07, .55, S); tau *= 1.+.45*hot; S *= 1.+3.8*hot; float core = smoothstep(.30, 1.5, f.x); star = mix(star, vec3(1.05,1.,.93), core);   // the heart burns behind its dust: cream, then gold at the rim, and the lanes before it stay black
-  skTau = tau; vec3 ext = exp(-tau*mix(vec3(.70,1.,1.50), vec3(.90,1.,1.18), core)); float V = S*ext.y, lit = V*wake.x, con = .36*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0012, .006, lit)*mix(1., .30+1.4*smoothstep(.40, .62, nz.y), fine);   // the heart is too crowded to resolve, the rim dissolves into stars
-  vec3 grain = con > .001 ? skGrain(q, k) : vec3(1), c = S*star*ext*mix(vec3(1), grain, con);
+  skTau = tau; vec3 ext = exp(-tau*mix(vec3(.70,1.,1.50), vec3(.90,1.,1.18), core)); float V = S*ext.y, lit = V*wake.x, con = max(.37*sqrt(ext.y)/(1.+22.*V)*smoothstep(.0012, .006, lit)*mix(1., .30+1.4*smoothstep(.40, .62, nz.y), fine)-.016, 0.);   // the heart is too crowded to resolve, the rim dissolves into stars
+  vec3 grain = con > 0. ? skGrain(q, k) : vec3(1), c = S*star*ext*mix(vec3(1), grain, con);
   float h = f.z*(1.+fine*n.y*.9), u = f.w; c += (h*mix(vec3(1.,.15,.12), vec3(1.,.60,.46), smoothstep(.05, .8, h)) + u*mix(vec3(.24,.46,1.), vec3(.80,.94,1.04), smoothstep(.02, .35, u)))*exp(-tau*vec3(.26,.40,.62));   // colour lives at the rims, hearts burn pale
   c += vec3(.62,.78,1.28)*exp(-sq((q.y-.135)/.14))*smoothstep(-.5, .7, q.z)*(.014+min(S*4.2, .040))*ext;   // on the far side of the rift the disc is only a breath of light: enough to cut the dust out of the night
   c *= wake.x*skThrough;

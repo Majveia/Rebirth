@@ -41,9 +41,9 @@ vec3 skSunT(){ return texelFetch(tAir, ivec2(0), 0).rgb; }   // colour of the su
 // the glow around a sun of angular radius R, too bright to look at: forward scatter. mu = cosine of the angle to it
 float skHalo(float mu, float R){ if (mu < .7) return 0.; float r = sqrt(max(1.-mu*mu, 0.))/R, q = max(r-1., 0.); return .60*exp(-q*1.5)+.24*exp(-q*.32)+.045*exp(-r*.085)*smoothstep(.70, .90, mu); }
 // the air around such a sun holds its breath: what it gives back there is taken down by k, or the disc would drown in it
-float skHold(float mu, float k){ return 1.-.78*k*exp(-(1.-mu)*10.); }
+float skHold(float mu, float k){ return 1.-.86*k*exp(-(1.-mu)*9.); }
 // a sun that burns in a dark sky: half its light within one more width of it, pale, then a wide breath of orange at a tenth. Times the colour of the sun
-vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float q = max(sqrt(max(1.-mu*mu, 0.))/R-1., 0.); return vec3(1.,.95,.74)*.115*exp(-q*1.05)+vec3(1.,.56,.24)*.052*exp(-q*.17)*smoothstep(.70, .90, mu); }
+vec3 skBlaze(float mu, float R){ if (mu < .7) return vec3(0); float q = max(sqrt(max(1.-mu*mu, 0.))/R-1., 0.); return vec3(1.,.95,.74)*.115*exp(-q*1.05)+vec3(1.,.56,.24)*.043*exp(-q*.17)*smoothstep(.70, .90, mu); }
 // sheets of fine dust or ice combed out by the wind, very high. 0..1. more = how much further they spread
 float skSheet(vec3 rd, float px, float more){ if (rd.y <= 0.) return 0.; float h = rd.y+.05; vec2 w = normalize(uWind.xy+vec2(1e-4, 0.)), p = rd.xz/h, q = vec2(dot(p, w)+uTime*.004, dot(p, vec2(-w.y, w.x))); float l = log2(max(px*64./(h*h), 1e-4));
   vec2 b = textureLod(tNoise3, vec3(q*vec2(.030, .045), .31), 0.).wy-.5; float a0 = textureLod(tNoise3, vec3(q*vec2(.022, .16)+b*.22, .17), max(0., l-2.6)).w, cover = smoothstep(.45-more*.20, .74-more*.06, a0); if (cover <= 0.) return 0.;   // between the fields the sky is clear, and free
