@@ -2,7 +2,7 @@
 //   assemble(k)  0 nothing · .34 shards hang in the air in the shape of a person · .7 closed · .85 mended · 1 whole, lit and dressed
 //   shatter(k)   0 whole … 1 gone      visible   show or hide everything      lookAt(v | null)   something worth looking at
 import * as THREE from 'three';
-import { G, F } from '../core/globals.js';
+import { G } from '../core/globals.js';
 import { B } from './skeleton.js';
 import { Dancer, clamp, mix, ss, qrot } from './anim.js';
 import { Body, hero } from './body.js';
@@ -29,12 +29,12 @@ export class Pilgrim {
     e.wind = [w.x * gust - vel.x, -vel.y, w.y * gust - vel.z]; e.run = [vel.x, vel.y, vel.z]; const gr = world.groundAt(player.pos.x, player.pos.z, player.pos.y + .7); e.floor = Math.max(gr - a.org.y, -9); if (world.normalAt) { world.normalAt(player.pos.x, player.pos.z, nrm, .3, player.pos.y + .7); e.slope = nrm.y > .5 ? [nrm.x, nrm.y, nrm.z] : [0, 1, 0]; }
     const whole = 1 - ss(0, .35, broken), glow = hero.uGlow.value; this.body.scatter(k, broken, t, a); this.gown.update(dt, a, e, ss(.80, 1, k) * whole); this.halo.update(dt, a, energy, ss(.68, .92, k) * whole, this.group.visible); this.ribbons.update(dt, a, e, this.gown, ss(.90, 1, k) * whole);
     this.accompany(dt, player, energy, whole);
-    this.blink(dt, a); hero.uLive.value.set(a.call, 1 - ss(.92, 1, k), 0, 0); glow.set(mix(.45, 1, energy) * (1 + .5 * a.call + .35 * a.w.surf), a.seam * ss(.84, .92, k) * whole, ss(.60, .85, k), energy); hero.uOrg.value.copy(a.org);
+    this.blink(dt, a); hero.uLive.value.set(a.call, 1 - ss(.92, 1, k), -a.eyes[0], a.eyes[1]); glow.set(mix(.45, 1, energy) * (1 + .5 * a.call + .35 * a.w.surf), a.seam * ss(.84, .92, k) * whole, ss(.60, .85, k), energy); hero.uOrg.value.copy(a.org);
     const L = this.light, h = hero.uHalo.value, b = qrot(a.Q[B.chest], [0, .30, .26]); L.pos.set(h.x + b[0], h.y + b[1], h.z + b[2]); L.intensity = this.group.visible ? .6 * h.w : 0; L.ring = true; if (!this.engine.lights.includes(L)) this.engine.lights.push(L); // seen by fog and water; surfaces get the true ring below (passes/lighting.js)
     const H = this.engine.halo ||= { pos: new THREE.Vector4(), axis: new THREE.Vector4(), head: new THREE.Vector4() }, n = qrot(this.halo.q, [0, 0, 1]), c = a.at(B.head, [0, 1.70, -.01]); H.pos.set(h.x, h.y, h.z, this.group.visible ? .095 * h.w : 0); H.axis.set(n[0], n[1], n[2], .238 * this.halo.u.uHS.value.x); H.head.set(a.org.x + c[0], a.org.y + c[1], a.org.z + c[2], .112);
   }
   /** heavy lids: they fall slowly, rise slower, and open when they call */
-  blink(dt, a) { const L = this.lid ||= { o: 1, next: 2.5, t: 9, was: 1 }; L.next -= dt; L.t += dt; if (L.next < 0) { L.next = 2.2 + 4.6 * Math.abs(Math.sin((L.n = (L.n || 0) + 1) * 78.233) * 43758.5453 % 1); L.t = 0; } const c = L.t < .10 ? ss(0, .10, L.t) : 1 - ss(.13, .38, L.t); L.o = (1 + .30 * a.call - .10 * ss(8, 24, a.vel.length())) * (1 - .97 * c); }
+  blink(dt, a) { const L = this.lid ||= { o: 1, next: 2.5, t: 9, was: 1 }; L.next -= dt; L.t += dt; if (Math.abs(a.eyes[0] - (L.at ?? 0)) > .30 && L.t > 1.2) L.next = Math.min(L.next, 0); L.at = a.eyes[0]; if (L.next < 0) { L.next = 2.2 + 4.6 * Math.abs(Math.sin((L.n = (L.n || 0) + 1) * 78.233) * 43758.5453 % 1); L.t = 0; } const c = L.t < .10 ? ss(0, .10, L.t) : 1 - ss(.13, .38, L.t); L.o = (1 + .30 * a.call - .10 * ss(8, 24, a.vel.length())) * (1 - .97 * c); }
   present() { // called right before a frame is drawn: what was on screen last becomes "previous", for motion vectors
     this.body.present(this.anim); this.gown.present(); this.halo.present(this.fresh); this.ribbons.present(); for (const c of this.company) c.present(this.fresh); const o = this.shown ||= new THREE.Vector3(); hero.uOrgPrev.value.copy(this.fresh ? this.anim.org : o); o.copy(this.anim.org); if (this.lid) { hero.uLid.value.set(this.lid.o, this.lid.was); this.lid.was = this.lid.o; } this.fresh = false;
   }
