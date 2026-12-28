@@ -77,11 +77,14 @@ void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uRev
 `;
 const OUTER = /* glsl */`
   float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y); deep = c.z; } }
-  float flat_ = smoothstep(.60, .94, s.N.y), fold = vF.z > .5 ? -1. : crestLine(vF, vD.x, px); s.ao *= 1.-.55*deep;
+  float flat_ = smoothstep(.60, .94, s.N.y), fold; s.ao *= 1.-.55*deep;
+  // where the pen works: along the hem and the cuffs, and in a few broken groups further up, as if the hand had come back to them. the rest is ink
+  { float g1 = vnoise(vec2(vF.x*4.1+vF.z*9., vF.y*1.35+3.)), g2 = vnoise(vec2(vF.x*11.+5., vF.y*2.3)), edge_ = vF.z > .5 ? smoothstep(.30, .02, hem) : smoothstep(.46, .03, vD.y); hatch = saturate(max(edge_*(.35+.95*g2), smoothstep(.60, .80, g1)*(.35+.65*g2))); }
+  fold = vF.z > .5 ? -1. : crestLine(vF, vD.x, px)*hatch;
   inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6); s.ao *= 1.-.90*flat_; // what lies on the ground looks at the sky and gives nothing back but its lines
   // two gold threads sewn round every edge; from a few steps away they are one, and never thinner on the picture than two pixels, from whatever side
-  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, slit = step(vD.x, vD.y), thick = mix(.70+smoothstep(.006, .011, px)*.55, .25, slit), band = 1.-smoothstep(thick, thick+1., (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
-  s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, vec3(1., .58, .17)*around(V)*mix(1.40, 2.2, smoothstep(.006, .011, px)), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
+  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, slit = step(vD.x, vD.y), cuff = step(.5, vF.z), thick = mix(mix(.45+smoothstep(.006, .011, px)*.30, .25, slit), .10, cuff), band = 1.-smoothstep(thick, thick+1., (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
+  rim *= mix(1., .55, cuff); s.albedo = mix(s.albedo, mix(GOLD*.42, CHALK, cuff), rim*.8); s.metal = mix(s.metal, 1.-cuff, rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, mix(vec3(1., .58, .17)*mix(1.15, 1.25, smoothstep(.006, .011, px)), BONE*.75, cuff)*around(V), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   if (flat_ > .5){ s.model = M_UNLIT; s.param = 0.; s.emissive += s.albedo*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.7; s.albedo = vec3(0); } // seen along the ground even black wool would shine against the light
   unfurl(vF, s);
 `;
@@ -99,7 +102,8 @@ vec3 cosmos(vec3 rel, vec3 rd){ float p0, p1, p2; vec3 d = normalize(layer(rel, 
   return c + starfield(d, 34., 1., p0, .85)*1.2 + starfield(d1, 58., 2., p1, .7)*.8 + starfield(d2, 26., 3., p2, .5)*1.5 + starfield(d, 120., 4., p0, .55)*.35; }
 `;
 const INNER = /* glsl */`
-  float px = pxAt(vWP), hem = min(vD.x, vD.y), fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, m = max(hairline(abs(hem-.004), .0010, px), (1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw))*smoothstep(.0028, .0066, px)); s.model = M_UNLIT; s.albedo = vec3(0); s.emissive = mix(cosmos(vWP-uOrg, normalize(vWP-uCam))*(.50+.35*uGlow.w+.9*uLive.x), mix(FIRE, LIGHT, .4)*uGlow.x*.40, m)*mix(.30, 1., smoothstep(0., .16, vF.w));
+  float px = pxAt(vWP), hem = min(vD.x, vD.y), fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, m = max(hairline(abs(hem-.004), .0010, px), (1.-smoothstep(.70, 1.70, (abs(hem-.0060)-.0038)/fw))*smoothstep(.0028, .0066, px)); s.model = M_UNLIT; s.albedo = vec3(0); vec3 rd = normalize(vWP-uCam), night = vec3(0); float open_ = smoothstep(.02, .45, uLive.x), p_; vec3 d0 = normalize(layer(vWP-uOrg, rd, 1.6, p_)); vec3 ink = vec3(.0012, .0012, .0016)+vec3(1., .96, .88)*dot(starfield(d0, 26., 2., p_, .22), vec3(.33)); if (open_ > 0.) night = cosmos(vWP-uOrg, rd)*(.50+.35*uGlow.w+.9*uLive.x);
+  s.emissive = mix(mix(ink, night, open_), mix(FIRE, LIGHT, .4)*uGlow.x*.40*open_, m)*mix(.30, 1., smoothstep(0., .16, vF.w));
   unfurl(vF, s);
 `;
 
@@ -131,7 +135,7 @@ export class Gown {
         const px = q[0] - M[0], py = q[1] - M[1], pz = q[2] - M[2], pS = px * D[0] + py * D[1] + pz * D[2], pR = px * X[0] + py * X[1] + pz * X[2], pU = px * O[0] + py * O[1] + pz * O[2], w7 = 11 * f + 1.3 * sin(2 * f + .6), cw = cos(w7), sw = sin(w7);
         for (let r = 1; r < S.R; r++) { const i = id(S, c, r), j = i * 3, y = down[i] * grow; let tx = 0, ty = 0, tz = 0;
           if (be > 1e-3) { const bx = (REST[j] - REST[j0]) * grow, bz = (REST[j + 2] - REST[j0 + 2]) * grow; tx = (q[0] + bx * bc + bz * bs) * be; ty = (q[1] + (REST[j + 1] - REST[j0 + 1]) * grow) * be; tz = (q[2] - bx * bs + bz * bc) * be; }
-          if (fl > 1e-3) { const fo = f * (1 - .24 * open * ss(.15, .7, y)), g = ss(0, .55, y), am = .050 * ss(.25, 1, y), p = y * .97 + pS, e = mix(pR, sin(fo) * (.155 + .27 * y), g) + am * .6 * sw * cos(fo), n = mix(pU, cos(fo) * (.105 + .10 * y) + .035, g) + am * cw + ss(.2, 1.4, y) * gust * (.085 * sin(wv - 5.2 * y + e * 1.6) + .024 * sin(wv * 1.7 - 11 * y - e * 3 + 1)); tx += (M[0] + D[0] * p + X[0] * e + O[0] * n) * fl; ty += (M[1] + D[1] * p + X[1] * e + O[1] * n) * fl; tz += (M[2] + D[2] * p + X[2] * e + O[2] * n) * fl; }
+          if (fl > 1e-3) { const fo = f * (1 - .24 * open * ss(.15, .7, y)), g = ss(0, .55, y), am = .050 * ss(.25, 1, y), p = y * .97 + pS, e = mix(pR, sin(fo) * (.155 + (.27 + .13 * open) * y), g) + am * .6 * sw * cos(fo), n = mix(pU, cos(fo) * (.105 + .10 * y) + .035, g) + am * cw + ss(.2, 1.4, y) * gust * (.085 * sin(wv - 5.2 * y + e * 1.6) + .024 * sin(wv * 1.7 - 11 * y - e * 3 + 1)); tx += (M[0] + D[0] * p + X[0] * e + O[0] * n) * fl; ty += (M[1] + D[1] * p + X[1] * e + O[1] * n) * fl; tz += (M[2] + D[2] * p + X[2] * e + O[2] * n) * fl; }
           T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; G[i] = ss(0, .25, y) * mix(.0070, .0075, fl); } } }
     for (const S of SLEEVES) { // sleeves hang from the arm like a bell from its yoke. the ring at the hem is cut long at the back
       const s = SIDE[S.side], q = a.Q[B.chest], back = qrot(q, [0, 0, 1]), sh = a.at(s.arm, ARM.s.map((v, k) => k ? v : v * s.s)), E = a.P[s.fore], H = a.P[s.hand], b1 = unit([E[0] - sh[0], E[1] - sh[1], E[2] - sh[2]]), b2 = unit([H[0] - E[0], H[1] - E[1], H[2] - E[2]]), W = F.S, lie = pow(abs(b2[0] * W[0] + b2[1] * W[1] + b2[2] * W[2]), 3) * .62 * (1 - gust), d = unit([W[0] + back[0] * lie, W[1] + back[1] * lie, W[2] + back[2] * lie]);

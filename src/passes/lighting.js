@@ -11,9 +11,11 @@ import { room, ROOM_GLSL } from '../core/room.js';
 
 export const GBUF_READ = /* glsl */`
 uniform sampler2D gA, gB, gC, gD;
-struct GB { vec3 albedo; float ao; vec3 N; float rough; float metal; vec3 emissive; float param2; vec2 vel; float param; float model; };
+struct GB { vec3 albedo; float ao; vec3 N; float rough; float metal; vec3 emissive; float param2; vec2 vel; float param; float model; float ink; };
 GB readG(ivec2 p){ GB g; vec4 a = texelFetch(gA, p, 0), b = texelFetch(gB, p, 0), c = texelFetch(gC, p, 0), d = texelFetch(gD, p, 0);
-  g.albedo = a.rgb*a.rgb; g.ao = a.a; g.N = octD(b.xy); g.rough = b.z; g.metal = b.w; g.emissive = c.rgb; g.param2 = c.a; g.vel = d.xy; g.param = d.z; g.model = floor(d.w+.5); return g; }
+  g.albedo = a.rgb*a.rgb; g.ao = a.a; g.N = octD(b.xy); g.rough = b.z; g.metal = b.w; g.emissive = c.rgb; g.param2 = c.a; g.vel = d.xy; g.param = d.z; g.model = floor(d.w+.5); g.ink = 0.; if (g.param < -5.) { g.param += 10.; g.ink = 1.; } return g; }
+// ink, paper and blood-red silk answer to the light of a world, hardly to its colour (param-10 in the g-buffer)
+vec3 own(vec3 c, vec3 alb){ return mix(alb*(lum(c)/max(lum(alb), 1e-5)), c, .20); }
 `;
 export const SHADE = /* glsl */`
 // direct light from direction L with radiance E (radiance of a white diffuse surface facing it)
@@ -85,7 +87,7 @@ export class LightingPass {
       vertexShader: `${PRECISION}${G_DECL}\nin vec3 position; in vec4 iPos, iCol; flat out vec4 vP, vL; void main(){ vP = iPos; vL = iCol; gl_Position = uVPJ*vec4(iPos.xyz+position*iPos.w, 1.); }`,
       fragmentShader: `${PRECISION}${G_DECL}${COMMON}${MODEL_DEFS}${BRDF}${GBUF_READ}${SHADE}${FOG}\nflat in vec4 vP, vL; layout(location=0) out vec4 o;
         void main(){ ivec2 px = ivec2(gl_FragCoord.xy); float z = texelFetch(tDepth, px, 0).x; if (z > 9e4) discard; vec3 P = worldFrom(gl_FragCoord.xy*uRes.zw, z); vec3 L = vP.xyz-P; float d2 = dot(L,L), r2 = vP.w*vP.w; if (d2 > r2) discard;
-          GB g = readG(px); if (g.model == M_UNLIT) discard; float at = sq(saturate(1.-sq(d2/r2)))/(d2+.04)*(1.+min(g.param, 0.)); /* a negative param: this much of the small lamps passes it by */ L *= inversesqrt(d2+1e-5); g.rough = sqrt(min(g.rough*g.rough+.06*inversesqrt(d2+.01), 1.)); o = vec4(shadeDirect(g, normalize(uCam-P), L, vL.rgb*at, 1., 1.)*mix(1., g.ao, .5)*(1.-fogAmount(uCam, P)), 0.); }` });
+          GB g = readG(px); if (g.model == M_UNLIT) discard; float at = sq(saturate(1.-sq(d2/r2)))/(d2+.04)*(1.+min(g.param, 0.)); /* a negative param: this much of the small lamps passes it by */ L *= inversesqrt(d2+1e-5); g.rough = sqrt(min(g.rough*g.rough+.06*inversesqrt(d2+.01), 1.)); vec3 c = shadeDirect(g, normalize(uCam-P), L, vL.rgb*at, 1., 1.); if (g.ink > .5) c = own(c, g.albedo); o = vec4(c*mix(1., g.ao, .5)*(1.-fogAmount(uCam, P)), 0.); }` });
     this.mesh = new THREE.Mesh(g, mat); this.mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.mesh);
     // ---- the halo of the one who walks here
     const add = { glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
@@ -154,6 +156,7 @@ export class LightingPass {
           vec3 q = P*vec3(190.); float fade = exp(-z*.045); vec3 cell = floor(q); vec3 h = hash33(cell); vec3 gn = normalize(g.N + (h-.5)*1.15); float s = pow(saturate(dot(gn, normalize(uSunDir+V))), 900.)*step(.55, h.x); c += uSunColor*s*sh*fade*22.*g.param; }
         // the ember we carry
         vec3 Le = uPlayer+vec3(0.,1.25,0.)-P; float d2 = dot(Le,Le); if (uEmber.w > 0. && d2 < 900.){ Le *= inversesqrt(d2); float at = uEmber.w/(1.+d2*.9)*sq(saturate(1.-d2/900.)); c += shadeDirect(g, V, Le, uEmber.rgb*at, 1., 1.)*mix(1., vis, .5); }
+        if (g.ink > .5) c = own(c, g.albedo);
         c += uEmber.rgb*callAt(P)*(.25+g.albedo)*2.2; // the call washes over things
         c += g.emissive; o = vec4(applyFog(c, uCam, P), 0.); }` });
   }

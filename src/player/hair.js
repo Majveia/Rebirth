@@ -61,12 +61,14 @@ void place(float past, float g, float more, vec2 yaw, out vec3 p, out vec3 T, ou
 `;
 const PLACE = lite => /* glsl */`
   float grow = saturate((uCut.x*1.36-iC.y*.36)), fly = step(iB.w, .0005), px0 = max(distance(uCam, uOrg+vec3(0., 1.4, 0.)), .05)*uProjInfo.y*2.*uRes.w;
-  float v = position.y, end = iB.x, keep = mix(1., saturate(1.9-(px0/.0040+.25)*(.25+iC.w*1.5)), fly); end = mix(iA.w, end, grow*mix(1., keep, fly)); float g = mix(iA.w, end, v), more = max(g-iD.z, 0.), gg = min(g, iD.z);
+  float v = position.y, end = iB.x, keep = mix(1., saturate(1.9-(px0/.0040+.25)*(.25+iC.w*1.5)), fly); { // in the wind the curtain is six pointed locks, the longest twice the shortest: the middle of each runs on where its edges have long ended
+    float q6 = (iA.x+iA.z)*.375, u6 = abs(fract(q6)-.5)*2.; end -= step(14., iD.z)*(1.-fly)*uCut.w*iD.z*((.5-.5*fract(floor(q6)*.618+.35))*.72+.27*pow(u6, 1.35)); }
+  end = mix(iA.w, end, grow*mix(1., keep, fly)); float g = mix(iA.w, end, v), more = max(g-iD.z, 0.), gg = min(g, iD.z);
   float from = (g-iA.w)*iC.z, left = (end-g)*iC.z, tip = smoothstep(.45, 1., v), rise = smoothstep(0., .050, from);
   vec3 p, T, X, O, p1, T1, X1, O1; place(0., gg, more*iC.z, uTurn.xy, p, T, X, O); place(${NG}., gg, more*iC.z, uTurn.zw, p1, T1, X1, O1);
   float a = iB.y*mix(1., (iC.w*.9+.25)*mix(1., .5, uCut.w), tip*(1.-fly)), b = mix(-.013*smoothstep(0., .5, iA.w), iB.z, rise), wob = iC.x*6.283/65536.; vec2 w = iD.y*vec2(sin(from*(17.+9.*iC.w)+wob*7.), cos(from*(13.+11.*iC.w)+wob*3.))*smoothstep(0., .20, from); float low = smoothstep(7., 16.5, g), part = low*mix(1., 1.3, uCut.w); a = a*mix(1., mix(.46, 1.25, uCut.w*(.35+.65*iC.y)), low*step(.0001, abs(iE.y)))+iE.x*part*mix(1., .35, uCut.w)+w.x*(1.+2.5*uCut.w*low); b += w.y+(iE.w-.5)*.013*low; vec3 On = normalize(O+X*iE.y*.85*smoothstep(4.5, 10., g));
   P = uOrg+p+X*a+O*b; PP = uOrgPrev+p1+X1*a+O1*b; vec3 vw = normalize(uCam-P), sd = cross(T, vw); float l = length(sd); sd = normalize(sd+X*(dot(sd, X) < 0. ? -1. : 1.)*max(.30-l, 0.)); float px = distance(uCam, P)*uProjInfo.y*2.*uRes.w;
-  float hw = iB.w*uCut.y*mix(.45, 1., smoothstep(0., .045, from))*mix(1., mix(.60, .10, max(uCut.w, smoothstep(.0011, .0024, px0))*.9), smoothstep(mix(.075, .16, uCut.w), 0., left)*(1.-fly))*smoothstep(-.002, .004+.012*(1.-grow), left+.002); hw = max(hw, px*${lite ? '.75' : '.52'})*step(.002, grow*keep);
+  float hw = iB.w*uCut.y*mix(.45, 1., smoothstep(0., .045, from))*mix(1., mix(.60, .10, max(uCut.w, smoothstep(.0011, .0024, px0))*.9), smoothstep(mix(.075, .30, uCut.w), 0., left)*(1.-fly))*smoothstep(-.002, .004+.012*(1.-grow), left+.002); hw = max(hw, px*${lite ? '.75' : '.52'})*step(.002, grow*keep);
 #ifdef SHADOW_PASS
   hw *= 1.15;
 #endif

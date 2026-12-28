@@ -54,14 +54,15 @@ float tear(vec2 q){ float d = 9.; for (int i = 0; i < 10; i++) d = min(d, seg(q,
 vec3 lipRims(float t){ float s = min(t, 1.), m = -6.95-.04*(1.-min(1., sq(t*1.6)))-.10*exp(-sq(t/.17))-.10*s*s*s; return vec3(m+(.80*pow(max(1.-pow(s, 1.8), 0.), .85)+.02)*(1.-.20*exp(-sq(s*2.32/.30))), m, m-.98*pow(max(1.-pow(s, 2.4), 0.), .8)-.02); }
 // what a painter would do to the bare face. q in units of the face, a: one pixel in the same units
 void face(vec3 q, float a, inout Surface s, vec3 V){
-  float ax = abs(q.x), front = smoothstep(2., 5., q.z), e = max(a, .035); vec3 l = lipRims(ax/2.32); float soft = max(e, .085), lip = front*smoothstep(soft, -soft*1.4, max(q.y-l.x, l.z-q.y))*smoothstep(2.32+e, 2.0, ax), seam = exp(-sq((q.y-l.y)/max(.070, a*.6)))*step(ax, 2.5)*front;
+  float ax = abs(q.x), front = smoothstep(2., 5., q.z), e = max(a, .035); vec3 l = lipRims(ax/1.90); float soft = max(e, .085), lip = front*smoothstep(soft, -soft*1.4, max(q.y-l.x, l.z-q.y))*smoothstep(1.92+e, 1.68, ax), seam = exp(-sq((q.y-l.y)/max(.070, a*.6)))*step(ax, 2.1)*front;
   vec2 o = vec2(ax-3.25, q.y-.05); float pit = exp(-dot(o/vec2(2.9, 1.75), o/vec2(2.9, 1.75))*1.5)*front, under = exp(-sq((q.y+1.35+.10*(ax-3.)*(ax-3.))/.75))*smoothstep(1.2, 2.2, ax)*smoothstep(5.8, 4.2, ax)*front; // tired, not made up
   s.albedo *= mix(vec3(1), vec3(.62, .50, .43), pit*.60)*mix(vec3(1), vec3(.84, .72, .64), under*.42);
-  s.albedo = mix(s.albedo, q.y > l.y ? vec3(.034, .0095, .0170) : vec3(.066, .0190, .0300), lip*.96); s.rough = mix(s.rough, .52, lip); s.ao *= 1.-.35*lip; { float k = seam*max(lip, .55*front)*smoothstep(2.40, 2.05, ax); s.albedo *= 1.-.85*k; s.ao *= 1.-.9*k; s.N = normalize(mix(s.N, V, .9*k)); } s.param *= 1.-.7*lip;
+  s.albedo = mix(s.albedo, q.y > l.y ? vec3(.034, .0095, .0170) : vec3(.066, .0190, .0300), lip*.96); s.rough = mix(s.rough, .52, lip); s.ao *= 1.-.35*lip; { float k = seam*max(lip, .55*front)*smoothstep(1.98, 1.70, ax); s.albedo *= 1.-.85*k; s.ao *= 1.-.9*k; s.N = normalize(mix(s.N, V, .9*k)); } s.param *= 1.-.7*lip;
   { float t = (ax-1.25)/4.75, yc = 2.38+.13*(ax-1.25)-.036*sq(ax-1.25), h = (.35-.09*t)*smoothstep(1.05, .55, t)*smoothstep(-.03, .05, t), v = (q.y-yc)/max(h, .02), near = saturate(1.4-a*14.), hr = strokes(ax*.92-q.y*(.85-1.2*t)+.12*v*v, q.y+ax*.8, .92); float k = 1.-smoothstep(mix(.7, .35, near), 1.25+e/max(h, .05), abs(v)); k *= mix(1., .25+.75*hr, near*smoothstep(.15, .85, abs(v)+.35*abs(t-.4))); s.albedo = mix(s.albedo, vec3(.0085, .007, .0075), saturate(k)*front*step(-.05, t)*step(t, 1.05)); } // brows: two straight strokes of a broad pen
-  { vec3 r = vec3(ax, q.yz)-EC; float S = dot(r, EE), F = dot(r, EF), U = dot(r, EU), rho = length(vec2(F, U)); if (F > 0. && rho > 1.36 && rho < 2.1 && abs(S) < 2.25){ float ph = atan(U, F); vec2 ed = lidLine(clamp(S, -1.955, 1.955), ${glf(EYE.open)}); float up = (ph-ed.x)*rho, lo = (ed.y-ph)*rho, th = mix(.10, .27, smoothstep(-1.4, 1.9, S)), k = (1.-smoothstep(th, th+max(.07, a), up))*smoothstep(-2.0, -1.7, S); if (ph < (ed.x+ed.y)*.5) k = (1.-smoothstep(.01, .01+max(.05, a), lo))*mix(.25, .70, smoothstep(-.6, 1.9, S)); if (S > 1.93) k = max(k, (1.-smoothstep(.05, .05+max(.05, a), abs(up-.16-.55*(S-1.93))))*smoothstep(2.25, 2.0, S)); s.albedo = mix(s.albedo, vec3(.010, .007, .009), k); s.ao *= 1.-.9*k; s.N = normalize(mix(s.N, V, .9*k)); } } // the line of the lashes
+  { vec3 r = vec3(ax, q.yz)-EC; float S = dot(r, EE), F = dot(r, EF), U = dot(r, EU), rho = length(vec2(F, U)); if (F > 0. && rho > 1.36 && rho < 2.1 && abs(S) < 2.25){ float ph = atan(U, F); vec2 ed = lidLine(clamp(S, -1.955, 1.955), ${glf(EYE.open)}); float up = (ph-ed.x)*rho+.05, lo = (ed.y-ph)*rho, th = mix(.17, .52, smoothstep(-1.6, 1.7, S)), k = (1.-smoothstep(th, th+max(.07, a), up))*smoothstep(-2.0, -1.7, S); if (ph < (ed.x+ed.y)*.5) k = (1.-smoothstep(.01, .01+max(.05, a), lo))*mix(.25, .70, smoothstep(-.6, 1.9, S)); if (S > 1.93) k = max(k, (1.-smoothstep(.05, .05+max(.05, a), abs(up-.16-.55*(S-1.93))))*smoothstep(2.25, 2.0, S)); s.albedo = mix(s.albedo, vec3(.010, .007, .009), k); s.ao *= 1.-.9*k; s.N = normalize(mix(s.N, V, .9*k)); } } // the line of the lashes
   { vec3 n = (vec3(ax, q.yz)-vec3(.42, -4.74, 10.1))/vec3(.21, .30, .52); float k = 1.-smoothstep(.75, 1.2, length(n)); s.albedo *= 1.-.94*k; s.ao *= 1.-k; s.N = normalize(mix(s.N, V, k)); } // nostrils
   { float roof = smoothstep(2.35, 3.7, q.y+.10*vnoise(vec2(q.x*3.1, 2.))), side = smoothstep(5.75, 6.75, ax+.012*sq(q.y+3.))*smoothstep(9., 5., q.z)*smoothstep(-9., -7., q.y)*uHair, k = max(roof, side)*(1.-uLive.y); s.albedo *= mix(vec3(1.), vec3(.030, .029, .034), k); s.ao *= 1.-.85*k; s.param *= 1.-k; s.N = normalize(mix(s.N, V, .92*k)); } // turned towards the eye, it has no edge the light behind the head could catch
+  { float under_ = smoothstep(.10, -.45, s.N.y)*smoothstep(-8.2, -9.6, q.y), neck = smoothstep(-10.6, -12.4, q.y+.10*ax), t_ = strokes(q.x*.42+q.y*.90, q.y*.42-q.x*.90, .95, 7.), k = saturate(max(under_, neck)*1.5-.45*(1.-t_)*(1.-smoothstep(.55, .95, max(under_, neck)))); s.albedo *= mix(vec3(1.), vec3(.018, .017, .020), k); s.ao *= 1.-.9*k; s.param *= 1.-k; s.N = normalize(mix(s.N, V, .9*k)); }
   float scalp = max(smoothstep(7.5, 8.9, q.y+.045*ax*ax*step(q.z, 9.9)), smoothstep(1.7, .5, q.z)*smoothstep(-6.4, -5., q.y)); s.albedo = mix(s.albedo, vec3(.008), scalp); s.param *= 1.-scalp;
   if (q.x < .8 && q.z > 1.){ float d = tear(vec2(-q.x, q.y)), g = hairline(d, .036, a)*uGlow.y; if (g > .002){ gild(s, min(g, 1.), s.N, .22); s.emissive += FIRE*g*uGlow.x*(.16+1.5*uLive.x+2.*uLive.y); } }
 }
@@ -74,14 +75,14 @@ float keySeen(vec3 P){ float lit = terrainSun(P);
 /** where the pen works on a face, and only there: the hollow between eye and brow, one side of the nose, under nose, lip and jaw. every line follows the form it lies on. sh: how dark the light leaves it */
 float pen(vec3 q, vec3 N, float sh, float near){
   float ax = abs(q.x), r = length(vec2(ax-3.2, (q.y-.05)*1.22)), front = smoothstep(4., 6., q.z), m = 0., x = 0., y = 0., k;
-  k = smoothstep(1.75, 2.35, r)*smoothstep(3.7, 2.5, r)*smoothstep(-.4, .9, q.y)*front*mix(.55, 1., smoothstep(3.6, 1.6, ax)); m = k; x = r; y = atan(q.y, ax-3.2)*2.4;
+  k = smoothstep(1.75, 2.35, r)*smoothstep(3.7, 2.5, r)*smoothstep(-.4, .9, q.y)*front*mix(.20, .55, smoothstep(3.6, 1.6, ax)); m = k; x = r; y = atan(q.y, ax-3.2)*2.4;
   k = smoothstep(.75, 1.25, ax)*smoothstep(2.5, 1.5, ax)*smoothstep(-4.8, -3.7, q.y)*smoothstep(2.4, .6, q.y)*front*(q.x > 0. ? 1. : .25); if (k > m){ m = k; x = ax*.95-q.y*.10; y = q.y; }
   k = exp(-sq((q.y+8.66)/.36))*smoothstep(2.0, .5, ax)*front; if (k > m){ m = k; x = q.y+.055*ax*ax; y = q.x; }
-  k = smoothstep(-.18, -.62, N.y)*smoothstep(-3.9, -4.4, q.y); k = max(k*.8, smoothstep(-10.8, -12.6, q.y)*.75); if (k > m){ m = k; x = q.y+.030*ax*ax; y = q.x; }
+  k = smoothstep(-.18, -.62, N.y)*smoothstep(-3.9, -4.4, q.y); k *= .45; if (k > m){ m = k; x = q.y+.030*ax*ax; y = q.x; }
   k = smoothstep(4.7, 6.2, ax)*smoothstep(1.5, -.5, q.y)*smoothstep(3., 5., q.z)*.55; if (k > m){ m = k; x = ax*.84+q.y*.36; y = q.y-ax*.3; }
   if (m < .03) return 0.; float t = m*(.30+.55*sh); x *= ${FU}; y *= ${FU}; return max(strokes(x, y, t, 4.4), strokes(x*.55+y*.83, y*.55-x*.83, smoothstep(.55, 1., m)*sh*.55, 4.4)*.8)*smoothstep(.03, .22, m); }
 void eyes(vec3 q, float a, inout Surface s){ // dark eyes with a thread of ember in them
-  float sg = q.x < 0. ? -1. : 1.; vec3 c = vec3(EC.x*sg, EC.yz), g = normalize(vec3(uLive.z+.03*sg, uLive.w-.03, 1.)), R = normalize(cross(vec3(0., 1., 0.), g)), U = cross(g, R), d = q-c; vec2 uv = vec2(dot(d, R), dot(d, U))/.80; float r = length(uv), an = atan(uv.y, uv.x), e = max(a/.80, .02);
+  float sg = q.x < 0. ? -1. : 1.; vec3 c = vec3(EC.x*sg, EC.yz), g = normalize(vec3(uLive.z+.03*sg, uLive.w-.03, 1.)), R = normalize(cross(vec3(0., 1., 0.), g)), U = cross(g, R), d = q-c; vec2 uv = vec2(dot(d, R), dot(d, U))/.96; float r = length(uv), an = atan(uv.y, uv.x), e = max(a/.96, .02);
   vec3 b = vec3(q.x*sg, q.yz)-EC; float ph = atan(dot(b, EU), dot(b, EF)); vec2 ed = lidLine(dot(b, EE), ${glf(EYE.open)}*uLid.x); float sh = mix(.12, 1., smoothstep(-.02, .46, ed.x-ph))*mix(.45, 1., smoothstep(-.02, .16, ph-ed.y)); float corner = smoothstep(1.2, 1.9, abs(dot(b, EE)));
   float iris = 1.-smoothstep(1.-e, 1.+e, r), fib = .6+.8*vnoise(vec2(an*9., r*3.)), rr = mix(.47, .80, uLive.x), ring = exp(-sq((r-rr)/max(.050+.05*uLive.x, e*.8)))*min(1., .07/e); 
   s.albedo = mix(mix(vec3(.50, .47, .46), vec3(.30, .16, .16), corner*.7), mix(vec3(.004), vec3(.030, .017, .012)*fib, smoothstep(.40, .50, r))*(1.-.75*smoothstep(.80, 1., r)), iris)*sh; s.rough = .045; s.ao = sh; s.model = iris > .5 ? M_LIT : M_SSS; s.param = .3;
@@ -91,9 +92,9 @@ void mail(vec2 uv, float px, inout Surface s, vec3 V){ // 5 mm rings, four throu
   if (near > 0.){ float c = 0.; vec2 best = vec2(0); for (int k = 0; k < 2; k++){ float r2 = ry+.5*float(k), rw = floor(r2); vec2 f = vec2(fract(uv.x*n+.5*mod(rw+float(k), 2.)), fract(r2))-.5; float l = length(f*vec2(1., .92)), d = (l-.40)/.125, m = 1.-smoothstep(.80, 1.15, abs(d)), z = sqrt(max(0., 1.-d*d))*.5+(k == 0 ? f.y : -f.y); if (m > .3 && z+.9 > c){ c = z+.9; best = f/max(l, .01)*d*.85+vec2(0., k == 0 ? -.38 : .38); } } cov = mix(cov, step(.01, c), near); tl = best*near; }
   // lights: one spot per ring; where rings are smaller than two pixels one spot stands for two, four, eight of them. every ring leans its own way, so they come and go as the body moves
   float g = max(log2(px*2.1/SIZE), 0.), k0 = floor(g), fr = g-k0, spot = 0.; vec2 lean = vec2(0); for (int j = 0; j < 2; j++){ float k = k0+float(j), e = exp2(k); vec2 q = vec2(uv.x*n/e, ry/e); q.x += .5*mod(floor(q.y), 2.); vec2 id = floor(q), h = hash22(id+k*31.+3.), c = (q-id-.5+(h-.5)*.24*min(k, 1.))*SIZE*e; float r = max(.00105, px*.62), w = exp(-dot(c, c)/(r*r))*(j == 0 ? 1.-fr : fr)*mix(1., smoothstep(.35, .8, h.x), min(k, 1.)); spot += w; lean += (h-.5)*w; }
-  float far = 1.-near; lean /= max(spot, .02); tl += lean*mix(.30, .62, far); s.N = normalize(s.N+(T*tl.x+B*tl.y)); vec3 metal = mix(vec3(.50, .495, .49), vec3(.62, .46, .24), saturate(hash12(vec2(row, floor(uv.x*n))*.5)*1.4-.7));
+  float far = 1.-near; lean /= max(spot, .02); tl += lean*mix(.30, .62, far); s.N = normalize(s.N+(T*tl.x+B*tl.y)); vec3 metal = mix(vec3(.205, .204, .206), vec3(.27, .20, .105), saturate(hash12(vec2(row, floor(uv.x*n))*.5)*1.4-.7));
   s.albedo = mix(metal*.20*mix(.05, 1., cov)*near+vec3(.011, .0108, .0125)*far, metal, saturate(spot)*mix(.42, .85, far)); s.metal = mix(.35, 1., max(near*cov, saturate(spot))); s.rough = mix(.44, .24, saturate(spot)); s.model = M_LIT; s.ao *= mix(.55, 1., cov);
-  vec3 H = normalize(uHalo.xyz-vWP); s.emissive += LIGHT*uHalo.w*pow(saturate(dot(s.N, normalize(H+V))), 120.)*(.25*near*cov+1.6*spot*far)/(.3+dot(uHalo.xyz-vWP, uHalo.xyz-vWP)*8.)+rimLight(vWP, N0, V, 40., .05, .8)*mix(cov, spot, far)+BONE*around(V)*(.30*spot*far+.06*cov*near+.45*contour(N0, V, 1.1));
+  vec3 H = normalize(uHalo.xyz-vWP); s.emissive += LIGHT*uHalo.w*pow(saturate(dot(s.N, normalize(H+V))), 120.)*(.25*near*cov+1.6*spot*far)/(.3+dot(uHalo.xyz-vWP, uHalo.xyz-vWP)*8.)+rimLight(vWP, N0, V, 40., .05, .8)*mix(cov, spot, far)+BONE*around(V)*(.10*spot*far+.02*cov*near+.40*contour(N0, V, 1.1));
 }
 `;
 const FRAG = /* glsl */`
@@ -105,6 +106,8 @@ const FRAG = /* glsl */`
     float e = 1.-saturate(dot(s.N, V)), edge = smoothstep(.74, .97, e)*.75; s.albedo *= 1.-max(ink*mix(.14, .66, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .30, .9)*smoothstep(.25, .85, s.ao)+s.albedo*vec3(1., .87, .72)*uHalo.w*.045;
     // skin takes coloured light from below only softly, or it turns into a mask: most of its soft light is its own, two thirds of the way to grey
     { vec3 c = textureLod(tEnv, normalize(s.N+vec3(0., .30, 0.)), 5.5).rgb*uAmbient; c = mix(vec3(lum(c)), c, .36)*vec3(1.03, 1., .95)*min(1., .50/max(lum(c), 1e-4)); s.emissive += s.albedo*c*s.ao*.66; s.ao *= .40; }
+    // and it stays the white of the page where a world has no light for it: the sun behind the head would leave only a black shape
+    { float form = .42+.58*smoothstep(-.45, .75, dot(s.N, normalize(uCamUp*.55-uCamRight*.65+V*.55))); s.emissive += s.albedo*vec3(1.02, 1., .965)*max(around(V)*1.25, .185)*form*smoothstep(.0, .35, vL.z); }
     // nor may a pane of coloured glass cut the face in two: there most of the sun reaches skin as plain light
     if (uStain > 0.){ s.emissive += s.albedo*uSunColor*(saturate((dot(s.N, uSunDir)+.135)/1.29)*keySeen(vWP)*uStain*.40); s.albedo *= 1.-.68*uStain; } } // the last: the sun behind the head shows through a little
   else if (m == ${MAT.EYE}) eyes(toFace(p), px/${FU}, s);
@@ -117,9 +120,12 @@ const FRAG = /* glsl */`
   else if (m == ${MAT.SILK}) silk(uv.yx, px, s, V);
   else if (m == ${MAT.RUFFLE}){ inkCloth(vec2(uv.x, uv.y), px, 0., 0., s, V); float d = .0265-uv.y, g = hairline(abs(d), .0011, px); s.albedo = mix(s.albedo, CHALK*1.25, g*.9); s.emissive += BONE*around(V)*g*.40; }
   else if (m == ${MAT.COLLAR}){ inkCloth(uv, px, .0, 0., s, V); s.albedo *= .45; s.emissive *= .55; float d = abs(uv.y-.120); s.albedo = mix(s.albedo, CHALK, hairline(max(d-.010, 0.), .0007, px)*.6); }
-  else inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., -1., s, V);
+  else { hatch = smoothstep(.50, .72, vnoise(vec2(dot(p, vec3(9., 1., 7.)), p.y*5.)))*.8; inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., -1., s, V); }
   // the cracks along which this was once broken: they burn while it closes, and again when it calls
   { float c = hairline(vM.x*.03, .00075, px)*(1.-smoothstep(.55, .9, vM.x)), run = smoothstep(0., .06, uGlow.z*1.1-vM.y), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995), heat = max(uLive.y, .55*uLive.x*exp(-sq((vM.y*1.6-uLive.x*1.7)*2.2))); if (!wall && c*run*heat > .003){ float g = c*run*min(heat, 1.); gild(s, g, s.N, .24); s.emissive += (FIRE*uGlow.x*1.2+LIGHT*front*7.)*g; } }
+#ifdef GBUFFER_PASS
+  if (s.model != M_UNLIT && s.param > -5.) s.param -= 10.;
+#endif
   s.emissive += (FIRE*exp(-vM.x*5.)*.9 + LIGHT*exp(-vM.x*17.)*3.6)*vHeat*(wall ? .5 : 1.); // fresh breaks are still hot
 `;
 const hash = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
