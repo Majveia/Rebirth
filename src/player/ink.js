@@ -22,7 +22,8 @@ vec2 webOf(vec2 q, float px){ q += (vec2(vnoise(q*1.9), vnoise(q*1.9+17.))-.5)*.
 export const CLOTH = /* glsl */`
 const vec3 BONE = vec3(1., .955, .87), BLOOD = vec3(1., .014, .030);
 // a drawing does not wait for the light of the world: its lines carry a part of what is around them, so they follow every world, asleep and awake, and every exposure
-float around(vec3 V){ return max(lum((textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb+textureLod(tEnv, normalize(vec3(-V.x, .12, -V.z)), 6.).rgb)*uAmbient)*.5, .030); }
+// (saturates: in a bright world a third of white is enough, in a black one a trace of light already counts)
+float around(vec3 V){ float a = lum((textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb+textureLod(tEnv, normalize(vec3(-V.x, .12, -V.z)), 6.).rgb)*uAmbient)*.5; return .34*(1.-exp(-max(a, .012)/.18)); }
 // the last pixel before a form turns away from the eye. where sleeve, shoulder and skirt overlap this is what parts them
 float contour(vec3 N, vec3 V, float wide){ float nv = abs(dot(N, V)), g = length(vec2(dFdx(nv), dFdy(nv)))+1e-5; return (1.-smoothstep(wide*.5, wide*1.5, nv/g))*smoothstep(.66, .40, nv); }
 // a fold never shows the eye its far side; and fibres standing up at the edge of a form swallow the sky that a polished black would mirror there
@@ -36,14 +37,14 @@ void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V)
   s.albedo = mix(s.albedo, CHALK, max(max(a, b*.7)*mix(.24, .78, near), crest*.6)*(.45+.55*lit));
   if (web > 0.){ vec2 w = webOf(q/.086, px/.086); c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near); float heat = uLive.x*1.6+uLive.y; s.albedo = mix(s.albedo, mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)), c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
   s.ao *= mix(.28, .62, max(a, b)); // between the lines there is nothing for a glow to fall on: ink answers no light
-  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.50, b*.33), crest*mix(.85, 1.35, play))*mix(form, max(form, .75), play)+c*.36*mix(.5, 1., form))*mix(1., .34, lit)*mix(1.20, .36, smoothstep(.0080, .0032, px))+turn*mix(1., .50, near);
+  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.50, b*.33), crest*mix(.85, 1.35, play))*mix(form, max(form, .75), play)+c*.36*mix(.5, 1., form))*mix(1., .34, lit)*mix(1.20, .30, smoothstep(.0080, .0032, px))+turn*mix(1., .50, near);
   // the big folds, washed in with a broad brush, as if from a lamp over the left shoulder of whoever looks: this is what one sees of them from afar and in motion
   vec3 big = normalize(vN); if (dot(big, V) < 0.) big = -big; float wash = pow(saturate(dot(big, normalize(uCamUp*.75-uCamRight*.85+V*.35))*.72+.28), 2.2)*mix(.30, 1., open_)*mix(.018, .180, play);
   s.emissive += around(V)*(BONE*own+vec3(.66, .76, 1.)*wash)+rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)*mix(1., .30+1.5*a, near);
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
 void silk(vec2 q, float px, inout Surface s, vec3 V){
-  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = min(around(V), .25);
+  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = around(V)*.80;
   s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); s.ao *= .42;
-  s.emissive += BLOOD*(A*1.20*mix(.30, 1.15, smoothstep(.10, .85, nv))*mix(.35, 1., open_)*(1.-.60*pen)*mix(1., .45, smoothstep(.3, .9, l)))+vec3(1., .20, .13)*(A*.75*contour(normalize(vN), V, 1.1))+rimLight(vWP, s.N, V, 14., .22, .25)*open_; }
+  s.emissive += BLOOD*(A*1.0*mix(.30, 1.15, smoothstep(.10, .85, nv))*mix(.35, 1., open_)*(1.-.60*pen)*mix(1., .45, smoothstep(.3, .9, l)))+vec3(1., .20, .13)*(A*.75*contour(normalize(vN), V, 1.1))+rimLight(vWP, s.N, V, 14., .22, .25)*open_; }
 `;
