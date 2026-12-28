@@ -14,13 +14,13 @@ const mask = (ax, y) => { const a = A(y), z0 = Z0(y), n = NX(y), u = min(ax / a,
 const LINE = path2([[8.4, -.7], [7.4, .75], [6.35, 1.95], [5.25, 2.68], [4.2, 2.94], [3.3, 2.86], [2.45, 2.52], [1.58, 1.95], [.96, 1.25], [.64, .5], [.50, -.4], [.47, -1.4], [.52, -2.4], [.62, -3.3], [.66, -4.1], [.50, -4.8], [0, -5.1], [-.8, -5.1]], 5);
 const DORSUM = curve([[-5.6, 9.75], [-5.05, 10.1], [-4.7, 10.8], [-4.3, 11.32], [-3.8, 11.62], [-3.4, 11.62], [-2.8, 11.42], [-2, 11.04], [-1, 10.52], [0, 10.04], [.8, 9.76], [1.6, 9.62], [2.6, 9.62]]);
 const SOCKET = curve([[-3.7, 0], [-2.6, .10], [-1.4, .42], [0, .86], [1, 1.02], [2, 1.02], [3.2, .84], [4.2, .5]]), SIDE = curve([[0, 1.1], [1.6, 1.24], [2.6, 1.06], [3.6, 1], [4.8, .84], [5.8, .55], [6.6, .2], [7.3, 0]]);
-export const MOUTH = { y: -6.95, half: 2.18 };
+export const MOUTH = { y: -6.95, half: 2.32, up: .80, low: .98 };
 const lipLine = t => MOUTH.y - .04 * (1 - min(1, sq(t * 1.6))) - .10 * exp(-sq(t / .17)) - .10 * pow(t, 3); // the corners sink a little: no smile
 /** the two rims of the lips at |x| = t·half: [upper, seam, lower] (the shader paints with the same numbers) */
-export const lipRims = t => { const s = min(t, 1), m = lipLine(s); return [m + (1.16 * pow(1 - pow(s, 1.8), .85) + .02) * (1 - .20 * exp(-sq(s * MOUTH.half / .30))), m, m - 1.38 * pow(1 - pow(s, 2.4), .8) - .02]; };
+export const lipRims = t => { const s = min(t, 1), m = lipLine(s); return [m + (MOUTH.up * pow(1 - pow(s, 1.8), .85) + .02) * (1 - .20 * exp(-sq(s * MOUTH.half / .30))), m, m - MOUTH.low * pow(1 - pow(s, 2.4), .8) - .02]; };
 function lips(ax, y) {
   const w = MOUTH.half, t = ax / w; if (y > -4.9 || y < -9.4 || t > 1.7) return 0; const s = min(t, 1), e = pow(1 - pow(s, 2.3), .72), [yU, yM, yL] = lipRims(s); let h = 0;
-  if (t < 1) { if (y >= yM) { const v = (y - yM) / (yU - yM), H = .90 * e; h = v < .46 ? H * sqrt(1 - sq(1 - v / .46)) : v < 1 ? H * (1 - .40 * pow((v - .46) / .54, 1.7)) : H * .60 * exp(-(y - yU) / .58); h += .08 * e * exp(-sq((y - yU) / .07)); } else { const v = (yM - y) / (yM - yL), H = .86 * e; h = v < .5 ? H * sqrt(1 - sq(1 - v / .5)) : v < 1 ? H * (1 - .66 * sq((v - .5) / .5)) : H * .34 * exp(-(yL - y) / .3); h += .03 * e * exp(-sq((y - yL) / .08)) - .05 * e * exp(-sq(ax / .16)) * sstep(0, .3, v); } h -= .13 * e * exp(-sq((y - yM) / .055)); }
+  if (t < 1) { if (y >= yM) { const v = (y - yM) / (yU - yM), H = .70 * e; h = v < .46 ? H * sqrt(1 - sq(1 - v / .46)) : v < 1 ? H * (1 - .40 * pow((v - .46) / .54, 1.7)) : H * .60 * exp(-(y - yU) / .58); h += .08 * e * exp(-sq((y - yU) / .07)); } else { const v = (yM - y) / (yM - yL), H = .74 * e; h = v < .5 ? H * sqrt(1 - sq(1 - v / .5)) : v < 1 ? H * (1 - .66 * sq((v - .5) / .5)) : H * .34 * exp(-(yL - y) / .3); h += .03 * e * exp(-sq((y - yL) / .08)) - .05 * e * exp(-sq(ax / .16)) * sstep(0, .3, v); } h -= .13 * e * exp(-sq((y - yM) / .055)); }
   const cy = lipLine(1); return h - .17 * bump(ax, y, w + .04, cy, .40, .34) + .10 * bump(ax, y, w + .8, cy + .1, .7, 1.0);
 }
 function relief(ax, y) { // desired front surface minus the loft
@@ -32,6 +32,14 @@ function relief(ax, y) { // desired front surface minus the loft
   if (y < -4.9 && y > -6.6) { const k = sstep(-4.9, -5.3, y) * sstep(-6.35, -5.95, y); lo += k * (.05 * exp(-sq((ax - .42) / .17)) - .10 * exp(-sq(ax / .24))); }
   const w = y > .5 ? lerp(1.10, 1.2, sstep(.5, 2.3, y)) : y > -3.8 ? 1.10 : lerp(.5, 1.10, sstep(-4.7, -3.8, y)), s0 = max(0, dk) / w, s = sqrt(s0 * s0 + .004) - .0632, c = s >= 1 ? 1 : 1 - sq(1 - s);
   return (lerp(up, lo, c) - m) * sstep(7.25, 6.2, ax);
+}
+// ears: a small leaf in its own plane, close to the head (the hair hides them until it flies)
+const HELIX = path2([[.35, -.1], [-.35, .45], [-.62, 1.4], [-.35, 2.5], [.45, 3.25], [1.45, 3.15], [2.2, 2.35], [2.45, 1.1], [2.2, -.3], [1.75, -1.6], [1.4, -2.8], [1.28, -4.2], [1.12, -5.5], [.55, -6.3], [-.1, -5.9], [-.32, -4.6], [-.35, -3.2], [-.42, -1.9]], 4), ANTI = path2([[.72, -2.35], [1.28, -1.75], [1.5, -.7], [1.42, .4], [1.0, 1.25], [.35, 1.75]], 4), LEAF = HELIX.pts;
+const inLeaf = (x, y) => { let c = false; for (let i = 0, j = LEAF.length - 1; i < LEAF.length; j = i++) { const a = LEAF[i], b = LEAF[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+/** distance to the ear, in units of the face */
+export function ear(ax, Y, Z) {
+  const K = .74, px = (ax - 7.02) / K, py = (Y + .95) / K, pz = (Z + 1.7) / K, out = max(-1.8 - px, px - 3, py - 4.1, -7.2 - py, pz - 2.2, -3.6 - pz); if (out > 0) return (out + .9) * K; const ca = .956, sa = .292, u = -pz * ca + px * sa, w = px * ca + pz * sa, v = py, dh = abs(HELIX(u, v)), ti = HELIX.t, din = inLeaf(u, v) ? -dh : dh, rh = lerp(.40, .27, sstep(.45, .75, ti)) * lerp(.55, 1, sstep(0, .12, ti)), lobe = sstep(-1.9, -3.4, v);
+  let d = smax(din - .05, abs(w - .05 - .30 * lobe) - .26 - .10 * lobe, .15); d = smin(d, sqrt(dh * dh + sq(w - .42)) - rh, .16); d = smin(d, sqrt(sq(ANTI(u, v)) + sq(w - .34)) - .27, .22); d = smin(d, ell(u + .28, v + .75, w - .42, .36, .52, .32), .2); return smax(d, -ell(u - .42, v + .55, w - .55, .74, 1.05, .72), .16) * K;
 }
 const E = EYE, gOpen = s => pow(max(0, 1 - sq(s / E.half)), .8);
 export const toEye = (ax, y, z) => { const x = ax - E.C[0], v = y - E.C[1], w = z - E.C[2]; return [x * E.e[0] + v * E.e[1] + w * E.e[2], x * E.f[0] + v * E.f[1] + w * E.f[2], x * E.u[0] + v * E.u[1] + w * E.u[2]]; };
