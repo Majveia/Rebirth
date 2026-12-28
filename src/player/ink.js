@@ -20,20 +20,28 @@ vec2 webOf(vec2 q, float px){ q += (vec2(vnoise(q*1.9), vnoise(q*1.9+17.))-.5)*.
 `;
 // needs HERO (body.js) and INK before it
 export const CLOTH = /* glsl */`
-// what is left of a black figure far away: a breath of the light around it, so that it stays a shape
-vec3 far_(vec3 P, vec3 N){ float px = pxAt(P), k = smoothstep(.012, .055, px); if (k <= 0.) return vec3(0); vec3 c = textureLod(tEnv, normalize(N+vec3(0., .35, 0.)), 5.).rgb*uAmbient*.080; return c*min(1., .016/max(lum(c), 1e-5))*k; }
+const vec3 BONE = vec3(1., .955, .87), BLOOD = vec3(1., .014, .030);
+// a drawing does not wait for the light of the world: its lines carry a part of what is around them, so they follow every world, asleep and awake, and every exposure
+float around(vec3 V){ return max(lum((textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb+textureLod(tEnv, normalize(vec3(-V.x, .12, -V.z)), 6.).rgb)*uAmbient)*.5, .030); }
+// the last pixel before a form turns away from the eye. where sleeve, shoulder and skirt overlap this is what parts them
+float contour(vec3 N, vec3 V, float wide){ float nv = abs(dot(N, V)), g = length(vec2(dFdx(nv), dFdy(nv)))+1e-5; return (1.-smoothstep(wide*.5, wide*1.5, nv/g))*smoothstep(.66, .40, nv); }
 // a fold never shows the eye its far side; and fibres standing up at the edge of a form swallow the sky that a polished black would mirror there
 void matt(inout Surface s, vec3 V){ float nv = dot(s.N, V); if (nv < 0.) { s.N = -s.N; nv = -nv; } if (nv < .12) s.N = normalize(s.N+V*(.12-nv)); s.ao *= mix(.25, 1., smoothstep(.02, .50, nv)); }
-// black cloth: grey lines scratched out of ink where light falls, a web of thread over it. q: metres across and along the fall of the cloth
-void inkCloth(vec2 q, float px, float web, inout Surface s, vec3 V){
-  matt(s, V);
-  s.model = M_LIT; s.rough = .84; s.metal = .72; float l = lightness(vWP, s.N, s.ao), e = 1.-saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), t = max(.30, smoothstep(.22, .95, l)); s.albedo = INKED; // a few lines even in the shade: hair is solid black, cloth never quite
-  float dry = vnoise(vec2(q.x*46., q.y*5.)), a = strokes(q.x, q.y, max(t, .8*smoothstep(.35, .9, e))*mix(.30, .86, smoothstep(.22, .72, dry))), b = strokes(q.x*.62+q.y*.78, q.y*.62-q.x*.78, smoothstep(.60, 1., l)*.8)*near; s.albedo = mix(s.albedo, CHALK, max(a, b*.7)*mix(.24, .78, near)*(.45+.55*t));
-  if (web > 0.){ vec2 w = webOf(q/.086, px/.086); float c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near), heat = uLive.x*1.6+uLive.y; vec3 th = mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)); s.albedo = mix(s.albedo, th, c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
-  float open_ = s.ao; s.ao *= mix(.30, 1., max(a, b)); // between the lines there is nothing for a glow to fall on: ink answers no light
-  s.emissive += (rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)+far_(vWP, s.N))*mix(1., .30+1.5*a, near); // where the form turns away the light is drawn too
+// black cloth, drawn by three hands: fine lines along its fall, finer ones across them towards the shadow, long ones on the crests of the folds; a web of thread over all of it.
+// q: metres across and along the fall. web: how much of the web. crest: the line on a fold if the cloth knows its folds (0..1), below 0: draw some
+void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V){
+  matt(s, V); s.model = M_LIT; s.rough = .84; s.metal = .72; s.albedo = INKED; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), near = saturate(1.30-px/.0036), far = smoothstep(.015, .034, px), lit = smoothstep(.22, .95, l), dry = vnoise(vec2(q.x*46., q.y*5.));
+  float a = strokes(q.x, q.y, max(lit*.85, mix(.66, .38, l))*mix(.36, .95, smoothstep(.22, .72, dry))*(1.-far), 5.2), b = strokes(q.x*.62+q.y*.78, q.y*.62-q.x*.78, max(smoothstep(.55, .08, l)*.60, smoothstep(.60, 1., l)*.8*near)*(1.-far), 5.2), c = 0.;
+  if (crest < 0.) crest = strokes(q.x+.004*sin(q.y*9.), q.y, mix(.45, 1., dry)*(1.-.4*far), 19.);
+  s.albedo = mix(s.albedo, CHALK, max(max(a, b*.7)*mix(.24, .78, near), crest*.6)*(.45+.55*lit));
+  if (web > 0.){ vec2 w = webOf(q/.086, px/.086); c = hairline(w.x*.086, .00030*(.7+.9*fract(w.y*7.)), px)*web*mix(.55, 1., near); float heat = uLive.x*1.6+uLive.y; s.albedo = mix(s.albedo, mix(vec3(.108, .106, .106), GOLD*.8, saturate(heat)), c*.85); s.emissive += FIRE*c*uGlow.x*heat*mix(.55, 1.3, near); }
+  s.ao *= mix(.28, .62, max(a, b)); // between the lines there is nothing for a glow to fall on: ink answers no light
+  float form = mix(.40, 1.15, smoothstep(.12, .80, nv))*mix(.30, 1., open_), turn = contour(normalize(vN), V, 1.3), own = (max(max(a*.50, b*.33), crest*.85)*form+c*.36*mix(.5, 1., form))*mix(1., .30, lit)*mix(1., .36, smoothstep(.0072, .0032, px))+turn*mix(.85, .50, near)+(.012+.050*smoothstep(.007, .022, px))*form*form;
+  s.emissive += BONE*(around(V)*own)+rimLight(vWP, s.N, V, 12., .42, 1.25)*mix(.10, 1., open_)*mix(1., .30+1.5*a, near);
 }
-// blood-red satin: it shines in its own colour, and keeps a glimmer of it where everything else is black. q: metres across the lines, metres along them
-void silk(vec2 q, float px, inout Surface s, vec3 V){ matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float l = lightness(vWP, s.N, s.ao), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)); s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); float open_ = s.ao; s.ao *= .42;
-  s.emissive += vec3(1., .012, .030)*min(.130*lum(textureLod(tEnv, normalize(s.N+vec3(0., .4, 0.)), 5.).rgb*uAmbient)+.0040*uHalo.w, .110)*(1.+1.2*smoothstep(.012, .055, px))*open_*(1.-.6*pen); } // never so bright that the film turns it orange
+// blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
+void silk(vec2 q, float px, inout Surface s, vec3 V){
+  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = min(around(V), .25);
+  s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); s.ao *= .42;
+  s.emissive += BLOOD*(A*1.20*mix(.30, 1.15, smoothstep(.10, .85, nv))*mix(.35, 1., open_)*(1.-.60*pen)*mix(1., .45, smoothstep(.3, .9, l)))+vec3(1., .20, .13)*(A*.75*contour(normalize(vN), V, 1.1))+rimLight(vWP, s.N, V, 14., .22, .25)*open_; }
 `;

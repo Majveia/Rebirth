@@ -87,7 +87,7 @@ void mail(vec2 uv, float px, inout Surface s, vec3 V){ // 5 mm rings, four throu
   float g = max(log2(px*2.1/SIZE), 0.), k0 = floor(g), fr = g-k0, spot = 0.; vec2 lean = vec2(0); for (int j = 0; j < 2; j++){ float k = k0+float(j), e = exp2(k); vec2 q = vec2(uv.x*n/e, ry/e); q.x += .5*mod(floor(q.y), 2.); vec2 id = floor(q), h = hash22(id+k*31.+3.), c = (q-id-.5+(h-.5)*.24*min(k, 1.))*SIZE*e; float r = max(.00105, px*.62), w = exp(-dot(c, c)/(r*r))*(j == 0 ? 1.-fr : fr)*mix(1., smoothstep(.35, .8, h.x), min(k, 1.)); spot += w; lean += (h-.5)*w; }
   float far = 1.-near; lean /= max(spot, .02); tl += lean*mix(.30, .62, far); s.N = normalize(s.N+(T*tl.x+B*tl.y)); vec3 metal = mix(vec3(.50, .495, .49), vec3(.62, .46, .24), saturate(hash12(vec2(row, floor(uv.x*n))*.5)*1.4-.7));
   s.albedo = mix(metal*.20*mix(.05, 1., cov)*near+vec3(.011, .0108, .0125)*far, metal, saturate(spot)*mix(.42, .85, far)); s.metal = mix(.35, 1., max(near*cov, saturate(spot))); s.rough = mix(.44, .24, saturate(spot)); s.model = M_LIT; s.ao *= mix(.55, 1., cov);
-  vec3 H = normalize(uHalo.xyz-vWP); s.emissive += LIGHT*uHalo.w*pow(saturate(dot(s.N, normalize(H+V))), 120.)*(.25*near*cov+1.6*spot*far)/(.3+dot(uHalo.xyz-vWP, uHalo.xyz-vWP)*8.)+rimLight(vWP, N0, V, 40., .05, .8)*mix(cov, spot, far);
+  vec3 H = normalize(uHalo.xyz-vWP); s.emissive += LIGHT*uHalo.w*pow(saturate(dot(s.N, normalize(H+V))), 120.)*(.25*near*cov+1.6*spot*far)/(.3+dot(uHalo.xyz-vWP, uHalo.xyz-vWP)*8.)+rimLight(vWP, N0, V, 40., .05, .8)*mix(cov, spot, far)+BONE*around(V)*(.30*spot*far+.06*cov*near+.45*contour(N0, V, 1.1));
 }
 `;
 const FRAG = /* glsl */`
@@ -96,7 +96,9 @@ const FRAG = /* glsl */`
   else if (m == ${MAT.SKIN}){ s.albedo = vec3(.505, .474, .448); s.rough = .56; s.model = M_SSS; s.param = .30; vec3 q = toFace(p); bool hd = p.y > 1.52; float l = lightness(vWP, s.N, s.ao), near = saturate(1.35-px/.0022);
     if (hd){ s.ao = mix(max(s.ao, .55), s.ao, smoothstep(-4.2, -4.6, q.y)*smoothstep(-5.8, -5.2, q.y)); face(q, px/${FU}, s, V); } else { s.albedo *= mix(vec3(.86, .74, .74), vec3(1), smoothstep(.2, .8, s.ao)); }
     vec3 d = normalize(vec3(-.52, .80, .20)), g = normalize(vec3(.80, .50, .30)); float sh = smoothstep(.40, .03, l), ink = hd ? pen(q, s.N, sh, near) : max(strokes(dot(p, d), dot(p, g), sh*.55, 4.4), strokes(dot(p, normalize(d+g*.9)), dot(p, g), smoothstep(.26, .02, l)*.45, 4.4));
-    float e = 1.-saturate(dot(s.N, V)), edge = smoothstep(.74, .97, e)*.75; s.albedo *= 1.-max(ink*mix(.14, .66, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .30, .9)*smoothstep(.25, .85, s.ao)+s.albedo*vec3(1., .87, .72)*uHalo.w*.045; } // the last: the sun behind the head shows through a little
+    float e = 1.-saturate(dot(s.N, V)), edge = smoothstep(.74, .97, e)*.75; s.albedo *= 1.-max(ink*mix(.14, .66, near), edge*.8)*vec3(.88, .95, .92); s.emissive += rimLight(vWP, s.N, V, 40., .30, .9)*smoothstep(.25, .85, s.ao)+s.albedo*vec3(1., .87, .72)*uHalo.w*.045;
+    // skin takes coloured light from below only softly, or it turns into a mask: most of its soft light is its own, two thirds of the way to grey
+    { vec3 c = textureLod(tEnv, normalize(s.N+vec3(0., .30, 0.)), 5.5).rgb*uAmbient; c = mix(vec3(lum(c)), c, .36)*vec3(1.03, 1., .95); s.emissive += s.albedo*c*s.ao*.66; s.ao *= .40; } } // the last: the sun behind the head shows through a little
   else if (m == ${MAT.EYE}) eyes(toFace(p), px/${FU}, s);
   else if (m == ${MAT.LASH}){ s.albedo = vec3(.006); s.rough = .5; }
   else if (m == ${MAT.MAIL}) mail(uv, px, s, V);
@@ -105,9 +107,9 @@ const FRAG = /* glsl */`
     if (m == ${MAT.LACQUER}){ float d = uv.y < .75 ? abs(uv.x-.0024) : uv.y < 1.25 ? min(uv.x, .045-uv.x) : 1., g = hairline(d, uv.y < .75 ? .00075 : .00060, px); gild(s, g, s.N, .25); s.emissive += FIRE*g*uGlow.x*(.10+.9*uLive.x+uLive.y); } }
   else if (m == ${MAT.BOOT}){ s.albedo = vec3(.0085, .0080, .0082); float w = vnoise(vec3(p.x*30., p.y*95., p.z*30.))-.5, an = exp(-sq((p.y-.145)/.05)); s.N = normalize(s.N+vec3(0., w*.55*an, 0.)); s.rough = p.y < .010 ? .7 : .20+.10*an; s.emissive += rimLight(vWP, s.N, V, 50., .5, 1.8); }
   else if (m == ${MAT.SILK}) silk(uv.yx, px, s, V);
-  else if (m == ${MAT.RUFFLE}){ inkCloth(vec2(uv.x, uv.y), px, 0., s, V); float d = .0265-uv.y; s.albedo = mix(s.albedo, CHALK*1.25, hairline(abs(d), .0009, px)*.9); }
-  else if (m == ${MAT.COLLAR}){ inkCloth(uv, px, .0, s, V); s.albedo *= .45; float d = abs(uv.y-.120); s.albedo = mix(s.albedo, CHALK, hairline(max(d-.010, 0.), .0007, px)*.6); }
-  else inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., s, V);
+  else if (m == ${MAT.RUFFLE}){ inkCloth(vec2(uv.x, uv.y), px, 0., 0., s, V); float d = .0265-uv.y, g = hairline(abs(d), .0011, px); s.albedo = mix(s.albedo, CHALK*1.25, g*.9); s.emissive += BONE*around(V)*g*.40; }
+  else if (m == ${MAT.COLLAR}){ inkCloth(uv, px, .0, 0., s, V); s.albedo *= .45; s.emissive *= .55; float d = abs(uv.y-.120); s.albedo = mix(s.albedo, CHALK, hairline(max(d-.010, 0.), .0007, px)*.6); }
+  else inkCloth(vec2(dot(p, vec3(.8, .06, .6)), p.y), px, 1., -1., s, V);
   // the cracks along which this was once broken: they burn while it closes, and again when it calls
   { float c = hairline(vM.x*.03, .00075, px)*(1.-smoothstep(.55, .9, vM.x)), run = smoothstep(0., .06, uGlow.z*1.1-vM.y), front = exp(-sq((uGlow.z*1.1-vM.y)/.045))*step(uGlow.z, .995), heat = max(uLive.y, .55*uLive.x*exp(-sq((vM.y*1.6-uLive.x*1.7)*2.2))); if (!wall && c*run*heat > .003){ float g = c*run*min(heat, 1.); gild(s, g, s.N, .24); s.emissive += (FIRE*uGlow.x*1.2+LIGHT*front*7.)*g; } }
   s.emissive += (FIRE*exp(-vM.x*5.)*.9 + LIGHT*exp(-vM.x*17.)*3.6)*vHeat*(wall ? .5 : 1.); // fresh breaks are still hot

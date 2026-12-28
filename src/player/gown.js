@@ -64,6 +64,11 @@ vec3 cloth(vec3 g, int row, out vec3 tu, out vec3 tv){ vec2 c = floor(g.xy), f =
 const PLEAT = /* glsl */`
 vec3 pleat(vec4 f, float edge){ if (f.z > .5) return vec3(0); float half_ = abs(f.x)+edge, a = f.x/max(half_, .05)*3.26, p = 25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a), A = .0015+.0115*smoothstep(.22, 1.0, f.y), k = 25.+5.3*cos(3.1*a+.7)+8.*cos(7.3*a); return vec3(A*(cos(p)*.65+.35*cos(1.63*p+1.)), -A*(sin(p)*.65+.57*sin(1.63*p+1.))*k*3.26/max(half_, .05), .5-.5*cos(p))*vec3(1., 1., smoothstep(.15, .9, f.y)); }
 `;
+const CREST = /* glsl */`
+// the line on the crest of every pleat. where they come closer than nine pixels every other one is left out, then every other of those
+float crestLine(vec4 f, float edge, float px){ float half_ = max(abs(f.x)+edge, .05), a = f.x/half_*3.26, p = (25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a))/6.2831853, k = (25.+5.3*cos(3.1*a+.7)+8.*cos(7.3*a))*3.26/half_/6.2831853, i = floor(p+.5), o = max(log2(9.*px*k), 0.), n = exp2(floor(o)), keep = step(abs(mod(i+.5*n, n)-.5*n), .1), next = step(abs(mod(i+n, 2.*n)-n), .1), h = hash12(vec2(i, 7.)), t = vnoise(vec2(i*7.3, f.y*3.1));
+  return hairline(abs(p-i)/k, .0019, px)*max(next, keep*(1.-fract(o)))*mix(.55, 1., h)*mix(.45, 1., smoothstep(.25, .6, t))*smoothstep(.04, .30, f.y); }
+`;
 const VERT = inner => /* glsl */`vec3 tu, tv, a_, b_, n_; P = uOrg+cloth(position, 0, tu, tv); n_ = normalize(cross(tv, tu)+vec3(0., 1e-7, 0.)); vec3 lift = n_*pleat(aF, aD.x).x; P += lift; N = n_${inner ? '*-1.' : ''}; PP = ${inner ? 'uOrgPrev+beyond(P-uOrg, normalize(P-uCam), 2.4)' : 'uOrgPrev+cloth(position, 1, a_, b_)+lift'}; vF = aF; vD = aD;`; // the lining is a window: what is seen through it lies on spheres far behind the cloth and moves like them, not like the cloth
 const BEYOND = `vec3 beyond(vec3 p, vec3 rd, float R){ p.y -= 1.; float b = dot(p, rd); p += rd*(-b+sqrt(max(b*b-dot(p, p)+R*R, 0.))); p.y += 1.; return p; }\n`;
 const TRIM = /* glsl */`
@@ -73,8 +78,8 @@ void unfurl(vec4 f, inout Surface s){ if (uReveal > .999) return; float q = uRev
 const OUTER = /* glsl */`
   float px = pxAt(vWP), hem = min(vD.x, vD.y), deep = 0.; { vec3 c = pleat(vF, vD.x); vec3 X = dFdx(vWP)*dFdy(vF.x)-dFdy(vWP)*dFdx(vF.x); if (vF.z < .5 && dot(X, X) > 1e-20){ X = normalize(X-s.N*dot(X, s.N)); X *= dot(dFdx(vWP), X)*dFdx(vF.x)+dot(dFdy(vWP), X)*dFdy(vF.x) < 0. ? -1. : 1.; s.N = normalize(s.N-X*c.y); deep = c.z; } }
   float flat_ = smoothstep(.60, .94, s.N.y); s.ao *= (1.-.55*deep)*(1.-.90*flat_); // what lies on the ground looks at the sky and gives nothing back
-  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, s, V); s.albedo *= 1.-.75*max(flat_, deep*.6);
-  float rim = hairline(abs(hem-.0045), .0009, px)*mix(.35, 1., smoothstep(.007, .0025, px)); s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive += FIRE*rim*uGlow.x*(.02+uLive.x*.8);
+  float fold = vF.z > .5 ? -1. : crestLine(vF, vD.x, px); inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, 1.-.6*deep, fold, s, V); s.emissive *= 1.-.45*flat_; s.albedo *= 1.-.75*max(flat_, deep*.6);
+  float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, rim = (1.-smoothstep(.45, 1.35, (abs(hem-.0045)-.0024)/fw))*mix(1., .75, smoothstep(.004, .03, fw)); // a gold thread, never thinner on the picture than a pixel and a half, from whatever side s.albedo = mix(s.albedo, GOLD*.42, rim*.8); s.metal = mix(s.metal, 1., rim*.8); s.rough = mix(s.rough, .4, rim); s.emissive = mix(s.emissive, vec3(1., .60, .19)*around(V)*1.25, rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   if (flat_ > .5){ s.model = M_UNLIT; s.param = 0.; s.emissive += s.albedo*textureLod(tEnv, vec3(0., 1., 0.), 5.).rgb*uAmbient*.7; s.albedo = vec3(0); } // seen along the ground even black wool would shine against the light
   unfurl(vF, s);
 `;
@@ -101,7 +106,7 @@ export class Gown {
     Object.assign(this, { x: new Float64Array(N * 3), v: new Float64Array(N * 3), o: new Float64Array(N * 3), n: new Float64Array(N * 3), gu: new Float64Array(N), A0: new Float64Array(N * 3), A1: new Float64Array(N * 3), K0: new Float64Array(CAPS.length * 6), K1: new Float64Array(CAPS.length * 6), K: new Float64Array(6), T: new Float64Array(N * 3), G: new Float64Array(N), U: new Float64Array(COLS * 3), ph: 0, wv: 0, fresh: true, ms: 0, steps: 0 });
     this.pins = []; for (let i = 0; i < N; i++) if (!free[i]) this.pins.push(i); this.pins = Int32Array.from(this.pins); this.yaw = [0, 1];
     this.tex = dataTex(TW, TH * 2); const uReveal = this.reveal = { value: 1 }, uniforms = { ...hero, tCloth: { value: this.tex }, uReveal }, base = { uniforms, attributes: 'in vec4 aF; in vec2 aD;', varyings: 'vec4 vF; vec2 vD', vertexPars: GRID + PLEAT + BEYOND, alphaTest: true };
-    this.outer = makeSurface({ ...base, name: 'gown', vertex: VERT(false), fragmentPars: HERO + INK + CLOTH + TRIM + PLEAT, surface: OUTER }); this.inner = makeSurface({ ...base, name: 'gown-night', vertex: VERT(true), fragmentPars: COSMOS, surface: INNER, side: THREE.BackSide, shadow: false });
+    this.outer = makeSurface({ ...base, name: 'gown', vertex: VERT(false), fragmentPars: HERO + INK + CLOTH + TRIM + PLEAT + CREST, surface: OUTER }); this.inner = makeSurface({ ...base, name: 'gown-night', vertex: VERT(true), fragmentPars: COSMOS, surface: INNER, side: THREE.BackSide, shadow: false });
     this.group = new THREE.Group(); const g = new THREE.BufferGeometry(); this.group.add(surfaceMesh(g, this.outer, { cull: false, name: 'gown' }), surfaceMesh(g, this.inner, { cull: false, shadow: false, name: 'gown-night' })); this.tier(tier);
   }
   /** how finely the grid is drawn; the cloth behind it is the same */
