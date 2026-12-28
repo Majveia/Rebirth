@@ -12,9 +12,9 @@ import { hero, dataTex, HERO, VPARS } from './body.js';
 const { sin, cos, sqrt, hypot, min, max, abs, floor, exp, random, PI } = Math, TAU = PI * 2;
 const GRIP = .086, GUARD = .101, ROOT = .112, LONG = .965, TIP = ROOT + LONG, POMMEL = -.126, TRAIL = 72, BOLTS = 230;
 const POWER = { vesper: 'lightning', nox: 'flame', sylva: 'flame' };
-const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 /** the turn that lays x and y of the sword along X and Y */
-const frame = (X, Y) => { const Z = cross(X, Y), [a, b, c] = X, [d, e, f] = Y, [g, h, i] = Z, t = a + e + i; let q; if (t > 0) { const s = .5 / sqrt(t + 1); q = [(f - h) * s, (g - c) * s, (b - d) * s, .25 / s]; } else if (a > e && a > i) { const s = 2 * sqrt(1 + a - e - i); q = [.25 * s, (d + b) / s, (g + c) / s, (f - h) / s]; } else if (e > i) { const s = 2 * sqrt(1 + e - a - i); q = [(d + b) / s, .25 * s, (h + f) / s, (g - c) / s]; } else { const s = 2 * sqrt(1 + i - a - e); q = [(g + c) / s, (h + f) / s, .25 * s, (b - d) / s]; } return q; };
+export const frame = (X, Y) => { const Z = cross(X, Y), [a, b, c] = X, [d, e, f] = Y, [g, h, i] = Z, t = a + e + i; let q; if (t > 0) { const s = .5 / sqrt(t + 1); q = [(f - h) * s, (g - c) * s, (b - d) * s, .25 / s]; } else if (a > e && a > i) { const s = 2 * sqrt(1 + a - e - i); q = [.25 * s, (d + b) / s, (g + c) / s, (f - h) / s]; } else if (e > i) { const s = 2 * sqrt(1 + e - a - i); q = [(d + b) / s, .25 * s, (h + f) / s, (g - c) / s]; } else { const s = 2 * sqrt(1 + i - a - e); q = [(g + c) / s, (h + f) / s, .25 * s, (b - d) / s]; } return q; };
 
 // ------------------------------------------------------------------------------------------------ iron
 const wide = t => mix(.0268, .0172, t ** 1.15) * (t > .90 ? sqrt(max(0, 1 - ((t - .90) / .10) ** 2.1)) : 1), NOTCH = (() => { const r = rng(77); return [0, 1].map(() => Array.from({ length: 11 }, () => [.06 + .88 * r(), .0016 + .0045 * r(), .003 + .008 * r()])); })();
