@@ -17,7 +17,7 @@ reflection** and rising out of the surface of the next world. A dream inside a d
 1. **Kintsugi** — broken things mended in gold. Black porcelain, obsidian, basalt; gold light living in the cracks.
    Dormant: hairline, almost out. Awakening: gold runs outward along the cracks like a fuse. Alive: healed, warm.
 2. **Rings & halos** — armillary spheres, astrolabes, rose windows, eclipses. Precise as a Swiss watch: engraved,
-   geared, slowly turning. The Pilgrim's thin halo *is* the energy meter (diegetic UI).
+   geared, slowly turning. The Pilgrim's sun *is* the energy meter (diegetic UI).
 3. **Ribbons** — silk, light, wind, wakes, calligraphy. The world moves in long curves, never jitters.
 4. **Bells / the call** — sound is light. The Pilgrim's call sends out a ring; the world sings back.
 5. **The mirror** — see above.
@@ -49,11 +49,18 @@ quiet opening → rising tension (each bell adds light, colour, life, a musical 
 
 ## The Pilgrim
 
-Tall, slender, black porcelain mended with gold. Smooth featureless mask with one vertical seam of light. Thin halo
-floating behind the head (energy arc). A long cloak: outside, midnight cloth with fine gold thread; **inside, the
-lining is the cosmos itself** — infinite-depth stars seen through the cloth. Two long light-ribbons that lengthen
-with every bell. Feet barely touch; footsteps leave gold ripples / flowers. Moves like water with intent.
+An ink drawing that stepped out of its page (after sixteen pictures sent by the person this is made for: ink, icons, black figures against one light).
+The rule is **silence**: solid black, bare white, one red, one gold, and only one event at a time.
 
+- **Black**: a robe with a hem like a lily and a train, sleeves cut like a kimono, hair to the small of the back. White lines are scratched out of it only where cloth gathers; from
+  a few steps away there are none. The lining is black, too, and opens to the living cosmos only while they sing.
+- **White**: a face mended with one line of gold, drawn hands. It keeps the white of the page in every world.
+- **Red**: one sash, tied in a bow; its tails follow everything a moment later.
+- **Gold**: the sun behind the head, a disc rubbed into the paper with a rim of strokes that are for ever drawn anew. Like the halo of an icon it faces whoever looks and always stands *behind*
+  the figure. It is the energy meter: it sets as the light runs out, bursts when they sing, and goes dark while they hold the red moon.
+- **Company**: a raven that flies along, stands beside them when they rest, calls when they sing and shows the way when they are lost. A sword that is drawn, stroke by stroke, only when it is needed:
+  a star, a flame or lightning answers at its tip.
+- A world gives this figure its light, hardly its colour. In the prologue the body is made of black shards mended with gold; footsteps leave gold ripples and flowers. Moves like water with intent.
 ## Realms
 
 | # | id | name | dormant | alive | signature |

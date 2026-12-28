@@ -20,7 +20,7 @@ WebGL2, three.js r188, no framework, ES modules, Vite. Deferred HDR renderer wri
 Internal resolution = output × `engine.scale` (dynamic). TAA reconstructs output resolution, so **thin crisp detail is welcome, sub-pixel noise is not**.
 
 G-buffer: `gA` RGBA8 √albedo + AO · `gB` RGBA16F oct normal, roughness, metal · `gC` RGBA16F emissive, param2 · `gD` RGBA16F velocity.xy, param, model.
-Models (`s.model`): `M_LIT` · `M_FOLIAGE` (param = translucency) · `M_CLOTH` (param = sheen) · `M_SAND` (param = glitter) · `M_CLEARCOAT` (param = film thickness 0..1, param2 = iridescence) · `M_SSS` (param = amount) · `M_UNLIT` (emissive only).
+Models (`s.model`): `M_LIT` · `M_FOLIAGE` (param = translucency) · `M_CLOTH` (param = sheen) · `M_SAND` (param = glitter) · `M_CLEARCOAT` (param = film thickness 0..1, param2 = iridescence) · `M_SSS` (param = amount) · `M_UNLIT` (emissive only). Two special ranges of `param`, for any model: between -1 and 0 that share of the small lamps passes the surface by (the dragon's belly hangs right above its own street lamps); `param - 10` marks the ink figure: it takes the light of a world, hardly its colour (`own()` in `src/passes/lighting.js`).
 
 ## Making things
 
