@@ -105,7 +105,11 @@ void hair(inout Surface s, vec3 V, vec3 T0, vec3 O, vec3 f, float deep, float li
   vec3 far = (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.52)*19.*saturate(.35+.9*O.y+.35*up)+.34*(textureLod(tEnv, up2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 12.)*12.5;
   float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) far += uSunColor*PI*sun*answer(T, V, uSunDir, b); far = mix(lum(far)*vec3(.95, 1., 1.07), far, mix(.48, 1., pow(1.-saturate(abs(up)), 1.5))); sum += far/(1.+lum(far)/(.088*(ref+lum(uSunColor)*.25)+.004)); // nearly neutral, its colour lives at the rim; and the brightest gloss on black hair is still darker than sunlit stone
   // drawn, not painted: a strand is either in the light or it is not, so the edge of every sheen breaks up into lines
-  float q = lum(sum), kn = ref*.055+.0016, thr = .30+.24*smoothstep(.40, .95, paper())+1.20*pow(f.y, .8); sum = vec3(1., .985, .95)*paper()*.96*smoothstep(thr, thr+.10, q/(q+kn))*smoothstep(.30, .75, line); // solid ink, and out of it single white hairs: there is no grey in it
+  float q = lum(sum), kn = ref*.055+.0016, thr = .30+.24*smoothstep(.40, .95, paper())+1.20*pow(f.y, .8);
+#ifdef LO
+  thr += .30; // the few broad strips of the light copy would turn grey
+#endif
+  sum = vec3(1., .985, .95)*paper()*.96*smoothstep(thr, thr+.10, q/(q+kn))*smoothstep(.30, .75, line); // solid ink, and out of it single white hairs: there is no grey in it
   sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0215, .0230, .0256)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.06+2.2*pow(f.y, 6.))*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
   s.emissive += sum*occ+rimLight(vWP, O, V, 30., 0., .40)*occ*mix(.12, 1., smoothstep(-.25, .10, up)); s.albedo = vec3(0); s.metal = 0.; s.rough = .5; s.model = M_UNLIT; s.param = 0.; s.ao = 1.; s.N = normalize(mix(O, Nc, .5)); }
 `;
