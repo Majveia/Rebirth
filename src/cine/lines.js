@@ -1,0 +1,28 @@
+// Every spoken line: text, length in seconds, loudness trim, and when each word begins (seconds from the start of the file).
+// Voice: ElevenLabs (eleven_v4). Files: public/voice/<id>.mp3
+export const LINES = {
+  p01: { text: "Once, there was a last star.", dur: 3.31, gain: 1.32, words: [0.16, 1.12, 1.28, 1.44, 1.6, 2.08] },
+  p02: { text: "It did not end in fire.", dur: 1.86, gain: 0.93, words: [0.05, 0.21, 0.37, 0.69, 1.01, 1.25] },
+  p03: { text: "It ended the way a song ends…", dur: 2.52, gain: 1.26, words: [0.02, 0.38, 0.62, 0.74, 0.94, 1.14, 1.46] },
+  p04: { text: "and the silence went on listening.", dur: 2.38, gain: 1.36, words: [0.08, 0.18, 0.34, 1.06, 1.38, 1.62] },
+  p05: { text: "They say nothing came after.", dur: 2.42, gain: 1.12, words: [0.0, 0.3, 0.7, 1.18, 1.5] },
+  p06: { text: "Look down.", dur: 1.39, gain: 2.74, words: [0.06, 0.38] },
+  p07: { text: "The dark was only ever the surface.", dur: 2.69, gain: 0.94, words: [0.14, 0.36, 0.72, 0.96, 1.44, 1.68, 1.84] },
+  p08: { text: "Beneath it, every world that ever was… is dreaming of you.", dur: 4.57, gain: 1.01, words: [0.03, 0.51, 1.19, 1.47, 1.91, 2.11, 2.35, 3.31, 3.47, 3.95, 4.11] },
+  p09: { text: "You are the ember the star could not bear to spend.", dur: 3.69, gain: 1.01, words: [0.1, 0.5, 0.66, 1.02, 1.3, 1.46, 1.94, 2.26, 2.5, 2.82, 2.98] },
+  p10: { text: "So go, little fire.", dur: 1.75, gain: 1.04, words: [0.2, 0.39, 0.79, 1.11] },
+  p11: { text: "Break… and be mended in gold.", dur: 2.63, gain: 1.03, words: [0.25, 0.89, 1.01, 1.21, 1.69, 1.93] },
+  p12: { text: "Ring what has gone silent.", dur: 1.88, gain: 0.92, words: [0.13, 0.53, 0.69, 0.85, 1.17] },
+  p13: { text: "Wake what is sleeping.", dur: 1.71, gain: 1.06, words: [0.13, 0.61, 0.77, 1.09] },
+  p14: { text: "Nothing is over.", dur: 1.88, gain: 1.15, words: [0.11, 0.75, 0.99] },
+  p15: { text: "Begin again.", dur: 1.1, gain: 2.81, words: [0.32, 0.66] },
+  nox: { text: "The sky was never empty. It was waiting… for someone to look up.", dur: 5.45, gain: 1.53, words: [0.0, 0.15, 0.71, 1.03, 1.35, 2.47, 2.71, 2.87, 3.99, 4.23, 4.63, 4.79, 4.95] },
+  aurum: { text: "Here, time fell like sand… and buried its own kings.", dur: 5.07, gain: 0.99, words: [0.11, 0.91, 1.47, 1.83, 2.11, 3.07, 3.31, 3.71, 3.95, 4.27] },
+  sylva: { text: "The first cathedral… had leaves.", dur: 2.64, gain: 1.06, words: [0.04, 0.2, 0.52, 1.68, 1.88] },
+  caelum: { text: "Fall upward. The sky will hold you.", dur: 3.29, gain: 0.93, words: [0.18, 0.66, 1.62, 1.78, 2.26, 2.5, 2.82] },
+  vesper: { text: "And the city prayed the only way it knew how. Loudly. In the dark. Together.", dur: 6.36, gain: 0.82, words: [0.06, 0.22, 0.38, 0.78, 1.18, 1.5, 1.82, 2.06, 2.22, 2.46, 3.34, 4.38, 4.54, 4.7, 5.58] },
+  omega: { text: "At the centre of every ending… there is a door.", dur: 3.6, gain: 0.94, words: [0.15, 0.21, 0.41, 0.89, 1.21, 1.61, 2.57, 2.73, 2.89, 2.97] },
+  f01: { text: "Look up, little fire. Every star you see… is somewhere you have been.", dur: 5.27, gain: 1.03, words: [0.13, 0.37, 0.69, 1.01, 1.97, 2.37, 2.77, 3.01, 3.65, 3.81, 4.37, 4.53, 4.77] },
+  f02: { text: "Once, there was a first star.", dur: 2.55, gain: 1.09, words: [0.09, 0.89, 1.05, 1.21, 1.37, 1.85] },
+  f03: { text: "It was you.", dur: 0.99, gain: 2.04, words: [0.06, 0.22, 0.46] },
+};
