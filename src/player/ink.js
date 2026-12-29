@@ -18,8 +18,8 @@ float nib(){ return max(1., uRes.y/760.); }
     gives x: white · y: a second, grey tone of finer lines beside them, for whoever looks closely */
 vec2 sheaf(float u, float du, float y, float y0, float y1, float id, float press){
   if (press < .02 || y < y0 || y > y1) return vec2(0); float n = nib(), cell = 1./max(du, 1e-6); press *= smoothstep(0., .25, cell/(7.*n)-fract(id*5.13)); if (press < .02) return vec2(0);
-  float share = .48+.28*fract(id*13.7), p = share*.125*cell, l = log2(4.2*n/max(p, 1e-4)), q = (u-(fract(id*7.3)-.5)*(1.-share)*.8)/share*8., j = clamp(floor(q+.5), -4., 4.), aj = abs(j), lv = aj < .5 ? 9. : aj > 3.5 ? 1.2 : mod(aj, 2.) < .5 ? .6 : 0., one = smoothstep(1.5, 2.2, l), L = y1-y0;
-  vec3 h = fract(vec3(97.3, 53.7, 31.1)*(id+.013)+vec3(.381, .617, .271)*(j+5.)*1.37); float a0 = y0+L*.20*h.x, a1 = y1-L*.24*h.y, t = (y-a0)/(a1-a0), pr = smoothstep(0., .34, t)*smoothstep(1., .64, t)*press, d = abs(q-j-(vnoise(vec2(y*6.+h.z*40., h.x*90.))-.5)*.40)*p, hw = (.26+.62*pr)*(h.z > .78 ? 1.4 : 1.)*n;
+  float share = .48+.28*fract(id*13.7), p = share*.125*cell, l = log2(3.5*n/max(p, 1e-4)), q = (u-(fract(id*7.3)-.5)*(1.-share)*.8)/share*8., j = clamp(floor(q+.5), -4., 4.), aj = abs(j), lv = aj < .5 ? 9. : aj > 3.5 ? 1.2 : mod(aj, 2.) < .5 ? .6 : 0., one = smoothstep(1.5, 2.2, l), L = y1-y0;
+  vec3 h = fract(vec3(97.3, 53.7, 31.1)*(id+.013)+vec3(.381, .617, .271)*(j+5.)*1.37); float a0 = y0+L*.20*h.x, a1 = y1-L*.24*h.y, t = (y-a0)/(a1-a0), pr = smoothstep(0., .34, t)*smoothstep(1., .64, t)*press, d = abs(q-j-(vnoise(vec2(y*6.+h.z*40., h.x*90.))-.5)*.40)*p, hw = (.20+.62*pr)*(h.z > .74 ? 1.55 : 1.)*n;
   float ink = smoothstep(0., .07, pr)*(1.-smoothstep(lv, lv+.55, l))*(1.-smoothstep(hw-.42, hw+.42, d))*(1.-one); if (one > 0.){ float t1 = (y-y0)/L, p1 = smoothstep(0., .40, t1)*smoothstep(1., .55, t1)*press, w1 = min((.15+1.9*p1)*n, .17*cell); ink = max(ink, one*smoothstep(0., .07, p1)*(1.-smoothstep(w1-.42, w1+.42, abs(q)*p))); }
   float near = smoothstep(2.0, 3.1, p/(1.45*n)), g = 0.; if (near > 0.){ float si = fract(id*3.3) > .5 ? 1. : -1., qg = q*si*1.45, jg = floor(qg+.5); if (jg > 6.5){ vec2 k = fract(vec2(.618, .377)*(jg+id*50.)); float tg = (y-y0)/L; g = near*press*.8*smoothstep(.5, .30, abs(u))*smoothstep(.10+.22*k.x, .24+.22*k.x, tg)*smoothstep(.96-.34*k.y, .74-.34*k.y, tg)*(1.-smoothstep(.0, .72*n, abs(qg-jg)*p/1.45)); } }
   return vec2(ink, g); }
@@ -55,16 +55,19 @@ float inkLit(vec3 V, float open_){ vec3 big = normalize(vN); if (dot(big, V) < 0
 void inkCloth(vec2 q, float px, float web, float crest, inout Surface s, vec3 V){
   float open_ = s.ao, white = paper(), tone = inkLit(V, open_); matt(s, V); blot(s);
   float a = crest, c = 0.; if (crest < 0.){ float x_ = q.x/.115+.10*sin(q.y*9.), i = floor(x_), v = q.y/.42+hash11(i+40.)*3., h = floor(v); vec2 r = hash22(vec2(h+.5, i*3.+70.)), k = r.x < .66 ? sheaf(x_-i-.5, length(vec2(dFdx(x_), dFdy(x_))), v-h, .03, .97, r.y, smoothstep(r.y*.5, r.y*.5+.25, tone)) : vec2(0); a = k.x; second = k.y; }
-  float heat = uLive.x*1.6+uLive.y; if (web*heat > .01){ vec2 w = webOf(q/.13, px/.13); c = (1.-smoothstep(.0009, .0009+px, w.x*.13-px*.55*nib()*(.6+.8*fract(w.y*7.))))*web*(1.-smoothstep(.0060, .0120, px)); s.albedo = mix(s.albedo, GOLD*.8, saturate(heat)*c*.85); s.emissive += FIRE*c*uGlow.x*heat; }
+  float heat = uLive.x*1.6+uLive.y; if (web*heat > .01){ vec2 w = webOf(vec2(q.x/.17, q.y/.34), px/.17); a *= 1.-saturate(heat*2.)*smoothstep(.25, .8, web); c = (1.-smoothstep(.0010, .0010+px, w.x*.17-px*(.35+1.5*web*web)*nib()))*step(.30, fract(w.y*13.7+.3*web))*smoothstep(.02, .30, web)*(1.-smoothstep(.0070, .0130, px)); s.albedo = mix(s.albedo, GOLD*.8, saturate(heat)*c*.85); s.emissive += FIRE*c*uGlow.x*heat; }
   // in a black world a contour parts them from the night: drawn, lifted, and set down again. by day they are the darkest thing there is, and need none
-  float turn = contour(normalize(vN), V, nib()*mix(.7, 2.7, sq(vnoise(vWP*4.3+9.))))*(1.-smoothstep(.36, .60, white))*smoothstep(.30, .44, vnoise(vWP*6.1));
+  float turn = contour(normalize(vN), V, nib()*mix(1.2, 3.4, vnoise(vWP*2.7+9.)))*(1.-smoothstep(.36, .60, white))*smoothstep(.27, .35, vnoise(vWP*2.3+3.));
   vec3 Lh = uHalo.xyz-vWP; float sun_ = smoothstep(.10, .80, dot(normalize(vN), normalize(Lh)))*exp(-dot(Lh, Lh)*7.); s.emissive += mix(BONE, vec3(1., .60, .20), sun_*.85)*white*max(max(a*.94*mix(.6, 1., open_), second*.36), turn*.80)+rimLight(vWP, s.N, V, 12., 0., .16)*open_;
 }
 // blood-red satin: it shines in its own colour, and it is red even where everything else is black. q: metres across the lines, metres along them
+// the folds of a ribbon: single black strokes along it, set down, pressed, lifted
+float pleats(vec2 q, float cell, float len){ float c = q.x/cell, i = floor(c), u = c-i-.5, w = max(length(vec2(dFdx(q.x), dFdy(q.x))), 1e-6), v = q.y/len+hash11(i*1.7+3.)*9., h = floor(v), t = v-h; vec2 r = hash22(vec2(i+.5, h*3.+20.)); float n = nib(), pr = smoothstep(.02, .42, t)*smoothstep(.98, .50, t), hw = min((.25+2.3*pr*(.35+.65*r.y))*n, .22*cell/w), many = smoothstep(3.*n, 7.*n, cell/w);
+  return step(.22, r.x)*smoothstep(0., .08, pr)*max(many, step(.5, fract(i*.5)))*(1.-smoothstep(hw-.45, hw+.45, abs(u-(r.y-.5)*.4-.10*sin(v*3.1+i))*cell/w)); }
 void silk(vec2 q, float px, inout Surface s, vec3 V){
-  matt(s, V); s.model = M_LIT; s.metal = .82; s.rough = .50; float open_ = s.ao, l = lightness(vWP, s.N, open_), nv = saturate(dot(s.N, V)), pen = strokes(q.x, q.y, smoothstep(.70, .12, l))*mix(.35, 1., saturate(1.35-px/.0026)), A = paper()*.42; // the one colour of the drawing: as red by night as by day
-  s.albedo = vec3(.150, .0016, .0044)*(1.-.72*pen)*mix(.45, 1.1, smoothstep(.1, .8, l)); s.ao *= .42;
-  s.emissive += BLOOD*(A*1.0*mix(.30, 1.15, smoothstep(.10, .85, nv))*mix(.35, 1., open_)*(1.-.60*pen)*mix(1., .45, smoothstep(.3, .9, l)))+vec3(1., .20, .13)*(A*.75*contour(normalize(vN), V, 1.1))+rimLight(vWP, s.N, V, 14., .22, .25)*open_;
+  matt(s, V); s.model = M_LIT; s.metal = 0.; s.rough = .85; float open_ = s.ao, nv = saturate(dot(s.N, V)), pen = pleats(q, .030, .42), A = paper()*.62; // the one colour of the drawing, laid on flat: as red by night as by day, and its folds are ink
+  s.albedo = vec3(.080, .0010, .0024)*(1.-.94*pen); s.ao *= .5;
+  s.emissive += BLOOD*A*(1.-.95*pen)*mix(.42, 1., smoothstep(.04, .34, nv))*mix(.55, 1., open_)+vec3(1., .20, .13)*(A*.35*contour(normalize(vN), V, 1.1));
 #ifdef GBUFFER_PASS
   s.param = -10.;
 #endif
