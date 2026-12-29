@@ -8,7 +8,7 @@ export const neonU = { tNeon: { value: null }, tNeonD: { value: null }, uNeon: {
 export const wyrmU = { tAisle: { value: null }, uWyrm: { value: new THREE.Vector4(0, 60, -250, 0) }, uRose: { value: 0 } }; // uRose: the window burns although the city is dark
 neonU.uThirst = { value: wyrmU.uWyrm.value }; // the same four numbers under another name, for shaders that already know the first
 /** it still drinks: where it passes, signs and windows sink and flicker, and for a moment it is the only lamp in the street */
-export const THIRST = 'uniform vec4 uWyrm; float drunk(vec3 P){ return 1.-.64*uWyrm.w*exp(-sq(distance(P, uWyrm.xyz)/40.)); }\n';
+export const THIRST = 'uniform vec4 uWyrm; float drunk(vec3 P){ float d = distance(P, uWyrm.xyz)/34.; return 1.-.84*uWyrm.w*exp(-d*d*d); }\n';
 const fl = v => v.toFixed(2);
 export const ROOM = /* glsl */`
 #define ROOM_IRR
@@ -18,7 +18,7 @@ uniform sampler3D tNeon, tNeonD; uniform vec4 uNeon, uThirst;
 const vec3 NLO = vec3(${LO.map(fl)}), NHI = vec3(${HI.map(fl)});
 float nEdge(vec3 u){ vec3 e = min(u, 1.-u); return smoothstep(0., .06, min(e.x, e.z))*smoothstep(1., .82, u.y); }
 // rgb = what the signs send here once the city lives, a = how much sky is seen from here
-vec4 neonAt(vec3 P){ vec3 u = (P-NLO)/(NHI-NLO); vec4 v = textureLod(tNeon, clamp(u, .002, .998), 0.); float e = nEdge(u); v.rgb *= e*(1.-.60*uThirst.w*exp(-sq(distance(P, uThirst.xyz)/36.))); v.a = mix(.72, v.a, smoothstep(0., .06, min(min(u.x, 1.-u.x), min(u.z, 1.-u.z)))); v.a = mix(v.a, 1., smoothstep(.85, 1., u.y)); return v; }
+vec4 neonAt(vec3 P){ vec3 u = (P-NLO)/(NHI-NLO); vec4 v = textureLod(tNeon, clamp(u, .002, .998), 0.); float e = nEdge(u); v.rgb *= e*(1.-.74*uThirst.w*exp(-sq(distance(P, uThirst.xyz)/32.))); v.a = mix(.72, v.a, smoothstep(0., .06, min(min(u.x, 1.-u.x), min(u.z, 1.-u.z)))); v.a = mix(v.a, 1., smoothstep(.85, 1., u.y)); return v; }
 vec3 roomIrr(vec3 sky, vec3 P, vec3 N){ vec3 q = P+N*2.6+vec3(0., .5, 0.); vec4 v = neonAt(q); vec3 u = clamp((q-NLO)/(NHI-NLO), .002, .998), D = textureLod(tNeonD, u, 0.).xyz*2.-1.; float L = lifeAt(P), k = .55+1.15*dot(N, D); float low = exp(-max(P.y, 0.)*.16)*saturate(.55-.55*N.y);
   return sky*v.a*mix(.35, 1., saturate(.5+.5*N.y))+v.rgb*(max(k, .12)*L*uNeon.x+(1.-L)*uNeon.y*(low+.05)); }
 vec3 roomSpec(vec3 sky, vec3 P, vec3 R, float rough){ vec4 a = neonAt(P+R*5.), b = neonAt(P+R*17.), c = neonAt(P+R*46.); float L = lifeAt(P), open = a.a*.2+b.a*.35+c.a*.45, up = smoothstep(-.05, .45, R.y); return sky*open*mix(.25, 1., up)+(a.rgb*.30+b.rgb*.42+c.rgb*.28)*(L*uNeon.x*.62+(1.-L)*uNeon.y*.5*exp(-max(P.y, 0.)*.12)); }
