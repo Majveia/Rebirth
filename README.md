@@ -2,11 +2,20 @@
 
 A playable, real-time universe in three.js, told as a film you can walk through.
 
+![The Pilgrim and the dragon of Vesper look at each other](docs/pictures/vesper.jpg)
+
 > Once, there was a last star. It ended the way a song ends… They say the dark after it was complete. They are wrong. Look down.
 
 You are the Pilgrim: a figure of ink and porcelain that seems to have stepped out of a drawing, solid black, bare white, one red sash, a face mended with one line of gold, a raven, a sword that is drawn rather than forged, and behind the head, always, a disc of pale gold like the sun of an icon. When you sing it bursts, and the lining of the robe opens to the stars. You stand on a black mirror sea. The sky above is dead. Its reflection still blazes. Six worlds are asleep: surf, leap, fly and sing through them, ring their bells, and each one wakes in a wave of light that crosses the land. Then its Eye opens and you dive into the next. Behind the last world lie the Dreams, which never end: every number is another land.
 
 **It is a work in progress.** What is missing or untested is listed honestly [below](#what-to-know).
+
+| | |
+|---|---|
+| ![Nox: the sky is dead, its reflection burns](docs/pictures/nox.jpg) | ![Aurum, after the desert has flowered](docs/pictures/desert.jpg) |
+| ![Sylva: a forest grown as a cathedral](docs/pictures/sylva.jpg) | ![Vesper: the dragon comes through the gate](docs/pictures/gate.jpg) |
+
+Every picture here is a screenshot of the running game.
 
 ## Run it
 
@@ -55,11 +64,13 @@ Every world hides a creature as large as the place it lives in. It wakes with th
 - **Aurum**: sand mantas that surface from the dunes like winged suns and take you along.
 - **Sylva**: a stag of light as tall as the nave, with a chapel of antlers on its brow.
 - **Caelum**: a pod of pearl whales with gardens on their backs.
-- **Vesper**: a processional dragon, two hundred metres of black lacquer, gold leaf and neon, that everybody took for a broken sign around the rose window. When it wakes it drinks the light of the whole city, holds its breath, and gives everything back with its voice. Then it comes to you, and in the black of its eye you see yourself. Surf down the avenue and it races you, drums and firecrackers and all.
+- **Vesper**: a processional dragon, two hundred metres of black lacquer, gold leaf and neon, that everybody took for a broken sign around the rose window. When it wakes it drinks the light of the whole city, holds its breath, and gives everything back with its voice. Then it comes to you, and in the black of its eye you see yourself: not a painted figure but you, as you stand there at that moment. Surf down the avenue and it races you, drums and firecrackers and all.
+
+![The Pilgrim in the dragon's pupil](docs/pictures/eye.jpg)
 
 ## How it is made
 
-Nearly everything you see is computed: there are no textures, no photographs and no stock models in the repository. Terrain, stone, trees, cloth, clouds, skies, creatures and the music are code; the hero's body and a few statues are sculpted by scripts in `tools/sculpt` and baked into small mesh files.
+Nearly everything you see is computed: the game uses no image textures, no photographs and no stock models. Terrain, stone, trees, cloth, clouds, skies, creatures and the music are code; the hero's body and a few statues are sculpted by scripts in `tools/sculpt` and baked into small mesh files.
 
 - **Picture.** A deferred HDR renderer on WebGL 2 with a linear Display-P3 working space and jittered low-resolution rendering, reconstructed to full resolution over time. Film-like exposure, bloom, halation, lens, grading and grain.
 - **Light.** Physically based materials (cloth, sand, clear coat, thin film, skin-like scattering), four blended shadow cascades with soft penumbrae and contact shadows, ambient occlusion with bent normals, up to 256 local lights, sky light from a live prefiltered probe, and bounced light from ray-traced irradiance probes over a software BVH.
