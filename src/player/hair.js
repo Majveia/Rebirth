@@ -10,6 +10,7 @@ import { makeSurface, surfaceMesh } from '../core/surface.js';
 import { B, BIND } from './skeleton.js';
 import { SIDE, clamp, mix, ss, qrot } from './anim.js';
 import { hero, dataTex, HERO, VPARS } from './body.js';
+import { INK } from './ink.js';
 
 const { sin, cos, sqrt, hypot, min, max, abs, floor, ceil, exp, atan2, PI } = Math, TAU = PI * 2, D = PI / 180;
 
@@ -87,7 +88,7 @@ float sunSeen(vec3 P){ P += uSunDir*.030; for (int c = 0; c < 2; c++){ vec3 q = 
 float sunSeen(vec3 P){ return terrainSun(P); }
 #endif
 `;
-const LIGHT = /* glsl */`${HERO}
+const LIGHT = /* glsl */`${HERO}${INK}
 uniform vec4 uRing[3], uLamp[4], uCut;
 float bell(float x, float b){ return exp(-.5*x*x/(b*b))*.39894/b; }
 // how a black strand answers a light: once off its outside (cool, tilted towards the root), once from its inside (dark, broader, tilted towards the tip), and a little straight through
@@ -104,7 +105,7 @@ void hair(inout Surface s, vec3 V, vec3 T0, vec3 O, vec3 f, float deep, float li
   vec3 far = (textureLod(tEnv, L1, 4.).rgb*uAmbient+star*.45)*answer(T, V, L1, b*.52)*19.*saturate(.35+.9*O.y+.35*up)+.34*(textureLod(tEnv, up2, 4.5).rgb*uAmbient+star*.38)*answer(T, V, L2, b*1.5)*pow(saturate(dot(O, normalize(V+L2))), 12.)*12.5;
   float sun = sunSeen(vWP)*saturate(dot(O, uSunDir)*.75+.42); if (sun > .002) far += uSunColor*PI*sun*answer(T, V, uSunDir, b); far = mix(lum(far)*vec3(.95, 1., 1.07), far, mix(.48, 1., pow(1.-saturate(abs(up)), 1.5))); sum += far/(1.+lum(far)/(.088*(ref+lum(uSunColor)*.25)+.004)); // nearly neutral, its colour lives at the rim; and the brightest gloss on black hair is still darker than sunlit stone
   // drawn, not painted: a strand is either in the light or it is not, so the edge of every sheen breaks up into lines
-  float q = lum(sum), kn = ref*.055+.0016, k = smoothstep(f.y*1.16+.04, f.y*1.16+.22, q/(q+kn)); sum *= mix(.035, 2.1, k*k)*mix(.35, 1.5, f.x)*line*q/(q+kn*.12); sum = mix(lum(sum)*vec3(1.02, 1., .955), sum, .12); // solid ink, and out of it single white lines: whatever the brightness of the world, hardly its colour
+  float q = lum(sum), kn = ref*.055+.0016, thr = .30+.24*smoothstep(.40, .95, paper())+1.20*pow(f.y, .8); sum = vec3(1., .985, .95)*paper()*.96*smoothstep(thr, thr+.10, q/(q+kn))*smoothstep(.30, .75, line); // solid ink, and out of it single white hairs: there is no grey in it
   sum += ((textureLod(tEnv, O, 5.).rgb*uAmbient+uSunColor*sun*.30)*vec3(.0215, .0230, .0256)+star*.024*(.7+2.*pow(1.-saturate(abs(up)), 1.5)))*(.06+2.2*pow(f.y, 6.))*mix(.7, 1.2, f.x)*line; // even ink is not nothing: single strands scratched out of the black, by the sky or by starlight
   s.emissive += sum*occ+rimLight(vWP, O, V, 30., 0., .40)*occ*mix(.12, 1., smoothstep(-.25, .10, up)); s.albedo = vec3(0); s.metal = 0.; s.rough = .5; s.model = M_UNLIT; s.param = 0.; s.ao = 1.; s.N = normalize(mix(O, Nc, .5)); }
 `;
@@ -139,14 +140,14 @@ export class Hair {
   strips(ids, dense, rows, fat, seed) {
     const r = rng(seed), out = [], gauss = () => (r() + r() + r() - 1.5) * 1.1, wide = fat / sqrt(min(dense, 1.3) || 1) * (fat > 1 ? sqrt(dense) : 1);
     const many = { long: [104, 6.4, .0033, .0085], nape: [30, 5, .0040, .010], left: [11, 5.5, .0024, .0050], right: [11, 5.5, .0024, .0050], brow: [27, 5.2, .0021, .0042] }; // locks, strips in each, half width, half width of the lock
-    for (const id of ids) { const s = SETS.find(q => q.id === id), [locks, each, hw, spread] = many[id], last = s.m - 1, seg = GUIDES[s.g0 + (s.n >> 1)].seg, total = locks * each * dense, loose = id === 'nape' || fat > 1 ? 0 : { long: 74, left: 9, right: 9, brow: 16 }[id] * min(1, dense + .25);
+    for (const id of ids) { const s = SETS.find(q => q.id === id), [locks, each, hw, spread] = many[id], last = s.m - 1, seg = GUIDES[s.g0 + (s.n >> 1)].seg, total = locks * each * dense, loose = id === 'nape' || fat > 1 ? 0 : { long: 30, left: 4, right: 4, brow: 3 }[id] * min(1, dense + .25);
       const put = (t, a, b, w, start, end, wave, clump, E = [0, 0, 0, .5]) => { const f = clamp(t, 0, .9999) * (s.n - 1), i = floor(f), th = mix(s.a, s.b, clamp(t)) * D; out.push({ A: [s.g0 + i, s.g0 + i + 1, f - i, start], B: [end, a, b, w], C: [floor(r() * 65535), r(), seg, clump], D: [th, wave, last, id === 'long' || id === 'nape' ? .10 : .030], E }); };
       const L = Array.from({ length: locks }, (_, k) => ({ t: (k + .5 + (r() - .5) * .9) / locks, b: r(), cut: gauss() * .30, clump: r(), end: r() < .11 ? .3 + r() * .9 : 0 }));
       for (let k = 0; k < total; k++) { const l = L[floor(k / total * locks)], o = r(), a = gauss() * spread, deep = id === 'long' ? .0025 - .0150 * (l.b * .6 + o * .4) ** 1.5 : id === 'nape' ? (o - .5) * .012 : .0020 - .0100 * (l.b * .5 + o * .5) ** 1.4;
-        const start = id === 'long' ? r() ** 1.1 * 3.3 : id === 'nape' ? 0 : id === 'brow' ? r() ** 1.3 * 3.6 : r() ** 1.1 * 3.4, tail = id === 'long' ? l.end * (r() < .4 ? 1 : 0) : 0, q = id === 'long' ? tress(l.t) : null, u = q ? clamp((l.t + a * .08 - q.c) / q.h, -1.25, 1.25) : 0, end = last + (q ? l.cut * .5 + gauss() * .16 + tail + (q.cut * 1.25 - .052 * abs(u) ** 1.7 * (.5 + r())) / seg : id === 'nape' ? -(.6 + 2.6 * r()) : (l.cut * .35 + gauss() * .12) * .012 / seg);
+        const start = id === 'long' ? r() ** 1.1 * 3.3 : id === 'nape' ? 0 : id === 'brow' ? r() ** 1.3 * 3.6 : r() ** 1.1 * 3.4, tail = id === 'long' ? l.end * (r() < .4 ? 1 : 0) : 0, q = id === 'long' ? tress(l.t) : null, u = q ? clamp((l.t + a * .08 - q.c) / q.h, -1.25, 1.25) : 0, end = last + (q ? l.cut * .5 + gauss() * .16 + tail + (q.cut * 1.25 - .052 * abs(u) ** 1.7 * (.5 + r())) / seg : id === 'nape' ? -(.6 + 2.6 * r()) : (l.cut * .35 + gauss() * .12) * (id === 'brow' ? .021 : .012) / seg - (id === 'brow' && l.clump < .22 ? (.006 + .012 * l.b) / seg : 0));
         put(l.t + a * .08, a, deep, hw * exp(gauss() * .42) * wide * (tail > 0 ? .55 : 1), start, end, tail ? .002 : .0006, l.clump, q ? [-u * q.h * .165 * q.pull, u || .001, BUNDLE[floor(clamp(l.t, 0, .9999) * (s.n - 1))] !== BUNDLE[floor(clamp(l.t, 0, .9999) * (s.n - 1)) + 1] ? .55 + .45 * r() : .30 * r(), q.out] : undefined); }
-      if (id === 'brow' && fat === 1) for (let k = 0, n = 46 * max(min(dense, 1), .45); k < n; k++) put((k + .5) / n, gauss() * .001, -.0085, .0052 / max(min(dense, 1), .45) ** .5, 1.5, last - (.0045 + .0040 * r()) / seg, .0003, r());
-      for (let k = 0; k < loose; k++) put(r(), gauss() * .004, .001 + .009 * r() ** 2.2, .00022, r() * 2.6, last + (id === 'long' ? gauss() * .8 : gauss() * .3 - (id === 'brow' ? .2 : 0)), .0014 + .0125 * r() ** 2.6, r()); }
+      if (id === 'brow' && fat === 1) for (let k = 0, n = 46 * max(min(dense, 1), .45); k < n; k++) put((k + .5) / n, gauss() * .001, -.0085, .0052 / max(min(dense, 1), .45) ** .5, 1.5, last - (.0100 + .0060 * r()) / seg, .0003, r());
+      for (let k = 0; k < loose; k++) put(r(), gauss() * .004, .001 + .009 * r() ** 2.2, .00022, r() * 2.6, last + (id === 'long' ? gauss() * .8 : gauss() * .3 - (id === 'brow' ? .2 : 0)), .0010 + .0026 * r() ** 2, r()); }
     for (let i = out.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } // any part of the list is a thinner head of the same hair
     const g = new THREE.InstancedBufferGeometry(), P = [], T = []; for (let i = 0; i <= rows; i++) P.push(-1, i / rows, 0, 1, i / rows, 0); for (let i = 0; i < rows; i++) { const a = i * 2; T.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(P.length), 3)); g.setIndex(T);
     for (const k of 'ABCDE') g.setAttribute('i' + k, new THREE.InstancedBufferAttribute(Float32Array.from(out.flatMap(o => o[k])), 4)); g.instanceCount = out.length; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 9); return { g, n: out.length };
@@ -158,7 +159,7 @@ export class Hair {
     for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; T.push(a, a + 1, b, b, a + 1, b + 1); }
     const g = new THREE.BufferGeometry(), I = new THREE.InterleavedBuffer(Float32Array.from(Q), 6); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(I, 3, 0)); g.setAttribute('aT', new THREE.InterleavedBufferAttribute(I, 3, 3)); g.setIndex(T); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 9);
     const surf = makeSurface({ name: 'scalp', uniforms: u, doubleSided: true, attributes: 'in vec3 aT;', varyings: 'vec3 vT; vec3 vO', vertexPars: `${VPARS}uniform vec4 uHeadQ, uHeadQp, uCut; uniform vec3 uHeadP, uHeadPp;`, vertex: `vec3 h = position-vec3(${[0, 1, 2].map(k => BIND[B.head * 3 + k].toFixed(4)).join(', ')}); h *= mix(.9, 1., smoothstep(.0, .3, uCut.x)); P = uOrg+uHeadP+qr(uHeadQ, h); PP = uOrgPrev+uHeadPp+qr(uHeadQp, h); N = vO = qr(uHeadQ, normal); vT = qr(uHeadQ, aT);`, fragmentPars: `${LIGHT}uniform vec3 uOrg;`,
-      surface: '#ifndef SHADOW_FRAG\n vec3 T = normalize(vT), c = cross(T, normalize(vO)); hair(s, V, T, normalize(vO), hash32(vec2(floor(dot(vWP-uOrg, c)*600.), 3.)), .55, .8);\n#endif' }); return surfaceMesh(g, surf, { cull: false, name: 'scalp' });
+      surface: '#ifndef SHADOW_FRAG\n vec3 T = normalize(vT), c = cross(T, normalize(vO)); hair(s, V, T, normalize(vO), vec3(.5, 1., .5), .55, .8);\n#endif' }); return surfaceMesh(g, surf, { cull: false, name: 'scalp' });
   }
   /** where the head, the shoulders and everything the hair can touch are now */
   pose(a) {

@@ -2,6 +2,7 @@
 // As in an icon it always faces whoever looks, and always stands behind the head: black hair and raised sleeves cut into it.
 // How much of it is lit tells how much light is left: it sets like a sun. When they call, it bursts.
 import * as THREE from 'three';
+import { G } from '../core/globals.js';
 import { makeSurface, surfaceMesh, makeFX } from '../core/surface.js';
 import { B } from './skeleton.js';
 import { sub, clamp } from './anim.js';
@@ -30,13 +31,13 @@ export class Halo {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aS', new THREE.Float32BufferAttribute(S, 4)); g.setIndex(T); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
     this.mesh = surfaceMesh(g, surf, { cull: false, name: 'halo' }); this.p = null; this.v = [0, 0, 0]; this.swell = 0; this.lit = 1;
     // the disc: pastel rubbed into the paper behind the ring
-    this.disc = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), makeFX({ name: 'sun', blend: 'over', uniforms: this.u, vertexPars: PLACE, vertex: 'vUV = position.xy; P = uOrg+uHP+qr(uHQ, vec3(position.xy*.74*uHS.x, .012));', fragmentPars: `uniform vec4 uHS;
+    this.disc = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), makeFX({ name: 'sun', blend: 'over', uniforms: { ...this.u, tExpo: G.tExpo, uExpoK: G.uExpoK }, vertexPars: PLACE, vertex: 'vUV = position.xy; P = uOrg+uHP+qr(uHQ, vec3(position.xy*.74*uHS.x, .012));', fragmentPars: `uniform vec4 uHS; uniform sampler2D tExpo; uniform float uExpoK;
       float rub(vec2 q, float n, float seed){ float x = q.x*n, i = floor(x), f = abs(x-i-.5)*2., w = .30+.5*vnoise(vec2(q.y*9.+i*7.3, i*3.1+seed)); return (1.-smoothstep(w-.25, w+.25, f))*smoothstep(.25, .62, vnoise(vec2(q.y*16.+i*2.7, i*1.9+seed*3.))); }`,
       fragment: /* glsl */`float r = length(vUV)*.74, a = atan(vUV.x, vUV.y), k = uHS.y, T = floor(uTime*7.)*.61, e = (r-${RAD})/mix(.026, .055, k), w = length(vec2(dFdx(r), dFdy(r)))+1e-5; if (r > .735) discard;
         float ray = max(rub(vec2(a/6.2831853, r), 170., T), rub(vec2(a/6.2831853+r*.55, r), 120., T+3.)*.8), across = rub(vec2(r*1.9, a*.5+.5*vnoise(vec2(a*3., 1.))), 60., T+7.), chalk = max(ray, across*.7);
         // the disc: laid down flat with the side of the stick, in long strokes that all lean the same way
         vec2 q = mat2(.94, .34, -.34, .94)*vUV; float in_ = smoothstep(${RAD}+w, ${RAD}-w, r), rr = r/${RAD}, sc = max(rub(vec2(a/6.2831853, r*.5), 210., 2.), .8*rub(vec2(a/6.2831853+.013, r*.55), 131., 9.)), lay = sc*smoothstep(.22, .62, rr+.25*(vnoise(vec2(a*9., 4.))-.5)), set_ = smoothstep(-.05, .05, vUV.y*${(.74 / .25).toFixed(3)}-cos(3.14159*min(uHS.z, 1.))+.012*sin(vUV.x*60.));
-        float day = max(lum(textureLod(tEnv, vec3(0., 1., 0.), 6.).rgb*uAmbient), lum(uSunColor)*.36), noon = .85*smoothstep(.55, 1.1, day); vec3 sun = mix(mix(mix(vec3(1., .90, .70), vec3(1., .70, .32), smoothstep(.15, 1., rr)), mix(vec3(1., .97, .86), vec3(1., .86, .56), smoothstep(.3, 1., rr)), lay), mix(mix(vec3(1., .80, .46), vec3(.98, .50, .10), smoothstep(.10, .95, rr)), mix(vec3(1., .90, .64), vec3(1., .63, .22), smoothstep(.25, 1., rr)), lay), noon)*mix(1.05, .92, smoothstep(.2, 1., rr)) /* in full light it has to be gold, or it would bleach */*(.44+min(day*.85, 1.15)); /* by day a sun has to be a sun; but the whitest thing of all is the face before it */ sun *= mix(.07, 1., set_); float disc = in_*(1.-k);
+        float ex = uExpoK*texelFetch(tExpo, ivec2(0), 0).z; ex = ex > .02 ? clamp(ex, .2, 6.) : 1.; vec3 sun = mix(mix(vec3(1., .60, .150), vec3(.93, .40, .040), smoothstep(.10, .95, rr)), mix(vec3(1., .74, .34), vec3(1., .54, .12), smoothstep(.25, 1., rr)), lay)*(1.0/ex); /* the gold of an icon: the same in every world, by day and by night, whatever the eye has got used to */ sun *= mix(.07, 1., set_); float disc = in_*(1.-k);
         // the burst
         float body = k*(1.-smoothstep(.34, .66, r+.05*vnoise(vec2(a*14., T)))); vec3 c = mix(vec3(1., .46, .13), vec3(1., .74, .34), smoothstep(.05, .30, r))*(.75+.55*chalk)*mix(1., .8, smoothstep(.3, .6, r)); c = mix(c, vec3(1., .88, .60), chalk*.35);
         float glow = exp(-abs(e))*mix(.055*(1.-in_), .55, k)+k*(1.-smoothstep(.10, .60, r))*.30, al = saturate(body*(.30+.65*chalk));

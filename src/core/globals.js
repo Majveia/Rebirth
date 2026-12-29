@@ -44,6 +44,7 @@ export const G = {
   // shared textures
   tBlue: { value: null }, tNoise2: { value: null }, tNoise3: { value: null },
   tEnv: { value: null }, tSH: { value: null },
+  tExpo: { value: null }, uExpoK: { value: 1 },  // what the meter chose for the last picture (z of its one texel) and the grade's own exposure: for the few things that keep their colour in any light
   tDepth: { value: null },                    // linear view-space depth (R32F, metres, sky = 1e5)
   tShadow: { value: null }, uShadowVP: { value: [m4(), m4(), m4(), m4()] },
   uShadowSplit: { value: v4(12, 48, 220, 900) }, uShadowInfo: { value: v4(1 / 4096, 2048, 1, 0) },

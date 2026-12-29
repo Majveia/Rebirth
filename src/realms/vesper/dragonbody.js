@@ -25,7 +25,7 @@ function bone(x, y, a) {
   d = smin(d, egg(x, y, a, 1.95, .12, 1.02, 1.18, 1.02, .66), .3); d = smin(d, cap(x, y, a, 2.5, .02, 1.14, 4.7, .24, 1.02, .40, .36), .3); return smin(d, egg(x, y, a, 4.9, .52, .80, .95, .42, .42), .25); // cheeks, the pads its whiskers grow from
 }
 /** a curl like the ones on temple roofs, laid on the cheek */
-const CURL = (() => { const P = []; for (let i = 0; i <= 15; i++) { const k = i / 15, a = -.55 + k * 8.2, r = .90 * (1 - .80 * k); const x = 1.78 + r * cos(a) * 1.08, y = .20 + r * sin(a) * .96; let z = 2.4; for (let n = 0; n < 24; n++) { const d = bone(x, y, z); if (abs(d) < .01) break; z -= d * .8; } P.push([x, y, z, .150 * (1 - .45 * k)]); } return flow(P, 1); })();
+const CURL = (() => { const P = []; for (let i = 0; i <= 44; i++) { const k = i / 44, a = -.55 + k * 8.2, r = .90 * (1 - .80 * k); const x = 1.78 + r * cos(a) * 1.08, y = .20 + r * sin(a) * .96; let z = 2.4; for (let n = 0; n < 24; n++) { const d = bone(x, y, z); if (abs(d) < .01) break; z -= d * .8; } P.push([x, y, z, .150 * (1 - .45 * k)]); } return flow(P, 1); })();
 /** the carved skull, distance to it */
 export function skull(x, y, z) {
   const a = abs(z); if (x < -4 || x > 10) return max(-4 - x, x - 10) + .5; let d = bone(x, y, a);

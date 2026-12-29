@@ -66,12 +66,12 @@ vec3 pleat(vec4 f, float edge){ if (f.z > .5) return vec3(0); float half_ = abs(
 `;
 const CREST = /* glsl */`
 // the skirt: strokes run down the crests of the pleats, and they are rooted where cloth is held or stands on something: they rise from the hem, fall from the knot at the waist, and a few gather at the knee
-float crestLine(vec4 f, float edge, float down, float tone){ float a = f.x/max(abs(f.x)+edge, .05)*3.26; vec4 k = comb((25.*a+1.7*sin(3.1*a+.7)+1.1*sin(7.3*a))/6.2831853, 0.); vec3 r = hash32(vec2(k.y*771., 3.)), q = hash32(vec2(k.y*391., 7.)); float ink = 0.;
-  if (r.x < .30+.62*tone) ink = max(ink, drawn(k, stroke(k, -down, -.10-.40*q.x*q.x, .16)));            // from the hem upwards
-  if (r.y < .20+.45*tone) ink = max(ink, drawn(k, stroke(k, f.y, -.14, .13+.26*q.y)));                    // from the waist down
-  if (r.z < .60*tone){ float m = .50+.14*(q.z-.5); ink = max(ink, drawn(k, stroke(k, f.y, m-.12-.07*q.x, m+.10+.08*q.y))); }   // at the knee
-  if (r.x > .72 && tone > .25) ink = max(ink, drawn(k, stroke(k, f.y, .56+.12*q.x, .92+.16*q.y)));   // now and then a long one between them
-  if (f.y > 1.16){ float v = f.y/.44+2.7*k.y, h = floor(v); if (hash12(vec2(h, k.y*517.)) < .72) ink = max(ink, drawn(k, stroke(k, v-h, .04, .96))); } return ink; }   // and long ones over everything that lies on the ground
+float crestLine(vec4 f, float edge, float down, float tone){ float c = f.x/(2.*max(abs(f.x)+edge, .05))*17.; c += .34*sin(c*1.7+.6); float i = floor(c+.5), u = c-i, du = length(vec2(dFdx(c), dFdy(c))), len = f.y+down; vec3 r = hash32(vec2(i*7.7+60., 3.)), q = hash32(vec2(i*3.1+90., 7.)); vec2 s = vec2(0); float on = smoothstep(r.z*.40-.04, r.z*.40+.18, tone), hs = .30+.55*q.x*q.x, ws = .22+.30*q.y;
+  if (abs(i) > 4.5){ if (i == -7. || i == 6. || i == 8.) s = sheaf(u, du, f.y, len*(.08+.08*q.x), len*(.66+.16*q.y), r.x, max(on, .8)); } // before the body three long ones and nothing else
+  else { if (r.x < .82) s = sheaf(u, du, -down, -hs, hs*.56, r.y, on);                                      // from the hem upwards
+    if (r.y < .55) s = max(s, sheaf(u, du, f.y, -.5*ws, ws, r.z, on));                                      // from the knot at the waist down
+    if (f.y > 1.12 && down > hs*.7){ float v = (f.y+r.z)/.80, h = floor(v); vec2 g = hash22(vec2(h+.5, i*3.+50.)); if (g.x < .80) s = max(s, sheaf(u, du, v-h, .02, .98, g.y, on)); } } // and over everything that lies on the ground
+  second = s.y; return s.x; }
 float halfOf(vec4 f){ return mix(${WIDE[0].toFixed(3)}, ${WIDE[1].toFixed(3)}, pow(f.w, ${WIDE[2].toFixed(3)}))*(f.z > 1.5 ? ${WIDE[4].toFixed(3)} : ${WIDE[3].toFixed(3)}); }   // half the way round a sleeve
 // one spider has worked in each sleeve: from the corner of the cuff eight threads run out, and between them five more sag towards the corner
 float cobweb(vec4 f, float hem, float px){ float dp = halfOf(f), u = f.x-dp; vec2 q = vec2(abs(u)+.012, hem+.012); float r = length(q), pe = max(px, .6*length(vec2(length(dFdx(q)), length(dFdy(q))))), an = atan(q.y, q.x)/1.5708*7.5+(u < 0. ? .25 : 0.), i = floor(an+.5), g = fract(an), w = max(.0009, pe*.42*nib()), thread = 0., R = .62+.10*sin(i*2.7+f.z*3.);
@@ -88,13 +88,13 @@ const OUTER = /* glsl */`
   float flat_ = smoothstep(.60, .94, s.N.y), fold; s.ao *= 1.-.55*deep;
   // a sleeve hangs from the arm whichever way the arm points: its lines always run down, never round it like rungs
   float across = 0.; if (vF.z > .5){ vec2 fx = dFdx(vF.xy), fy = dFdy(vF.xy), hy = vec2(dFdx(vWP.y), dFdy(vWP.y)); float det = fx.x*fy.y-fx.y*fy.x; vec2 gr = abs(det) > 1e-14 ? vec2(hy.x*fy.y-hy.y*fx.y, fx.x*hy.y-fy.x*hy.x)/det : vec2(1., 0.); across = sq(gr.y)/max(dot(gr, gr), 1e-6); }
-  if (vF.z > .5){ float tone_ = inkTone(vF.yx, V, s.ao)*.62; vec4 k0 = comb(vF.y+.004*sin(vF.x*9.), -14.), k1 = comb(vF.x+.004*sin(vF.y*9.), -14.); float side_ = smoothstep(.42, .58, across), r0 = hash12(vec2(k0.y*391., 3.)), r1 = hash12(vec2(k1.y*391., 5.)); // rooted at the arm it hangs from
-    fold = max(cobweb(vF, vD.y, px)*.80, mix(r0 < tone_+.12 ? drawn(k0, stroke(k0, min(vF.x, 2.*halfOf(vF)-vF.x), -.10, .16+.34*fract(r0*13.))) : 0., r1 < tone_+.12 ? drawn(k1, stroke(k1, vF.y, .02, .22+.40*fract(r1*13.))) : 0., side_)); }
-  else fold = crestLine(vF, vD.x, vD.y, inkTone(vF.xy, V, s.ao));
-  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, (vF.z > .5 ? step(.02, uLive.x) : 1.)*(1.-.6*deep), fold, s, V); 
+  if (vF.z > .5){ float tone_ = inkLit(V, s.ao), hf = halfOf(vF), c0 = vF.y/.165+.3, c1 = vF.x/.15, i0 = floor(c0), i1 = floor(c1), side_ = smoothstep(.42, .58, across); vec3 r0 = hash32(vec2(i0+31., 3.+vF.z)), r1 = hash32(vec2(i1+57., 5.+vF.z)); vec2 k0 = r0.x < .74 ? sheaf(c0-i0-.5, length(vec2(dFdx(c0), dFdy(c0))), min(vF.x, 2.*hf-vF.x), -.22, .18+.42*r0.y, r0.z, smoothstep(r0.z*.4, r0.z*.4+.2, tone_)) : vec2(0), k1 = r1.x < .74 ? sheaf(c1-i1-.5, length(vec2(dFdx(c1), dFdy(c1))), vF.y, -.05, .30+.42*r1.y, r1.z, smoothstep(r1.z*.4, r1.z*.4+.2, tone_)) : vec2(0); k0 = mix(k0, k1, side_); second = k0.y; // rooted at the arm it hangs from
+    fold = max(cobweb(vF, vD.y, px)*.80, k0.x); }
+  else fold = crestLine(vF, vD.x, vD.y, inkLit(V, s.ao));
+  inkCloth(vF.z > .5 ? vF.yx : vF.xy, px, (vF.z > .5 ? .7 : 1.)*(1.-.6*deep)*smoothstep(.42, .10, vD.y/(vF.y+vD.y+.05)), fold, s, V); 
   // two gold threads sewn round every edge; from a few steps away they are one, and never thinner on the picture than two pixels, from whatever side
   float fw = length(vec2(dFdx(hem), dFdy(hem)))+1e-6, slit = step(vD.x, vD.y), cuff = step(.5, vF.z), thick = mix(mix(.45+smoothstep(.006, .011, px)*.30, .25, slit), .10, cuff), band = 1.-smoothstep(thick, thick+1., (abs(hem-.0060)-.0038)/fw), rim = mix(max(hairline(abs(hem-.0028), .0007, fw), hairline(abs(hem-.0105), .0005, fw)), band*mix(1., .8, smoothstep(.006, .04, fw)), smoothstep(.0028, .0066, px));
-  rim *= mix(1., .55, cuff); s.emissive = mix(s.emissive, mix(vec3(1., .58, .17)*1.10, BONE*.70, cuff)*paper(), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
+  { float pen = vnoise(vec2(vF.x*6.3+vF.z*17., 3.)), wide_ = smoothstep(.30, .85, pen)*2.3*nib(); rim = mix(rim, smoothstep(.30, .40, pen)*(1.-smoothstep(wide_-.2, wide_+.8, abs(hem-.004)/fw)), cuff); } s.emissive = mix(s.emissive, mix(vec3(1., .58, .17)*1.10, BONE*.95, cuff)*paper(), rim)+FIRE*rim*uGlow.x*(.02+uLive.x*.8);
   unfurl(vF, s);
 `;
 const COSMOS = /* glsl */`${HERO}${TRIM}${BEYOND}uniform vec3 uOrg;

@@ -103,7 +103,7 @@ export class PostPass {
     const r = this.engine.renderer, u = this.u, M = this.mips, step = (t, s) => u.uTexel.value.set(s.width, s.height, 1 / s.width, 1 / s.height); u.tExp.value = this.e1.texture; let src = scene;
     if (this.first) { u.uExposure.value = Math.max(u.uExposure.value, .01); } // the very first pyramid is judged with the previous exposure; the meter settles it below
     const pyramid = () => { src = scene; for (let i = 0; i < M.length; i++) { u.tSrc.value = src.texture; step(M[i], src); u.uFirst.value = i ? 0 : 1; this.down.render(r, M[i]); src = M[i]; } };
-    const meter = () => { u.tSrc.value = M[this.meterAt].texture; u.tExpPrev.value = this.e1.texture; u.uAuto.value.w = this.first ? 1 : 0; this.meter.render(r, this.e0); u.tExp.value = this.e0.texture; [this.e0, this.e1] = [this.e1, this.e0]; };
+    const meter = () => { u.tSrc.value = M[this.meterAt].texture; u.tExpPrev.value = this.e1.texture; u.uAuto.value.w = this.first ? 1 : 0; this.meter.render(r, this.e0); u.tExp.value = this.e0.texture; [this.e0, this.e1] = [this.e1, this.e0]; G.tExpo.value = this.e1.texture; G.uExpoK.value = u.uExposure.value; };
     pyramid(); meter(); if (this.first) { this.first = false; pyramid(); }
     // flares read the pyramid before it is folded back up
     const k = u.uFlareK.value, sun = this.sun(), on = k.x > 0 || k.y > 0 || (k.z > 0 && sun); u.uBloomK.value.z = on ? 1 : 0;
